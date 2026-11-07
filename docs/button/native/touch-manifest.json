@@ -1,0 +1,10 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "sourceSHA256": {
+    "TouchReference.m": "48665c3b1a2b77d73430f09bced1595b4ae97654b052bce5aaee8f0f78bbe1a2",
+    "ButtonUITests.m": "973f5f68a98be0bdcc38fc2aea42d1741ab470ce18b25a67f9f9531639a140f6"
+  },
+  "traceSHA256": "f1f446299848453d24494b843d99053f68456c64bf061124f1d0db2cd0c5fc14",
+  "events": 22,
+  "scope": "Eight real XCUITest taps across four modern configurations, then two menu selection taps. Public UIButton APIs only."
+}

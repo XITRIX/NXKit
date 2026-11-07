@@ -1,0 +1,14 @@
+[
+  {
+    "id": "tracking-plain-171x48",
+    "mode": 1,
+    "styles": [
+      "plain"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 171,
+    "height": 48,
+    "expectedContacts": 3
+  }
+]

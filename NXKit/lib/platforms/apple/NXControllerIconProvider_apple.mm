@@ -319,8 +319,8 @@ std::shared_ptr<UIImage> renderSystemSymbol(
     NXFloat pointSize,
     NXFloat scale
 ) {
-    UIImageSymbolConfiguration* configuration =
-        [UIImageSymbolConfiguration configurationWithPointSize:pointSize
+    ::UIImageSymbolConfiguration* configuration =
+        [::UIImageSymbolConfiguration configurationWithPointSize:pointSize
                                                         weight:UIImageSymbolWeightSemibold
                                                          scale:UIImageSymbolScaleMedium];
     ::UIImage* symbol = [::UIImage systemImageNamed:name

@@ -1,0 +1,34 @@
+{
+  "geometry": {
+    "safeTop": 62,
+    "scale": 3,
+    "width": 440,
+    "height": 956,
+    "startY": 94
+  },
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "sourceSHA256": "b76c6264add448e2faca8b0161ace608760e26e23727e79210df465139b6a3b5",
+  "imagesSHA256": {
+    "light.png": "18a58f9b9123acf1b95ffb18461fc4aa99b93fc58043adb38a981d77d6d5e7c6",
+    "dark.png": "4abe24cfe37eecf795bd6f143e698523612dc9e7ce83beda817a4d6081c83356"
+  },
+  "layout": {
+    "columnWidth": "(viewWidth-32)/4",
+    "startY": "safeAreaInsets.top+32",
+    "rowStep": 58,
+    "buttonYOffset": 16,
+    "buttonSize": [
+      84,
+      34.333333333333336
+    ],
+    "title": "Button",
+    "factorySize": "medium",
+    "states": [
+      "normal",
+      "highlighted",
+      "selected",
+      "disabled"
+    ]
+  },
+  "scope": "Native resolution screenshot, public configuration factories and state setters. Static state visuals; no animation/input performance claim."
+}

@@ -73,7 +73,7 @@ void GlassScreenView::rebuild() {
             if(rowY>0 && id!=std::get<0>(rows.back())) { auto line=new_shared<UIView>(NXRect(16,rowY-.5f,std::max(0.0f,column-16),.5f)); line->setBackgroundColor(UIColor::separator); card->addSubview(line); }
         }
         card->setFrame({x,y,column,rowY}); y+=rowY;
-        if(!footer.empty()) { auto note=label(footer,footnote,UIColor::secondaryLabel); note->setFrame({x+16,y+4,column-32,24}); _content->addSubview(note); y+=29.666667f; }
+        if(!footer.empty()) { auto note=label(footer,footnote,UIColor::secondaryLabel); note->setNumberOfLines(0);note->setLineBreakMode(NSLineBreakMode::byWordWrapping); note->setFrame({x+16,y+4,column-32,24}); _content->addSubview(note); y+=29.666667f; }
         else y+=17.666667f;
     };
     section("Appearance",{{"background","Background",std::array{"System","Blue","Coral"}[_backdrop],[weak]{if(auto self=weak.lock())self->cycleBackdrop();}},

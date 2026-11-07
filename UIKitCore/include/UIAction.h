@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <UIMenuElement.h>
 #include <string>
 #include <functional>
 #include <utility>
@@ -14,15 +15,15 @@ class UIResponder;
 using UIActionIdentifier = std::string;
 
 // UIKit exposes this policy through UIMenuLeaf::repeatBehavior. NXKit's
-// current UIAction subset does not yet include the menu-element hierarchy, so
-// the same policy is surfaced directly on UIAction for responder commands.
+// portable hierarchy folds the leaf contract into UIAction, exposing the same
+// policy directly for menu leaves and responder commands.
 enum class UIMenuElementRepeatBehavior {
     automatic,
     repeatable,
     nonRepeatable,
 };
 
-class UIAction {
+class UIAction: public UIMenuElement {
 public:
     explicit UIAction(std::string title = "", std::function<void()> handler = []() {});
     UIAction(std::string title, UIActionIdentifier identifier,
@@ -31,8 +32,10 @@ public:
     [[nodiscard]] const UIActionIdentifier& identifier() const { return _identifier; }
     [[nodiscard]] std::shared_ptr<UIResponder> sender() const { return _sender.lock(); }
 
-    [[nodiscard]] const std::string& title() const { return _title; }
-    void setTitle(std::string title) { _title = std::move(title); }
+    UIMenuElementAttributes attributes() const { return _attributes; }
+    void setAttributes(UIMenuElementAttributes value) { _attributes=value; }
+    UIMenuElementState state() const { return _state; }
+    void setState(UIMenuElementState value) { _state=value; }
 
     [[nodiscard]] UIMenuElementRepeatBehavior repeatBehavior() const {
         return _repeatBehavior;
@@ -49,7 +52,8 @@ private:
     std::function<void(const UIAction&)> _handler;
     UIActionIdentifier _identifier;
     std::weak_ptr<UIResponder> _sender;
-    std::string _title;
+    UIMenuElementAttributes _attributes=UIMenuElementAttributes::none;
+    UIMenuElementState _state=UIMenuElementState::off;
     UIMenuElementRepeatBehavior _repeatBehavior =
         UIMenuElementRepeatBehavior::automatic;
 //    uint _id;

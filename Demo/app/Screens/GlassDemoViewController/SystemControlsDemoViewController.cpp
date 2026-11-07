@@ -2,6 +2,8 @@
 #include "GlassDemoListView.hpp"
 #include "GlassScreenTypography.hpp"
 #include <UIKit.h>
+#include <UIMenu.h>
+#include <UIPointerStyle.h>
 #include <algorithm>
 #include <array>
 #include <iomanip>
@@ -40,12 +42,16 @@ public:
     explicit Preview(const std::shared_ptr<UIControl>& control):_control(control) {
         setBackgroundColor(UIColor::secondarySystemGroupedBackground);layer()->setCornerRadius(22);
         addSubview(control);_value=makeLabel("",GlassScreenTypography::footnote,UIColor::secondaryLabel);
-        _value->setTextAlignment(NSTextAlignment::center);addSubview(_value);
+        _value->setTextAlignment(NSTextAlignment::center);_value->setNumberOfLines(2);_value->setLineBreakMode(NSLineBreakMode::byWordWrapping);addSubview(_value);
     }
     void setValue(const std::string& value){_value->setText(value);}
     void layoutSubviews()override {
         UIView::layoutSubviews();const auto b=bounds();
         if(std::dynamic_pointer_cast<UISlider>(_control))_control->setFrame({20,14,std::max(0.f,b.width()-40),52});
+        else if(std::dynamic_pointer_cast<UIButton>(_control)) {
+            const auto size=_control->sizeThatFits({std::max(0.f,b.width()-40),64});
+            _control->setFrame({b.midX()-std::min(size.width,b.width()-40)*.5f,43-size.height*.5f,std::max(0.f,std::min(size.width,b.width()-40)),size.height});
+        }
         else {const auto size=_control->bounds().size;_control->setFrame({b.midX()-size.width*.5f,27,size.width,size.height});}
         _value->setFrame({16,78,std::max(0.f,b.width()-32),32});
     }
@@ -53,18 +59,44 @@ private:
     std::shared_ptr<UIControl> _control;
     std::shared_ptr<UILabel> _value;
 };
+// Deliberately ordinary interactive subviews: UIButton treats the complete
+// custom label as its content, including touches landing on its descendants.
+class CustomButtonLabel final:public UIView {
+public:
+    CustomButtonLabel() {
+        _icon=new_shared<UIImageView>();_icon->setImage(UIImage::systemImageNamed("shippingbox.fill",22));addSubview(_icon);
+        _title=makeLabel("Track package",GlassScreenTypography::body);addSubview(_title);
+        _detail=makeLabel("Arriving tomorrow",GlassScreenTypography::footnote,UIColor::secondaryLabel);addSubview(_detail);
+    }
+    NXKit::NXSize sizeThatFits(NXKit::NXSize)override{return {210,48};}
+    void updateForButton(const std::shared_ptr<UIButton>& button) {
+        _title->setText(button->isHighlighted()?"Tracking…":button->isSelected()?"Package saved":"Track package");
+        _detail->setText(button->isEnabled()?"Arriving tomorrow":"Unavailable");
+    }
+    void tintColorDidChange()override {
+        UIView::tintColorDidChange();
+        if(_title)_title->setTextColor(tintColor());
+        if(_detail)_detail->setTextColor(tintColor().withAlphaComponent(.7f));
+    }
+    void layoutSubviews()override {
+        UIView::layoutSubviews();const auto b=bounds();_icon->setFrame({0,b.midY()-12,24,24});
+        _title->setFrame({36,2,std::max(0.f,b.width()-36),24});_detail->setFrame({36,25,std::max(0.f,b.width()-36),20});
+    }
+private:std::shared_ptr<UIImageView> _icon;std::shared_ptr<UILabel> _title,_detail;
+};
 class ControlsView final:public GlassDemoListView {
 public:
     ControlsView(Page page,std::function<void(Page)> push):_page(page),_push(std::move(push)) {
         setBackgroundColor(UIColor::systemGroupedBackground);setBounceVertically(true);
         setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes);
         _content=new_shared<UIView>();addSubview(_content);
-        if(page==Page::catalog)buildCatalog();else if(page==Page::slider)buildSlider();else buildSwitch();
+        if(page==Page::catalog)buildCatalog();else if(page==Page::slider)buildSlider();else if(page==Page::button)buildButton();else buildSwitch();
         refresh();
     }
     std::shared_ptr<UIControl> action(const std::string& id)const{const auto it=_actions.find(id);return it==_actions.end()?nullptr:it->second;}
     std::shared_ptr<UISlider> slider()const{return _slider;}
     std::shared_ptr<UISwitch> switchControl()const{return _switch;}
+    std::shared_ptr<UIButton> button()const{return _button;}
     void layoutSubviews()override {
         const auto safe=safeAreaInsets();
         const auto available=std::max(0.f,bounds().width()-safe.left-safe.right);
@@ -95,14 +127,20 @@ private:
     std::map<std::string,std::shared_ptr<UISwitch>> _toggles;
     std::shared_ptr<UISlider> _slider;
     std::shared_ptr<UISwitch> _switch;
+    std::shared_ptr<UIButton> _button;
+    std::shared_ptr<CustomButtonLabel> _customButtonLabel;
     std::shared_ptr<Preview> _preview;
     std::shared_ptr<UILabel> _events;
     bool _animated=true,_endImages=false;
     size_t _range=0,_valueStep=1,_minimumTint=0,_maximumTint=0,_thumbTint=0,_switchTint=0,_ticks=0,_background=0;
     std::array<unsigned,5> _counts{};
     std::string _lastEvent="No input yet";
+    size_t _buttonStyle=3,_buttonSize=0,_buttonCorner=5,_buttonRole=0,_buttonImagePlacement=0,_buttonForeground=0,_buttonBackground=0,_buttonPadding=0,_buttonTitle=0,_buttonTitleAlignment=0,_buttonSymbol=0,_buttonPointerStyle=0;
+    unsigned _buttonActions=0,_configurationUpdates=0;
+    bool _buttonSubtitle=true,_buttonImage=true,_buttonActivity=false,_buttonCustom=false,_buttonHandler=false,_buttonMenu=false;
     void text(const std::string& value,bool heading=false) {
         auto label=makeLabel(value,heading?GlassScreenTypography::headline:GlassScreenTypography::footnote,UIColor::secondaryLabel);
+        if(!heading){label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);}
         _content->addSubview(label);_blocks.push_back({label,heading?24.f:36.f,heading?8.f:20.f,true,{}});
     }
     void section(const std::string& title) {
@@ -127,6 +165,7 @@ private:
         const auto push=_push;
         row("slider","Slider",[push]{push(Page::slider);})->setValue("UISlider ›");
         row("switch","Switch",[push]{push(Page::switchControl);})->setValue("UISwitch ›");
+        row("button","Button",[push]{push(Page::button);})->setValue("UIButton ›");
     }
     void observe(const std::shared_ptr<UIControl>& control) {
         const auto weak=weak_from_base<ControlsView>();
@@ -141,6 +180,7 @@ private:
     }
     void eventSection() {
         text("Events",true);_events=makeLabel("",GlassScreenTypography::footnote,UIColor::secondaryLabel);
+        _events->setNumberOfLines(0);_events->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         _content->addSubview(_events);_blocks.push_back({_events,80,20,true,{}});
         section("Session");const auto weak=weak_from_base<ControlsView>();
         row("clear-events","Clear event counts",[weak]{if(const auto self=weak.lock()){self->_counts={};self->_lastEvent="Cleared";self->refresh();}});
@@ -198,6 +238,116 @@ private:
         text("Automatic and checkbox requests resolve to the sliding style on this portable implementation, matching the measured iPhone provider.");
         backgroundSetting();eventSection();
     }
+    static const char* buttonStyleName(size_t index) {
+        return std::array{"Plain","Tinted","Gray","Filled","Borderless","Bordered","Bordered tinted","Bordered prominent","Glass","Prominent glass","Clear glass","Prominent clear glass"}[index];
+    }
+    UIButtonConfiguration buttonConfiguration()const {
+        const std::array factories={&UIButtonConfiguration::plainButtonConfiguration,&UIButtonConfiguration::tintedButtonConfiguration,
+            &UIButtonConfiguration::grayButtonConfiguration,&UIButtonConfiguration::filledButtonConfiguration,
+            &UIButtonConfiguration::borderlessButtonConfiguration,&UIButtonConfiguration::borderedButtonConfiguration,
+            &UIButtonConfiguration::borderedTintedButtonConfiguration,&UIButtonConfiguration::borderedProminentButtonConfiguration,
+            &UIButtonConfiguration::glassButtonConfiguration,&UIButtonConfiguration::prominentGlassButtonConfiguration,
+            &UIButtonConfiguration::clearGlassButtonConfiguration,&UIButtonConfiguration::prominentClearGlassButtonConfiguration};
+        auto configuration=factories[_buttonStyle]();
+        if(_buttonTitle==2) {UITextAttributes attributes;attributes.fontWeight=700;attributes.underline=true;configuration.setAttributedTitle(NSAttributedString("Rich title",attributes));}
+        else configuration.setTitle(_buttonTitle==0?"Continue":"A longer button title that can wrap");
+        configuration.setSubtitle(_buttonSubtitle?std::optional<std::string>{"A configured button"}:std::nullopt);
+        configuration.setImage(_buttonImage?UIImage::systemImageNamed("star.fill",20):nullptr);
+        configuration.setButtonSize(std::array{UIButtonConfigurationSize::medium,UIButtonConfigurationSize::mini,UIButtonConfigurationSize::small,UIButtonConfigurationSize::large}[_buttonSize]);
+        configuration.setCornerStyle(std::array{UIButtonConfigurationCornerStyle::fixed,UIButtonConfigurationCornerStyle::dynamic,
+            UIButtonConfigurationCornerStyle::small,UIButtonConfigurationCornerStyle::medium,UIButtonConfigurationCornerStyle::large,UIButtonConfigurationCornerStyle::capsule}[_buttonCorner]);
+        configuration.setImagePlacement(std::array{NSDirectionalRectEdge::leading,NSDirectionalRectEdge::trailing,NSDirectionalRectEdge::top,NSDirectionalRectEdge::bottom}[_buttonImagePlacement]);
+        configuration.setImagePadding(_buttonPadding==0?6:_buttonPadding==1?0:16);configuration.setTitlePadding(_buttonPadding==2?8:2);
+        configuration.setBaseForegroundColor(tint(_buttonForeground));configuration.setBaseBackgroundColor(tint(_buttonBackground));
+        configuration.setShowsActivityIndicator(_buttonActivity);
+        configuration.setTitleAlignment(std::array{UIButtonConfigurationTitleAlignment::automatic,UIButtonConfigurationTitleAlignment::leading,
+            UIButtonConfigurationTitleAlignment::center,UIButtonConfigurationTitleAlignment::trailing}[_buttonTitleAlignment]);
+        if(_buttonSymbol)configuration.setPreferredSymbolConfigurationForImage(UIImageSymbolConfiguration::configurationWithPointSize(_buttonSymbol==1?14:28,
+            _buttonSymbol==1?UIImageSymbolWeight::regular:UIImageSymbolWeight::bold));
+        return configuration;
+    }
+    void applyButtonConfiguration() {
+        _button->setConfiguration(buttonConfiguration());
+        _preview->setNeedsLayout();_button->setNeedsUpdateConfiguration();refresh();
+    }
+    void configureButtonContent() {
+        if(!_buttonCustom){_button->setContentProvider(nullptr);_customButtonLabel.reset();return;}
+        _customButtonLabel=new_shared<CustomButtonLabel>();const auto weak=weak_from_base<ControlsView>();
+        _button->setContentProvider([weak](const std::shared_ptr<UIButton>& button)->std::shared_ptr<UIView>{
+            if(const auto self=weak.lock();self&&self->_customButtonLabel){self->_customButtonLabel->updateForButton(button);return self->_customButtonLabel;}return nullptr;
+        });
+    }
+    void configureButtonMenu() {
+        if(!_buttonMenu){_button->setMenu(nullptr);return;}
+        const auto weak=weak_from_base<ControlsView>();
+        const auto action=[weak](const std::string& title,const std::string& identifier){return std::make_shared<UIAction>(title,identifier,[weak,title](const UIAction&){if(const auto self=weak.lock()){self->_lastEvent="Menu: "+title;self->refresh();}});};
+        auto keep=action("Keep available offline","demo.button.menu.keep");keep->setState(UIMenuElementState::on);
+        auto share=action("Share","demo.button.menu.share");auto rename=action("Rename","demo.button.menu.rename");
+        auto unavailable=action("Unavailable action","demo.button.menu.disabled");unavailable->setAttributes(UIMenuElementAttributes::disabled);
+        auto remove=action("Delete","demo.button.menu.delete");remove->setAttributes(UIMenuElementAttributes::destructive);
+        auto more=UIMenu::menuWithTitle("More",{rename,unavailable});
+        _button->setMenu(UIMenu::menuWithTitle("Button actions",{keep,share,more,remove}));
+    }
+    void configureButtonPointer() {
+        if(!_buttonPointerStyle){_button->setPointerStyleProvider(nullptr);return;}
+        const auto weak=weak_from_base<ControlsView>();
+        _button->setPointerStyleProvider([weak](const std::shared_ptr<UIButton>&,const UIPointerEffect& effect,const UIPointerShape& shape)->std::optional<UIPointerStyle>{
+            const auto self=weak.lock();if(!self)return std::nullopt;
+            if(self->_buttonPointerStyle==2)return UIPointerStyle::styleWithShape(UIPointerShape::beamWithPreferredLength(28,UIAxis::vertical));
+            if(self->_buttonPointerStyle==3)return UIPointerStyle::hiddenPointerStyle();
+            if(self->_buttonPointerStyle==4)return UIPointerStyle::systemPointerStyle();
+            auto hover=UIPointerHoverEffect::effectWithPreview(effect.preview());hover.setPrefersShadow(true);return UIPointerStyle::styleWithEffect(hover,shape);
+        });
+    }
+    void buildButton() {
+        text("Try every modern configuration, then change size, content and state. The custom label is an ordinary UIView; the button owns its input, highlight and activation.");
+        _button=UIButton::buttonWithConfiguration(buttonConfiguration());preview(_button);const auto weak=weak_from_base<ControlsView>();
+        _button->addAction(UIAction("Continue","demo.button.activate",[weak](const UIAction&){if(const auto self=weak.lock()){
+            ++self->_buttonActions;self->_lastEvent="primaryActionTriggered";self->refresh();
+        }}),UIControlEvent::primaryActionTriggered);
+        section("Configuration");
+        row("button-style","Style",[weak]{if(const auto self=weak.lock()){self->_buttonStyle=(self->_buttonStyle+1)%12;self->applyButtonConfiguration();}});
+        row("button-size","Size",[weak]{if(const auto self=weak.lock()){self->_buttonSize=(self->_buttonSize+1)%4;self->applyButtonConfiguration();}});
+        row("button-corners","Corners",[weak]{if(const auto self=weak.lock()){self->_buttonCorner=(self->_buttonCorner+1)%6;self->applyButtonConfiguration();}});
+        row("button-role","Role",[weak]{if(const auto self=weak.lock()){self->_buttonRole=(self->_buttonRole+1)%4;
+            self->_button->setRole(std::array{UIButtonRole::normal,UIButtonRole::primary,UIButtonRole::cancel,UIButtonRole::destructive}[self->_buttonRole]);self->refresh();}});
+        toggle("enabled","Enabled",true,[weak](bool value){if(const auto self=weak.lock()){self->_button->setEnabled(value);self->refresh();}});
+        toggle("button-selected","Selected",false,[weak](bool value){if(const auto self=weak.lock()){self->_button->setSelected(value);self->refresh();}});
+        toggle("button-toggle","Toggle on activation",false,[weak](bool value){if(const auto self=weak.lock()){self->_button->setChangesSelectionAsPrimaryAction(value);self->refresh();}});
+        section("Content");
+        row("button-title","Title",[weak]{if(const auto self=weak.lock()){self->_buttonTitle=(self->_buttonTitle+1)%3;self->applyButtonConfiguration();}});
+        row("button-title-alignment","Title alignment",[weak]{if(const auto self=weak.lock()){self->_buttonTitleAlignment=(self->_buttonTitleAlignment+1)%4;self->applyButtonConfiguration();}});
+        toggle("button-subtitle","Subtitle",true,[weak](bool value){if(const auto self=weak.lock()){self->_buttonSubtitle=value;self->applyButtonConfiguration();}});
+        toggle("button-image","Image",true,[weak](bool value){if(const auto self=weak.lock()){self->_buttonImage=value;self->applyButtonConfiguration();}});
+        row("button-image-placement","Image placement",[weak]{if(const auto self=weak.lock()){self->_buttonImagePlacement=(self->_buttonImagePlacement+1)%4;self->applyButtonConfiguration();}});
+        row("button-symbol","Symbol configuration",[weak]{if(const auto self=weak.lock()){self->_buttonSymbol=(self->_buttonSymbol+1)%3;self->applyButtonConfiguration();}});
+        row("button-padding","Content spacing",[weak]{if(const auto self=weak.lock()){self->_buttonPadding=(self->_buttonPadding+1)%3;self->applyButtonConfiguration();}});
+        toggle("button-activity","Activity indicator",false,[weak](bool value){if(const auto self=weak.lock()){self->_buttonActivity=value;self->applyButtonConfiguration();}});
+        toggle("button-custom","Custom UIView label",false,[weak](bool value){if(const auto self=weak.lock()){self->_buttonCustom=value;self->configureButtonContent();self->applyButtonConfiguration();}});
+        section("Colors and updates");
+        row("button-foreground","Foreground",[weak]{if(const auto self=weak.lock()){self->_buttonForeground=(self->_buttonForeground+1)%4;self->applyButtonConfiguration();}});
+        row("button-background","Background",[weak]{if(const auto self=weak.lock()){self->_buttonBackground=(self->_buttonBackground+1)%4;self->applyButtonConfiguration();}});
+        toggle("button-update-handler","State update handler",false,[weak](bool value){if(const auto self=weak.lock()){
+            self->_buttonHandler=value;
+            if(value)self->_button->setConfigurationUpdateHandler([weak](const std::shared_ptr<UIButton>& button){
+                if(const auto self=weak.lock()) {++self->_configurationUpdates;auto configuration=self->buttonConfiguration();
+                    configuration.setTitle(button->isHighlighted()?"Pressed":button->isSelected()?"Selected":"Continue");
+                    button->setConfiguration(configuration);self->refresh();}
+            });else self->_button->setConfigurationUpdateHandler(nullptr);self->refresh();
+        }});
+        toggle("button-auto-updates","Automatic updates",true,[weak](bool value){if(const auto self=weak.lock()){self->_button->setAutomaticallyUpdatesConfiguration(value);self->refresh();}});
+        row("button-update","Request configuration update",[weak]{if(const auto self=weak.lock()){self->_button->setNeedsUpdateConfiguration();self->refresh();}});
+        text("The optional state handler changes the title to Pressed or Selected. Toggle on activation changes selection before the primary action. Custom content keeps the selected style's background and feedback.");
+        section("Pointer");
+        toggle("button-pointer","Pointer interaction",false,[weak](bool value){if(const auto self=weak.lock()){self->_button->setPointerInteractionEnabled(value);self->refresh();}});
+        row("button-pointer-style","Pointer style",[weak]{if(const auto self=weak.lock()){self->_buttonPointerStyle=(self->_buttonPointerStyle+1)%5;self->configureButtonPointer();self->refresh();}});
+        text("Use a mouse or trackpad to try the default highlight, custom hover, beam, hidden or system pointer. Setting a custom provider enables pointer interaction.");
+        section("Menu");
+        toggle("button-menu","Attach menu",false,[weak](bool value){if(const auto self=weak.lock()){self->_buttonMenu=value;self->configureButtonMenu();self->refresh();}});
+        toggle("button-primary-menu","Menu is primary action",false,[weak](bool value){if(const auto self=weak.lock()){self->_button->setShowsMenuAsPrimaryAction(value);self->refresh();}});
+        text("Attach a menu and hold the preview button, or enable Menu is primary action to open it with a tap. The menu includes a selected, disabled, destructive and nested action.");
+        backgroundSetting();eventSection();
+    }
     void backgroundSetting() {
         const auto weak=weak_from_base<ControlsView>();
         row("background","Preview background",[weak]{if(const auto self=weak.lock()){
@@ -213,19 +363,33 @@ private:
             _rows["style"]->setValue(_slider->sliderStyle()==UISliderStyle::defaultStyle?"Default":"Thumbless");
             _rows["minimum-tint"]->setValue(tintName(_minimumTint));_rows["maximum-tint"]->setValue(tintName(_maximumTint));
             _rows["ticks"]->setValue(std::array{"Off","5 ticks","11 ticks"}[_ticks]);
-        }else {
+        }else if(_switch) {
             _preview->setValue(std::string(_switch->isOn()?"On":"Off")+"   ·   "+(_switch->isEnabled()?"Enabled":"Disabled")+"   ·   Sliding");
             if(_toggles["on"]->isOn()!=_switch->isOn())_toggles["on"]->setOn(_switch->isOn());
             _rows["on-tint"]->setValue(tintName(_switchTint));
             _rows["style"]->setValue(std::array{"Automatic","Checkbox","Sliding"}[int(_switch->preferredStyle())]);
+        }else if(_button) {
+            _preview->setValue(std::string(_button->isSelected()?"Selected":"Unselected")+"   ·   "+std::to_string(_buttonActions)+" activations   ·   "+std::to_string(_configurationUpdates)+" updates");
+            _rows["button-style"]->setValue(buttonStyleName(_buttonStyle));_rows["button-size"]->setValue(std::array{"Medium","Mini","Small","Large"}[_buttonSize]);
+            _rows["button-corners"]->setValue(std::array{"Fixed","Dynamic","Small","Medium","Large","Capsule"}[_buttonCorner]);
+            _rows["button-role"]->setValue(std::array{"Normal","Primary","Cancel","Destructive"}[_buttonRole]);
+            _rows["button-image-placement"]->setValue(std::array{"Leading","Trailing","Top","Bottom"}[_buttonImagePlacement]);
+            _rows["button-title"]->setValue(std::array{"Continue","Long title","Attributed"}[_buttonTitle]);
+            _rows["button-title-alignment"]->setValue(std::array{"Automatic","Leading","Center","Trailing"}[_buttonTitleAlignment]);
+            _rows["button-symbol"]->setValue(std::array{"Default","14pt regular","28pt bold"}[_buttonSymbol]);
+            _rows["button-pointer-style"]->setValue(std::array{"Default","Hover with shadow","Vertical beam","Hidden","System"}[_buttonPointerStyle]);
+            if(_toggles["button-pointer"]->isOn()!=_button->isPointerInteractionEnabled())_toggles["button-pointer"]->setOn(_button->isPointerInteractionEnabled());
+            _rows["button-padding"]->setValue(std::array{"Default","Compact","Spacious"}[_buttonPadding]);
+            _rows["button-foreground"]->setValue(tintName(_buttonForeground));_rows["button-background"]->setValue(tintName(_buttonBackground));
+            if(_toggles["button-selected"]->isOn()!=_button->isSelected())_toggles["button-selected"]->setOn(_button->isSelected());
         }
-        _rows["thumb-tint"]->setValue(tintName(_thumbTint));_rows["background"]->setValue(std::array{"System","White","Black","Coral"}[_background]);
+        if(_rows.contains("thumb-tint"))_rows["thumb-tint"]->setValue(tintName(_thumbTint));_rows["background"]->setValue(std::array{"System","White","Black","Coral"}[_background]);
         if(_events)_events->setText("Last: "+_lastEvent+"\nvalueChanged: "+std::to_string(_counts[0])+"   touchDown: "+std::to_string(_counts[1])+"\nUp inside: "+std::to_string(_counts[2])+"   Up outside: "+std::to_string(_counts[3])+"   Cancel: "+std::to_string(_counts[4]));
     }
 };
 }
 SystemControlsDemoViewController::SystemControlsDemoViewController(Page page):_page(page) {
-    setTitle(page==Page::catalog?"System UI elements":page==Page::slider?"Slider":"Switch");
+    setTitle(page==Page::catalog?"System UI elements":page==Page::slider?"Slider":page==Page::button?"Button":"Switch");
     navigationItem()->setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::always);
 }
 void SystemControlsDemoViewController::loadView() {
@@ -235,3 +399,4 @@ void SystemControlsDemoViewController::loadView() {
 std::shared_ptr<UIControl> SystemControlsDemoViewController::action(const std::string& id){loadViewIfNeeded();return std::static_pointer_cast<ControlsView>(view())->action(id);}
 std::shared_ptr<UISlider> SystemControlsDemoViewController::slider(){loadViewIfNeeded();return std::static_pointer_cast<ControlsView>(view())->slider();}
 std::shared_ptr<UISwitch> SystemControlsDemoViewController::switchControl(){loadViewIfNeeded();return std::static_pointer_cast<ControlsView>(view())->switchControl();}
+std::shared_ptr<UIButton> SystemControlsDemoViewController::button(){loadViewIfNeeded();return std::static_pointer_cast<ControlsView>(view())->button();}

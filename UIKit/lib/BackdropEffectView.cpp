@@ -52,6 +52,8 @@ struct BackdropEffectView::InteractionState {
     NXPoint origin;
     std::chrono::steady_clock::time_point lastFrame;
     bool ticking = false;
+    bool controlManaged = false;
+    bool manuallyPressed = false;
 };
 
 BackdropEffectView::~BackdropEffectView() = default;
@@ -221,8 +223,8 @@ void BackdropEffectView::_configureInteraction() {
         _resetInteraction();
         return;
     }
-    if (!_interaction) {
-        _interaction = std::make_unique<InteractionState>();
+    if (!_interaction) _interaction = std::make_unique<InteractionState>();
+    if (!_interaction->observer) {
         _interaction->observer = new_shared<GlassTouchObserver>();
         const auto weak = weak_from_base<BackdropEffectView>();
         _interaction->observer->observe = [weak](UITouchPhase phase, const auto& touch) {
@@ -233,16 +235,45 @@ void BackdropEffectView::_configureInteraction() {
     // Keep this passive observer enabled after an effect is switched off.
     // It must finish accounting for an in-flight touch even if the effect is
     // enabled again before that finger lifts. _handleGlassTouch gates visuals.
+    _interaction->observer->setEnabled(!_interaction->controlManaged);
+}
+
+void BackdropEffectView::_setControlManagedInteraction(bool managed) {
+    if (!_interaction) _interaction = std::make_unique<InteractionState>();
+    _interaction->controlManaged = managed;
+    if (_interaction->observer) _interaction->observer->setEnabled(!managed);
+}
+
+void BackdropEffectView::_setInteractionPressed(bool pressed) {
+    if (!_interaction || !_glassEffect || !_glassEffect->isInteractive()) return;
+    auto& state = *_interaction;
+    if (state.manuallyPressed == pressed) return;
+    state.manuallyPressed = pressed;
+    if (pressed) {
+        state.window = window();
+        state.parent = superview();
+        if (state.touch.expired()) state.motion.move({bounds().width() * .5f, bounds().height() * .5f}, {});
+    }
+    state.motion.pressed = pressed || !state.touch.expired();
+    _wakeInteraction();
 }
 
 void BackdropEffectView::_resetInteraction() {
     if (!_interaction) return;
     if (_interaction->displayLink) _interaction->displayLink->invalidate();
+    _interaction->displayLink.reset();
     _interaction->ticking = false;
     _interaction->touch.reset();
     _interaction->window.reset();
+    _interaction->parent.reset();
+    _interaction->manuallyPressed = false;
     _interaction->motion = {};
     _backdropEffectLayer()->setGlassInteraction(_interaction->motion);
+}
+
+void BackdropEffectView::interactionDidBecomeUnavailable() {
+    UIView::interactionDidBecomeUnavailable();
+    _resetInteraction();
 }
 
 void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared_ptr<UITouch>& touch) {
@@ -271,7 +302,7 @@ void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared
             state.motion.move(local - bounds().origin, local - state.origin);
         } else {
             state.touch.reset();
-            state.motion.pressed = false;
+            state.motion.pressed = state.manuallyPressed;
         }
     }
     _wakeInteraction();
@@ -307,17 +338,21 @@ void BackdropEffectView::_advanceInteraction(double seconds) {
         return;
     }
     for (auto ancestor = shared_from_this(); ancestor; ancestor = ancestor->superview().lock()) {
-        if (ancestor->isHidden() || !ancestor->isUserInteractionEnabled() || ancestor->alpha() < 0.01f) {
+        const bool decorativeHost = state.controlManaged && ancestor.get() == this;
+        if (ancestor->isHidden() || (!decorativeHost && !ancestor->isUserInteractionEnabled()) || ancestor->alpha() < 0.01f) {
             _resetInteraction();
             return;
         }
     }
-    if (state.motion.pressed && state.touch.expired()) state.motion.pressed = false;
+    if (state.motion.pressed && state.touch.expired() && !state.manuallyPressed) state.motion.pressed = false;
     state.motion.advance(seconds, layer()->presentationOrSelf()->bounds().size);
     _backdropEffectLayer()->setGlassInteraction(state.motion);
     if (!state.motion.atRest()) CALayer::requestFramerate(120);
-    if (state.motion.atRest() && !state.motion.pressed) {
-        state.displayLink->invalidate();
+    // A stationary held material has no work left. Contact updates and release
+    // wake the same spring without continuously ticking while the user holds.
+    if (state.motion.atRest()) {
+        if (state.displayLink) state.displayLink->invalidate();
+        state.displayLink.reset();
         state.ticking = false;
     }
 }

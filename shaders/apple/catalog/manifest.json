@@ -1,5 +1,5 @@
 {
-  "abi": "1fbe335a9f6301e16a772b44d17ae5655746614d33b42d71a1cbbc29d415bbca",
+  "abi": "500198579a9646c6520e1b42d500c9feaeca1bfcc5e4521cd1a042c4ab63b90d",
   "device": "Apple iOS simulator GPU",
   "languageVersion": "metal2.3",
   "os": "Version 27.0 (Build 24A434)",
@@ -93,15 +93,36 @@
       "manifestSHA256": "e8a51dfd13dc6b2ffcf0df00b3f6b48290a36271b9ce420616538d77d33dda70",
       "pipelineDescriptionSHA256": "e189d29e62bb6f8f520699a57d0a346fcb242fff5e7424461c6cc6eb298d78f0",
       "reason": "Retain exact content-addressed raw MSL and complete pipeline descriptors as an additive superset; no old GPU binary is reused or relabelled."
+    },
+    {
+      "abi": "1fbe335a9f6301e16a772b44d17ae5655746614d33b42d71a1cbbc29d415bbca",
+      "manifestSHA256": "f324d93d9e69bca646342c1d104740b756a5f8078116e5f7353401aab2bd8659",
+      "pipelineDescriptionSHA256": "e189d29e62bb6f8f520699a57d0a346fcb242fff5e7424461c6cc6eb298d78f0",
+      "reason": "Retain exact content-addressed raw MSL and complete pipeline descriptors as an additive superset; no old GPU binary is reused or relabelled."
+    },
+    {
+      "abi": "0ea3dab7f718bab0d7a65e065909c431792961870d88f8079a6f70879271d45a",
+      "manifestSHA256": "4d34246a6df96b62de22b1d464fc153297b6f380b8cccc03e76d95a01d09b11c",
+      "pipelineDescriptionSHA256": "e189d29e62bb6f8f520699a57d0a346fcb242fff5e7424461c6cc6eb298d78f0",
+      "reason": "Retain exact content-addressed raw MSL and complete pipeline descriptors as an additive superset; no old GPU binary is reused or relabelled."
+    },
+    {
+      "abi": "e51dee32052ac72225175cdb58d175810ae44f984e6f4060e923176feeeb63a6",
+      "manifestSHA256": "932dc5490f10c63c2a17fa1b6ffeefeeddd379993abc126e2ffe2c1bbff20e97",
+      "pipelineDescriptionSHA256": "e189d29e62bb6f8f520699a57d0a346fcb242fff5e7424461c6cc6eb298d78f0",
+      "reason": "Retain exact content-addressed raw MSL and complete pipeline descriptors as an additive superset; no old GPU binary is reused or relabelled."
     }
   ],
   "coverage": {
-    "fixture": "Demo/NavigationComparison/MetalNavigationBenchmark.mm",
-    "lensMotion": "fresh final ABI --lens-motion --quick --passes 2; 2/3/4/5 tabs, lift/drag/settling",
-    "controlGallery": "fresh final ABI --controls-gallery --passes 1; actual System UI navigation and live settings",
-    "priorCoverage": "Prior content-addressed raw MSL and full pipeline descriptors retained additively; other previous scenarios were not recaptured in this run",
-    "behavioralEvidence": "docs/controls/list-selection-switch-tap/README.md",
-    "freshLibraries": 61,
-    "freshPipelines": 44
+    "fixture": "MetalNavigationBenchmark --button-press --passes 1, both appearances",
+    "scope": "Live Demo navigation/settings,12 button factories \u00d74 authored states,12 routed press/move/release sequences sampled90frames each, custom content and menu; prior raw catalogs retained as additive superset",
+    "frames": {
+      "light": 1169,
+      "dark": 1169
+    },
+    "devicePerformanceClaim": false,
+    "freshLibraries": 53,
+    "freshPipelines": 41,
+    "sourceSnapshot": "UIButton-only commit; Android runtime-effect factory and lens optimization excluded. Exact raw Metal sources and pipeline descriptors retained unchanged."
   }
 }

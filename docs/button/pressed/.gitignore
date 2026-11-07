@@ -1,0 +1,5 @@
+!state-audit.json
+!state-audit.fix-verification.json
+!*.json
+!*.gz
+!*.md

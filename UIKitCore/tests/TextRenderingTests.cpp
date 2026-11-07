@@ -64,7 +64,7 @@ int runTests(const std::shared_ptr<Context>& ctx) {
     int failures=0;
     const auto expect=[&](bool good,const char* message) { if(!good) { ++failures;std::cerr<<"FAIL: "<<message<<'\n'; } };
     auto root=new_shared<TextTestRoot>(3,false);root->setFrame({0,0,400,200});
-    auto label=new_shared<UILabel>();root->addSubview(label);label->setFrame({0,0,376,52});
+    auto label=new_shared<UILabel>();root->addSubview(label);label->setFrame({0,0,376,52});label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);
     auto unattached=new_shared<UILabel>();unattached->setText("Home");
     expect(unattached->sizeThatFits({1000,1000}).width>0,"labels can measure before inheriting window traits");
     ctx->useCustom(true);
@@ -98,7 +98,7 @@ int runTests(const std::shared_ptr<Context>& ctx) {
     expect(regular>0&&semibold>regular*1.1&&bold>semibold,"requested system weights produce distinct real font weights");
     for(int scale:{1,2,3}) for(float weight:{500,600}) {
         auto captionRoot=new_shared<TextTestRoot>(scale,false);
-        auto caption=new_shared<UILabel>();captionRoot->addSubview(caption);
+        auto caption=new_shared<UILabel>();captionRoot->addSubview(caption);caption->setNumberOfLines(0);caption->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         caption->setFontSize(10);caption->setFontWeight(weight);
         for(const char* text:{"Home","Favorites","Library","Settings"}) {
             caption->setText(text);
@@ -160,7 +160,7 @@ int main(int argc,char**argv) {
     std::ofstream meta(std::string(argv[1])+".json");meta<<"{\"samples\":[";float y=0;int index=0;
     for(const auto& s:samples) {
         ctx->useCustom(s.custom);
-        auto label=new_shared<UILabel>();root->addSubview(label);label->setFrame({12,y,376,s.height});label->setText(s.text);label->setFontSize(s.size);label->setFontWeight(s.weight);label->setTextColor(dark?UIColor::white:UIColor::black);
+        auto label=new_shared<UILabel>();root->addSubview(label);label->setFrame({12,y,376,s.height});label->setText(s.text);label->setFontSize(s.size);label->setFontWeight(s.weight);label->setTextColor(dark?UIColor::white:UIColor::black);label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         UITraitCollection::setCurrent(root->traitCollection()); label->draw();
         auto fits=label->sizeThatFits({376,1000});
         label->layer()->skiaRender(canvas);

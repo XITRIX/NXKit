@@ -49,13 +49,14 @@ using namespace NXKit;
 namespace NXKit {
 std::unique_ptr<SkiaCtx> MakeSkiaCtx(){throw std::runtime_error("Metal benchmark supplies its own context");}
 bool UIApplicationDelegate::applicationDidFinishLaunchingWithOptions(UIApplication*,std::map<std::string,std::any>){return true;}
+class GlassInteractionTestHarness {public:static void advance(const std::shared_ptr<UIView>& view,double dt){if(const auto glass=std::dynamic_pointer_cast<BackdropEffectView>(view))glass->_advanceInteraction(dt);}};
 class LensViewTestHarness {public:static void advance(const std::shared_ptr<LensView>& v,double dt){v->advance(dt);}};
 class DispatchQueueTestHarness {public:static void pump(){DispatchQueue::main()->performAll();}};
 class UIGestureRecognizerTestHarness {
 public:
     static void notify(const std::shared_ptr<UIGestureRecognizer>& gesture){gesture->notifyStateChanged();}
     std::shared_ptr<UIWindow> window;std::shared_ptr<UITouch> touch;std::shared_ptr<UIEvent> event;Timer origin;
-    explicit UIGestureRecognizerTestHarness(const std::shared_ptr<UIWindow>& w):window(w){touch=new_shared<UITouch>(492,NXPoint{2,300},origin);event=new_shared<UIEvent>();event->_allTouches.insert(touch);touch->_window=window;window->sendEvent(event);}
+    explicit UIGestureRecognizerTestHarness(const std::shared_ptr<UIWindow>& w,NXPoint initial={2,300}):window(w){touch=new_shared<UITouch>(492,initial,origin);event=new_shared<UIEvent>();event->_allTouches.insert(touch);touch->_window=window;window->sendEvent(event);}
     void send(UITouchPhase phase,NXPoint point,double milliseconds){touch->updateAbsoluteLocation(point);touch->_timestamp=origin;const auto us=origin.startTime.tv_usec+long(milliseconds*1000);touch->_timestamp.startTime.tv_sec+=us/1000000;touch->_timestamp.startTime.tv_usec=us%1000000;touch->_phase=phase;window->sendEvent(event);}
 };
 }
@@ -96,9 +97,9 @@ void tick(const std::shared_ptr<CALayer>& layer,Timer time){const auto children=
 int main(int argc,char** argv){@autoreleasepool{try {
     const std::string path=argc>1?argv[1]:"/tmp/navigation-metal.csv";
     int frameStep=1,passes=3;std::string snapshots,isolation="none";bool scrolling=false,liveAppearance=false;
-    bool lensMotion=false,controlsGallery=false;
+    bool lensMotion=false,controlsGallery=false,buttonPress=false;
     bool all=false,full=false,light=false,interactive=false,large=false,inkBlur=false;float density=3;
-    for(int i=2;i<argc;++i){const std::string arg=argv[i];if(arg=="--controls-gallery"){controlsGallery=true;full=true;}else if(arg=="--lens-motion"){lensMotion=true;full=true;}else if(arg=="--quick")frameStep=4;else if(arg=="--live-appearance")liveAppearance=true;else if(arg=="--scroll"){scrolling=true;full=true;}else if(arg=="--isolation"&&i+1<argc)isolation=argv[++i];else if(arg=="--passes"&&i+1<argc)passes=std::stoi(argv[++i]);else if(arg=="--snapshots"&&i+1<argc)snapshots=argv[++i];else if(arg=="--ink-blur")inkBlur=true;else if(arg=="--large-titles")large=true;else if(arg=="--catalog")all=true;else if(arg=="--interactive")interactive=true;else if(arg=="--full")full=true;else if(arg=="--light")light=true;else if(arg=="--2x")density=2;else throw std::invalid_argument("Unknown benchmark option");}
+    for(int i=2;i<argc;++i){const std::string arg=argv[i];if(arg=="--button-press"){buttonPress=true;controlsGallery=true;full=true;}else if(arg=="--controls-gallery"){controlsGallery=true;full=true;}else if(arg=="--lens-motion"){lensMotion=true;full=true;}else if(arg=="--quick")frameStep=4;else if(arg=="--live-appearance")liveAppearance=true;else if(arg=="--scroll"){scrolling=true;full=true;}else if(arg=="--isolation"&&i+1<argc)isolation=argv[++i];else if(arg=="--passes"&&i+1<argc)passes=std::stoi(argv[++i]);else if(arg=="--snapshots"&&i+1<argc)snapshots=argv[++i];else if(arg=="--ink-blur")inkBlur=true;else if(arg=="--large-titles")large=true;else if(arg=="--catalog")all=true;else if(arg=="--interactive")interactive=true;else if(arg=="--full")full=true;else if(arg=="--light")light=true;else if(arg=="--2x")density=2;else throw std::invalid_argument("Unknown benchmark option");}
     if(isolation!="none"&&isolation!="glass"&&isolation!="navigation"&&isolation!="tabs"&&isolation!="pockets"&&isolation!="effects")throw std::invalid_argument("Invalid isolation");
     if(passes<1||passes>10)throw std::invalid_argument("Invalid pass count");
     auto ctx=std::make_shared<Context>(full,density);ctx->dark=!light;SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
@@ -168,18 +169,57 @@ int main(int argc,char** argv){@autoreleasepool{try {
             settle();auto catalog=std::dynamic_pointer_cast<SystemControlsDemoViewController>(nav->topViewController());
             if(!catalog)throw std::runtime_error("Gallery entry did not push catalog");
             int page=0;
-            for(const char* kind:{"slider","switch"}) {
+            for(const char* kind:{"slider","switch","button"}) {
                 catalog->action(kind)->performPrimaryAction();UIView::completePendingAnimations();DispatchQueueTestHarness::pump();
                 settle();auto control=std::dynamic_pointer_cast<SystemControlsDemoViewController>(nav->topViewController());
                 if(!control||control==catalog)throw std::runtime_error("Gallery control did not push");
                 draw(pass,"rest",page,0);
-                const std::vector<const char*> actions=page==0?std::vector<const char*>{"value","range","continuous","enabled","style","minimum-tint","maximum-tint","thumb-tint","ticks","end-images","background"}:std::vector<const char*>{"on","enabled","style","on-tint","thumb-tint","background"};
+                const std::vector<const char*> actions=page==0?std::vector<const char*>{"value","range","continuous","enabled","style","minimum-tint","maximum-tint","thumb-tint","ticks","end-images","background"}:page==1?std::vector<const char*>{"on","enabled","style","on-tint","thumb-tint","background"}:std::vector<const char*>{"button-size","button-corners","button-role","button-title","button-title-alignment","button-image-placement","button-symbol","button-padding","button-foreground","button-background","button-selected","button-toggle","button-update-handler","button-pointer","button-pointer-style","button-menu"};
                 for(const auto name:actions) {
                     const auto action=control->action(name);if(!action)throw std::runtime_error(std::string("Missing gallery setting ")+name);
                     action->performPrimaryAction();UIView::completePendingAnimations();DispatchQueueTestHarness::pump();draw(pass,"gallery-setting",page,0);
                 }
                 if(page==0&&(!control->slider()||control->slider()->isEnabled()||control->slider()->isContinuous()))throw std::runtime_error("Slider gallery setting did not apply");
                 if(page==1&&(!control->switchControl()||!control->switchControl()->isOn()||control->switchControl()->isEnabled()))throw std::runtime_error("Switch gallery setting did not apply");
+                if(page==2){
+                    const auto button=control->button();if(!button||!button->configuration())throw std::runtime_error("Button playground is missing its configured preview");
+                    for(int style=0;style<12;++style){
+                        control->action("button-style")->performPrimaryAction();UIView::completePendingAnimations();DispatchQueueTestHarness::pump();
+                        for(int state=0;state<4;++state){button->setSelected(state==2);button->setHighlighted(state==1);button->setEnabled(state!=3);DispatchQueueTestHarness::pump();draw(pass,"button-style",style,state);}
+                        button->setEnabled(true);button->setHighlighted(false);
+                        if(buttonPress){
+                            const auto savedMenu=button->menu();const bool savedPrimary=button->showsMenuAsPrimaryAction();
+                            const bool savedSelection=button->changesSelectionAsPrimaryAction();
+                            button->setSelected(false);button->setMenu(nullptr);button->setShowsMenuAsPrimaryAction(false);
+                            button->setChangesSelectionAsPrimaryAction(false);window->drawAndLayoutTreeIfNeeded();
+                            const auto center=button->convertToView({button->bounds().midX(),button->bounds().midY()},window);
+                            UIGestureRecognizerTestHarness input(window,center);
+                            // Admission and cancellation policy have separate routed tests;
+                            // this finite replay advances the real material/rendering path.
+                            for(auto parent=button->superview().lock();parent;parent=parent->superview().lock())
+                                if(const auto scroll=std::dynamic_pointer_cast<UIScrollView>(parent))
+                                    for(const auto& gesture:*scroll->gestureRecognizers())
+                                        if(gesture->delaysTouchesBegan()&&gesture->state()==UIGestureRecognizerState::possible)gesture->setState(UIGestureRecognizerState::failed);
+                            if(!button->isTracking())throw std::runtime_error("Button Metal replay did not admit contact");
+                            for(int frame=0;frame<90;++frame){
+                                if(frame==15)input.send(UITouchPhase::moved,center+NXKit::NXPoint{6,0},125);
+                                if(frame==30)input.send(UITouchPhase::ended,center+NXKit::NXPoint{6,0},250);
+                                DispatchQueueTestHarness::pump();
+                                GlassInteractionTestHarness::advance(button->subviews().front(),1./120);
+                                tick(window->layer(),Timer());draw(pass,frame<30?"button-contact":"button-release",style,frame);
+                            }
+                            if(button->isTracking()||button->isHighlighted())throw std::runtime_error("Button Metal replay failed to retire contact");
+                            button->setMenu(savedMenu);button->setShowsMenuAsPrimaryAction(savedPrimary);
+                            button->setChangesSelectionAsPrimaryAction(savedSelection);
+                        }
+                    }
+                    for(const char* setting:{"button-title","button-activity","button-custom"}){control->action(setting)->performPrimaryAction();UIView::completePendingAnimations();DispatchQueueTestHarness::pump();draw(pass,"button-content",page,0);}
+                    if(!button->contentProvider()||!button->contentView())throw std::runtime_error("Button content provider did not retain its styled UIView");
+                    control->action("button-primary-menu")->performPrimaryAction();button->performPrimaryAction();DispatchQueueTestHarness::pump();draw(pass,"button-menu",page,0);
+                    if(!button->isHeld())throw std::runtime_error("Button primary menu did not open");
+                    if(const auto overlay=std::dynamic_pointer_cast<UIControl>(window->subviews().back()))overlay->performPrimaryAction();
+                    if(button->isHeld())throw std::runtime_error("Button menu did not dismiss");
+                }
                 nav->popViewController(false);window->drawAndLayoutTreeIfNeeded();
                 // Drain the restored catalog's deferred layout/scroll/title
                 // coordination before immediately pushing its other child.

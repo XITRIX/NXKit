@@ -1,0 +1,519 @@
+{
+  "result": {
+    "manifest": {
+      "rea_version": "4.0.1",
+      "provider_version": "3",
+      "platform": "darwin",
+      "architecture": "arm64",
+      "pty_backend": "node-pty",
+      "started_at": "2026-11-07T16:18:59.059Z",
+      "completed_at": "2026-11-07T16:19:02.058Z",
+      "scenario": {
+        "executable": "/usr/bin/python3",
+        "arguments": [
+          "/Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/analyze-pressed.py",
+          "/Users/daniilvinogradov/Documents/Dev/NXKit/docs/button/pressed/hold-light.json.gz",
+          "/private/tmp/nxkit-button-hold-light-rea-summary.json"
+        ],
+        "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+        "environment": {},
+        "filesystem_observation_paths": [],
+        "terminal": {
+          "columns": 80,
+          "rows": 24,
+          "scrollback": 1000
+        },
+        "events": [],
+        "timeout_ms": 20000,
+        "idle_timeout_ms": 10000,
+        "settle_ms": 100,
+        "limits": {
+          "output_bytes": 3000,
+          "files": 4,
+          "file_bytes": 6000,
+          "processes": 8,
+          "filesystem_depth": 1
+        },
+        "normalization": {
+          "paths": false,
+          "pids": true,
+          "ports": true,
+          "time_bucket_ms": 10,
+          "patterns": []
+        },
+        "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2"
+      },
+      "comparison_contract": {
+        "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+        "environment": {},
+        "ambient_environment": "unknown",
+        "filesystem_observation_paths": [],
+        "terminal": {
+          "columns": 80,
+          "rows": 24,
+          "scrollback": 1000
+        },
+        "events": [],
+        "timeout_ms": 20000,
+        "idle_timeout_ms": 10000,
+        "settle_ms": 100,
+        "limits": {
+          "output_bytes": 3000,
+          "files": 4,
+          "file_bytes": 6000,
+          "processes": 8,
+          "filesystem_depth": 1
+        },
+        "normalization": {
+          "paths": false,
+          "pids": true,
+          "ports": true,
+          "time_bucket_ms": 10,
+          "patterns": []
+        }
+      },
+      "full_scenario_sha256": "50f8eb889a2f2ca5aa80231ea4c7666a183e437f903543a59263583e96d5e201",
+      "comparison_contract_sha256": "53116c9ce20fb1a72202d558e0e805d25537701bb0b52960e95cb8c317793fac",
+      "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2",
+      "normalization_sha256": "5c58aa1aa890197f15f9c59ef755d01120e6e07f356fa1ef2f20787e63b6fa87"
+    },
+    "normalization": {
+      "paths": false,
+      "pids": true,
+      "ports": true,
+      "time_bucket_ms": 10,
+      "patterns": []
+    },
+    "frames": [
+      {
+        "sequence": 0,
+        "at_ms": 2720,
+        "data": "{\"output\": \"/private/tmp/nxkit-button-hold-light-rea-summary.json\", \"styles\": 12, \"frames\": 664, \"staticMatrix\": 384}\r\n"
+      }
+    ],
+    "rendered_frames": [
+      {
+        "sequence": 0,
+        "at_ms": 2720,
+        "columns": 80,
+        "rows": 24,
+        "cursor_x": 0,
+        "cursor_y": 2,
+        "active_buffer": "normal",
+        "lines": [
+          "{\"output\": \"/private/tmp/nxkit-button-hold-light-rea-summary.json\", \"styles\": 12",
+          ", \"frames\": 664, \"staticMatrix\": 384}                                           ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                "
+        ],
+        "serialized_state": "{\"output\": \"/private/tmp/nxkit-button-hold-light-rea-summary.json\", \"styles\": 12, \"frames\": 664, \"staticMatrix\": 384}\u001b[1B\u001b[37D"
+      }
+    ],
+    "interaction_events": [],
+    "exit": {
+      "code": 0,
+      "signal": 0,
+      "reason": "exited"
+    },
+    "settlement": {
+      "state": "alive_at_deadline",
+      "elapsed_ms": 223,
+      "cleanup_outcome": "cleaned"
+    },
+    "process_samples": [
+      {
+        "at_ms": 590,
+        "pid": 1,
+        "parent_pid": 2,
+        "command": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python /Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/analyze-pressed.py /Users/daniilvinogradov/Documents/Dev/NXKit/docs/button/pressed/hold-light.json.gz /private/tmp/nxkit-button-hold-light-rea-summary.json",
+        "process_group_id": 1,
+        "session_id": null
+      }
+    ],
+    "filesystem_checkpoints": [
+      {
+        "name": "before",
+        "at_ms": 0,
+        "files": [],
+        "effects": [],
+        "truncated": false
+      },
+      {
+        "name": "after_settlement",
+        "at_ms": 2999,
+        "files": [],
+        "effects": [],
+        "truncated": false
+      }
+    ],
+    "event_journal": [
+      {
+        "capture_order": 0,
+        "collection": "filesystem_checkpoints",
+        "index": 0
+      },
+      {
+        "capture_order": 1,
+        "collection": "process_samples",
+        "index": 0
+      },
+      {
+        "capture_order": 2,
+        "collection": "frames",
+        "index": 0
+      },
+      {
+        "capture_order": 3,
+        "collection": "rendered_frames",
+        "index": 0
+      },
+      {
+        "capture_order": 4,
+        "collection": "lifecycle",
+        "index": 0
+      },
+      {
+        "capture_order": 5,
+        "collection": "lifecycle",
+        "index": 1
+      },
+      {
+        "capture_order": 6,
+        "collection": "filesystem_checkpoints",
+        "index": 1
+      }
+    ],
+    "files_before": [],
+    "files_after": [],
+    "filesystem_effects": [],
+    "truncated": false,
+    "limitations": [
+      "Process trees are sampled and may omit short-lived descendants.",
+      "Filesystem observations are before/after snapshots, not syscall traces.",
+      "Inherited host environment variables are not recorded and may affect results.",
+      "No filesystem observation paths were selected; filesystem effects remain unknown."
+    ],
+    "residual_unknowns": [
+      {
+        "scope": "process",
+        "reason": "Process trees are sampled and may omit short-lived descendants."
+      },
+      {
+        "scope": "environment",
+        "reason": "Inherited host environment variables are not recorded."
+      },
+      {
+        "scope": "network",
+        "reason": "Network activity is not observed by this capture."
+      },
+      {
+        "scope": "filesystem",
+        "reason": "No filesystem observation paths were selected; filesystem effects remain unknown."
+      }
+    ],
+    "cleanup": {
+      "owned_process_group": "verified",
+      "temporary_root": "removed"
+    }
+  },
+  "evidence_id": "ev_f45faaf60721e766d192e18dc94c4442a0f05e843ae24e7d29956f8f5ca7646d",
+  "evidence": {
+    "evidence_id": "ev_f45faaf60721e766d192e18dc94c4442a0f05e843ae24e7d29956f8f5ca7646d",
+    "subject": null,
+    "provider": {
+      "id": "rea-process",
+      "name": "REA process capture",
+      "version": "3"
+    },
+    "predicate_type": "rea.process-capture",
+    "operation": "capture_process_scenario",
+    "parameters": {
+      "executable_name": "python3",
+      "argument_count": 3,
+      "event_count": 0,
+      "filesystem_observation_path_count": 0,
+      "normalization": {
+        "paths": false,
+        "pids": true,
+        "ports": true,
+        "time_bucket_ms": 10,
+        "patterns": []
+      }
+    },
+    "raw_result": null,
+    "normalized_result": {
+      "manifest": {
+        "rea_version": "4.0.1",
+        "provider_version": "3",
+        "platform": "darwin",
+        "architecture": "arm64",
+        "pty_backend": "node-pty",
+        "started_at": "2026-11-07T16:18:59.059Z",
+        "completed_at": "2026-11-07T16:19:02.058Z",
+        "scenario": {
+          "executable": "/usr/bin/python3",
+          "arguments": [
+            "/Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/analyze-pressed.py",
+            "/Users/daniilvinogradov/Documents/Dev/NXKit/docs/button/pressed/hold-light.json.gz",
+            "/private/tmp/nxkit-button-hold-light-rea-summary.json"
+          ],
+          "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+          "environment": {},
+          "filesystem_observation_paths": [],
+          "terminal": {
+            "columns": 80,
+            "rows": 24,
+            "scrollback": 1000
+          },
+          "events": [],
+          "timeout_ms": 20000,
+          "idle_timeout_ms": 10000,
+          "settle_ms": 100,
+          "limits": {
+            "output_bytes": 3000,
+            "files": 4,
+            "file_bytes": 6000,
+            "processes": 8,
+            "filesystem_depth": 1
+          },
+          "normalization": {
+            "paths": false,
+            "pids": true,
+            "ports": true,
+            "time_bucket_ms": 10,
+            "patterns": []
+          },
+          "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2"
+        },
+        "comparison_contract": {
+          "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+          "environment": {},
+          "ambient_environment": "unknown",
+          "filesystem_observation_paths": [],
+          "terminal": {
+            "columns": 80,
+            "rows": 24,
+            "scrollback": 1000
+          },
+          "events": [],
+          "timeout_ms": 20000,
+          "idle_timeout_ms": 10000,
+          "settle_ms": 100,
+          "limits": {
+            "output_bytes": 3000,
+            "files": 4,
+            "file_bytes": 6000,
+            "processes": 8,
+            "filesystem_depth": 1
+          },
+          "normalization": {
+            "paths": false,
+            "pids": true,
+            "ports": true,
+            "time_bucket_ms": 10,
+            "patterns": []
+          }
+        },
+        "full_scenario_sha256": "50f8eb889a2f2ca5aa80231ea4c7666a183e437f903543a59263583e96d5e201",
+        "comparison_contract_sha256": "53116c9ce20fb1a72202d558e0e805d25537701bb0b52960e95cb8c317793fac",
+        "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2",
+        "normalization_sha256": "5c58aa1aa890197f15f9c59ef755d01120e6e07f356fa1ef2f20787e63b6fa87"
+      },
+      "normalization": {
+        "paths": false,
+        "pids": true,
+        "ports": true,
+        "time_bucket_ms": 10,
+        "patterns": []
+      },
+      "frames": [
+        {
+          "sequence": 0,
+          "at_ms": 2720,
+          "data": "{\"output\": \"/private/tmp/nxkit-button-hold-light-rea-summary.json\", \"styles\": 12, \"frames\": 664, \"staticMatrix\": 384}\r\n"
+        }
+      ],
+      "rendered_frames": [
+        {
+          "sequence": 0,
+          "at_ms": 2720,
+          "columns": 80,
+          "rows": 24,
+          "cursor_x": 0,
+          "cursor_y": 2,
+          "active_buffer": "normal",
+          "lines": [
+            "{\"output\": \"/private/tmp/nxkit-button-hold-light-rea-summary.json\", \"styles\": 12",
+            ", \"frames\": 664, \"staticMatrix\": 384}                                           ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                "
+          ],
+          "serialized_state": "{\"output\": \"/private/tmp/nxkit-button-hold-light-rea-summary.json\", \"styles\": 12, \"frames\": 664, \"staticMatrix\": 384}\u001b[1B\u001b[37D"
+        }
+      ],
+      "interaction_events": [],
+      "exit": {
+        "code": 0,
+        "signal": 0,
+        "reason": "exited"
+      },
+      "settlement": {
+        "state": "alive_at_deadline",
+        "elapsed_ms": 223,
+        "cleanup_outcome": "cleaned"
+      },
+      "process_samples": [
+        {
+          "at_ms": 590,
+          "pid": 1,
+          "parent_pid": 2,
+          "command": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python /Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/analyze-pressed.py /Users/daniilvinogradov/Documents/Dev/NXKit/docs/button/pressed/hold-light.json.gz /private/tmp/nxkit-button-hold-light-rea-summary.json",
+          "process_group_id": 1,
+          "session_id": null
+        }
+      ],
+      "filesystem_checkpoints": [
+        {
+          "name": "before",
+          "at_ms": 0,
+          "files": [],
+          "effects": [],
+          "truncated": false
+        },
+        {
+          "name": "after_settlement",
+          "at_ms": 2999,
+          "files": [],
+          "effects": [],
+          "truncated": false
+        }
+      ],
+      "event_journal": [
+        {
+          "capture_order": 0,
+          "collection": "filesystem_checkpoints",
+          "index": 0
+        },
+        {
+          "capture_order": 1,
+          "collection": "process_samples",
+          "index": 0
+        },
+        {
+          "capture_order": 2,
+          "collection": "frames",
+          "index": 0
+        },
+        {
+          "capture_order": 3,
+          "collection": "rendered_frames",
+          "index": 0
+        },
+        {
+          "capture_order": 4,
+          "collection": "lifecycle",
+          "index": 0
+        },
+        {
+          "capture_order": 5,
+          "collection": "lifecycle",
+          "index": 1
+        },
+        {
+          "capture_order": 6,
+          "collection": "filesystem_checkpoints",
+          "index": 1
+        }
+      ],
+      "files_before": [],
+      "files_after": [],
+      "filesystem_effects": [],
+      "truncated": false,
+      "limitations": [
+        "Process trees are sampled and may omit short-lived descendants.",
+        "Filesystem observations are before/after snapshots, not syscall traces.",
+        "Inherited host environment variables are not recorded and may affect results.",
+        "No filesystem observation paths were selected; filesystem effects remain unknown."
+      ],
+      "residual_unknowns": [
+        {
+          "scope": "process",
+          "reason": "Process trees are sampled and may omit short-lived descendants."
+        },
+        {
+          "scope": "environment",
+          "reason": "Inherited host environment variables are not recorded."
+        },
+        {
+          "scope": "network",
+          "reason": "Network activity is not observed by this capture."
+        },
+        {
+          "scope": "filesystem",
+          "reason": "No filesystem observation paths were selected; filesystem effects remain unknown."
+        }
+      ],
+      "cleanup": {
+        "owned_process_group": "verified",
+        "temporary_root": "removed"
+      }
+    },
+    "confidence": "observed",
+    "authority": "controlled-replay",
+    "environment": {
+      "id": "darwin-arm64",
+      "platform": "darwin",
+      "architecture": "arm64",
+      "isolation": "process"
+    },
+    "limitations": [
+      "Artifact identity is unavailable for this observation.",
+      "Process trees are sampled and may omit short-lived descendants.",
+      "Filesystem observations are before/after snapshots, not syscall traces.",
+      "Inherited host environment variables are not recorded and may affect results.",
+      "No filesystem observation paths were selected; filesystem effects remain unknown."
+    ],
+    "locations": [],
+    "evidence_links": []
+  }
+}

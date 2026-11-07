@@ -65,7 +65,7 @@ void animateLabel(std::shared_ptr<UILabel> label) {
 }
 
 void switchLabelText(std::shared_ptr<UILabel> label) {
-    label->setText("Text number 1");
+    label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);label->setText("Text number 1");
     label->sizeToFit();
     DispatchQueue::main()->asyncAfter(2, [label]() {
         label->setText("Text number 2\nHere is more text to test sizeToFit");
@@ -107,7 +107,7 @@ void TestViewController::loadView() {
 
     label = new_shared<UILabel>();
     label->setFrame({ 200, 100, 240, 88 });
-    label->setText("Привет\nебать,\nэто\nкириллица,\nнахуй!!!!");
+    label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);label->setText("Привет\nебать,\nэто\nкириллица,\nнахуй!!!!");
     label->setTextAlignment(NSTextAlignment::center);
     label->setBackgroundColor(UIColor::systemRed);
     label->setContentMode(NXKit::UIViewContentMode::center);
@@ -116,7 +116,7 @@ void TestViewController::loadView() {
 //    animateBlur(blur);
 
     label2 = new_shared<UILabel>();
-    label2->setText("Test text\nTry to fit me!!!");
+    label2->setNumberOfLines(0);label2->setLineBreakMode(NSLineBreakMode::byWordWrapping);label2->setText("Test text\nTry to fit me!!!");
     label2->setBackgroundColor(UIColor::systemCyan);
     label2->setFrame({ 150, 200, 0, 0 });
     rootView->addSubview(label2);

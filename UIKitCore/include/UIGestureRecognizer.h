@@ -94,6 +94,8 @@ protected:
     // Framework recognizers retain their action when applications observe the
     // public callback. Ordinary recognizers only deliver onStateChanged.
     virtual void didChangeState() {}
+    // Non-contact recognizers also cancel when their view becomes unavailable.
+    virtual void didBecomeUnavailable() {}
     void notifyStateChanged();
 
     UIGestureRecognizerState _state = UIGestureRecognizerState::possible;
@@ -154,6 +156,7 @@ private:
     friend class UIView;
     friend class UIWindow;
     friend class UIGestureRecognizerTestHarness;
+    friend class UIHoverGestureRecognizer;
 };
 
 }

@@ -6,6 +6,8 @@
 #include <cmath>
 #include <stdexcept>
 #include <vector>
+#include <limits>
+#include <algorithm>
 
 using namespace NXKit;
 using namespace skia::textlayout;
@@ -18,11 +20,13 @@ struct ParagraphMetrics {
     size_t lines = 0;
 };
 
-ParagraphMetrics measureParagraph(const std::unique_ptr<Paragraph>& paragraph, NXFloat width, NXFloat lineHeight) {
-    paragraph->layout(width);
+ParagraphMetrics measureParagraph(const std::unique_ptr<Paragraph>& paragraph, NXFloat width, NXFloat lineHeight,
+                                  bool singleLineClip=false) {
+    paragraph->layout(singleLineClip?std::numeric_limits<NXFloat>::max()/1024:width);
 
     ParagraphMetrics result;
     result.width = std::max<NXFloat>(0, paragraph->getLongestLine());
+    if(singleLineClip)result.width=std::min(result.width,width);
     // Font-wide fTop/fBottom include extrema of unrelated glyphs. UIKit
     // centers the typographic line box, not that font bounding rectangle.
     std::vector<LineMetrics> lines;
@@ -43,8 +47,37 @@ UILabel::UILabel(): UIView() {
 }
 
 void UILabel::setText(const std::string& text) {
-    if (_text == text) return;
+    if (_text == text && !_attributedText) return;
     _text = text;
+    _attributedText.reset();
+    _paragraphDirty=true;
+    setNeedsDisplay();
+    invalidateIntrinsicContentSize();
+}
+
+void UILabel::setAttributedText(std::optional<NSAttributedString> text) {
+    if(_attributedText==text && (text || _text.empty()))return;
+    _attributedText=std::move(text);
+    _text=_attributedText?_attributedText->string():std::string{};
+    _paragraphDirty=true;
+    setNeedsDisplay();
+    invalidateIntrinsicContentSize();
+}
+
+void UILabel::setNumberOfLines(int value) {
+    if(value<0)throw std::invalid_argument("UILabel numberOfLines must be nonnegative");
+    if(_numberOfLines==value)return;
+    _numberOfLines=value;
+    _paragraphDirty=true;
+    setNeedsDisplay();
+    invalidateIntrinsicContentSize();
+}
+
+void UILabel::setLineBreakMode(NSLineBreakMode value) {
+    if(int(value)<0||int(value)>5)throw std::invalid_argument("UILabel lineBreakMode");
+    if(_lineBreakMode==value)return;
+    _lineBreakMode=value;
+    _paragraphDirty=true;
     setNeedsDisplay();
     invalidateIntrinsicContentSize();
 }
@@ -52,6 +85,7 @@ void UILabel::setText(const std::string& text) {
 void UILabel::setTextColor(const UIColor& textColor) {
     if (_textColor == textColor) return;
     _textColor = textColor;
+    _paragraphDirty=true;
     setNeedsDisplay();
     setNeedsLayout();
 }
@@ -61,6 +95,7 @@ void UILabel::setFontSize(NXFloat fontSize) {
         throw std::invalid_argument("UILabel font size must be finite and positive");
     if (_fontSize == fontSize) return;
     _fontSize = fontSize;
+    _paragraphDirty=true;
     setNeedsDisplay();
     invalidateIntrinsicContentSize();
 }
@@ -68,6 +103,7 @@ void UILabel::setFontSize(NXFloat fontSize) {
 void UILabel::setTextAlignment(NSTextAlignment textAlignment) {
     if (_textAlignment == textAlignment) return;
     _textAlignment = textAlignment;
+    _paragraphDirty=true;
     setNeedsDisplay();
     setNeedsLayout();
 }
@@ -77,6 +113,7 @@ void UILabel::setFontWeight(NXFloat fontWeight) {
         throw std::invalid_argument("UILabel font weight must be finite");
     if (_fontWeight == fontWeight) return;
     _fontWeight = fontWeight;
+    _paragraphDirty=true;
     setNeedsDisplay();
     invalidateIntrinsicContentSize();
 }
@@ -89,8 +126,9 @@ void UILabel::setScaleModifier(NXFloat scaleModifier) {
 
 NXSize UILabel::sizeThatFits(NXSize size) {
     if (_text.empty()) return {};
-    updateParagraph();
-    auto metrics = measureParagraph(paragraph, size.width, _lineHeight);
+    updateParagraph(size.width);
+    auto metrics = measureParagraph(paragraph, std::max<NXFloat>(0,size.width), _lineHeight,
+                                    _lineBreakMode==NSLineBreakMode::byClipping);
 
     const auto traits = traitCollection();
     const auto scale = traits ? std::max<NXFloat>(1, traits->displayScale()) : 1;
@@ -102,22 +140,25 @@ void UILabel::traitCollectionDidChange(std::shared_ptr<UITraitCollection> previo
     UIView::traitCollectionDidChange(previousTraitCollection);
     if (!previousTraitCollection || !traitCollection() || previousTraitCollection->displayScale() != traitCollection()->displayScale())
         invalidateIntrinsicContentSize();
+    _paragraphDirty=true;
     setNeedsDisplay();
 }
 
 void UILabel::draw() {
-    updateParagraph();
 
     SkBitmap bitmap;
     NXFloat scale;
     NXSize size;
+    const auto traits=traitCollection();
+    const auto displayScale=traits?traits->displayScale():SkiaCtx::main()?SkiaCtx::main()->getScaleFactor():1;
     if (contentMode() == UIViewContentMode::redraw) {
-        scale = traitCollection()->displayScale() * layer()->presentationOrSelf()->scaleModifier();
+        scale = displayScale * layer()->presentationOrSelf()->scaleModifier();
         size = layer()->presentationOrSelf()->bounds().size;
     } else {
-        scale = traitCollection()->displayScale() * layer()->scaleModifier();
+        scale = displayScale * layer()->scaleModifier();
         size = bounds().size;
     }
+    updateParagraph(size.width);
     const auto bitmapWidth = scaledBitmapDimension(size.width, scale);
     const auto bitmapHeight = scaledBitmapDimension(size.height, scale);
 #if defined(PLATFORM_SWITCH)
@@ -139,7 +180,7 @@ void UILabel::draw() {
     SkCanvas canvas(bitmap, textProps);
 
     canvas.scale(scale, scale);
-    auto metrics = measureParagraph(paragraph, size.width, _lineHeight);
+    auto metrics = measureParagraph(paragraph, size.width, _lineHeight,_lineBreakMode==NSLineBreakMode::byClipping);
     // UILabel rounds its typographic block, centered origin and baselines to
     // display pixels independently. SkParagraph instead rounds baselines to
     // whole points, which is visibly different on Retina displays.
@@ -149,73 +190,170 @@ void UILabel::draw() {
     if (_lineHeight > 0) for (size_t i=0; i<metrics.lines; ++i)
         baselines.push_back(std::round((_ascender+i*_lineHeight) * scale) / scale);
 
-    Internal::paintPlainText(*paragraph, &canvas, 0, yOffset, _textColor.raw(), baselines);
+    NXFloat xOffset=0;
+    if(_lineBreakMode==NSLineBreakMode::byClipping) {
+        if(_textAlignment==NSTextAlignment::center)xOffset=(size.width-paragraph->getLongestLine())/2;
+        else if(_textAlignment==NSTextAlignment::right)xOffset=size.width-paragraph->getLongestLine();
+    }
+    if(_attributedText) paragraph->paint(&canvas,xOffset,yOffset);
+    else Internal::paintPlainText(*paragraph, &canvas, xOffset, yOffset, _textColor.raw(), baselines);
 
     layer()->setContents(new_shared<CGImage>(bitmap.asImage()));
     layer()->setContentsScale(scale);
 }
 
-void UILabel::updateParagraph() {
-    SkFontStyle fontStyle(static_cast<int>(_fontWeight), SkFontStyle::kNormal_Width,
-                          SkFontStyle::kUpright_Slant);
-    auto skiaContext = SkiaCtx::main();
-    SkPaint paint;
-    paint.setAntiAlias(true);
-    paint.setColor(_textColor.raw());
-
-    skia::textlayout::TextStyle style;
-    style.setForegroundColor(paint);
-    style.setFontSize(_fontSize);
-//    style.setHeight(_fontSize);
-    style.setFontStyle(fontStyle);
-
-    auto fontCollection = Internal::plainTextFonts(skiaContext, fontStyle, _fontSize, style);
-    _ascender = _lineHeight = 0;
-    if (auto face = style.refTypeface()) {
-        SkFontMetrics metrics;
-        SkFont(face, _fontSize).getMetrics(&metrics);
-        _ascender = -metrics.fAscent;
-        _lineHeight = metrics.fDescent - metrics.fAscent + metrics.fLeading;
+void UILabel::updateParagraph(NXFloat availableWidth) {
+    const bool widthDependent=_lineBreakMode==NSLineBreakMode::byTruncatingHead||_lineBreakMode==NSLineBreakMode::byTruncatingMiddle;
+    if(paragraph&&!_paragraphDirty&&(!widthDependent||_paragraphWidth==availableWidth))return;
+    const auto skiaContext=SkiaCtx::main();
+    const auto traits=traitCollection();
+    auto resolved=[&](const UIColor& color){return color.resolvedColorWithTraitCollection(traits).raw();};
+    SkFontStyle fontStyle(static_cast<int>(std::clamp(_fontWeight,0.f,1000.f)),SkFontStyle::kNormal_Width,SkFontStyle::kUpright_Slant);
+    TextStyle baseStyle;
+    SkPaint foreground;
+    foreground.setAntiAlias(true);
+    foreground.setColor(resolved(_textColor));
+    baseStyle.setForegroundPaint(foreground);
+    baseStyle.setFontSize(_fontSize);
+    baseStyle.setFontStyle(fontStyle);
+#ifdef __APPLE__
+    baseStyle.setFontHinting(SkFontHinting::kNone);
+#endif
+    auto fontCollection=Internal::plainTextFonts(skiaContext,fontStyle,_fontSize,baseStyle);
+    auto attributedFonts=sk_make_sp<TypefaceFontProvider>();
+    if(_attributedText) {
+        if(auto face=baseStyle.refTypeface()) {
+            const SkString alias("NXKit.Label.Default");
+            attributedFonts->registerTypeface(face,alias);
+            baseStyle.setFontFamilies({alias});
+        }
+        fontCollection->setAssetFontManager(attributedFonts);
     }
-    ParagraphStyle paraStyle;
-    // SkParagraph's Flutter compatibility mode floors layout width to whole
-    // points. A label fitted to a Retina-pixel width can then wrap despite
-    // having enough room. Preserve fractional UIKit layout coordinates.
-    paraStyle.setApplyRoundingHack(false);
-    if (_lineHeight > 0) {
-        // UILabel retains its primary font's line box when fallback glyphs
-        // (such as emoji) have taller font-wide bounds.
+    _ascender=_lineHeight=0;
+    if(auto face=baseStyle.refTypeface()) {
+        SkFontMetrics metrics;
+        SkFont(face,_fontSize).getMetrics(&metrics);
+        _ascender=-metrics.fAscent;
+        _lineHeight=metrics.fDescent-metrics.fAscent+metrics.fLeading;
+    }
+    ParagraphStyle paragraphStyle;
+    paragraphStyle.setApplyRoundingHack(false);
+    paragraphStyle.setTextStyle(baseStyle);
+    if(_lineHeight>0 && !_attributedText) {
         StrutStyle strut;
-        strut.setFontFamilies(style.getFontFamilies());
+        strut.setFontFamilies(baseStyle.getFontFamilies());
         strut.setFontStyle(fontStyle);
         strut.setFontSize(_fontSize);
         strut.setStrutEnabled(true);
         strut.setForceStrutHeight(true);
-        paraStyle.setStrutStyle(strut);
+        paragraphStyle.setStrutStyle(strut);
     }
-    paraStyle.setTextStyle(style);
-    switch (_textAlignment) {
-        case NSTextAlignment::left:
-            paraStyle.setTextAlign(TextAlign::kLeft);
-            break;
-        case NSTextAlignment::right:
-            paraStyle.setTextAlign(TextAlign::kRight);
-            break;
-        case NSTextAlignment::center:
-            paraStyle.setTextAlign(TextAlign::kCenter);
-            break;
-        case NSTextAlignment::justified:
-            paraStyle.setTextAlign(TextAlign::kJustify);
-            break;
-        case NSTextAlignment::natural:
-            paraStyle.setTextAlign(TextAlign::kStart);
-            break;
+    if(_attributedText)_lineHeight=0;
+    switch(_textAlignment) {
+        case NSTextAlignment::left:paragraphStyle.setTextAlign(TextAlign::kLeft);break;
+        case NSTextAlignment::right:paragraphStyle.setTextAlign(TextAlign::kRight);break;
+        case NSTextAlignment::center:paragraphStyle.setTextAlign(TextAlign::kCenter);break;
+        case NSTextAlignment::justified:paragraphStyle.setTextAlign(TextAlign::kJustify);break;
+        case NSTextAlignment::natural:paragraphStyle.setTextAlign(TextAlign::kStart);break;
     }
+    if(_lineBreakMode==NSLineBreakMode::byClipping)paragraphStyle.setTextAlign(TextAlign::kLeft);
+    const bool wrapping=_lineBreakMode==NSLineBreakMode::byWordWrapping||_lineBreakMode==NSLineBreakMode::byCharWrapping;
+    const auto maxLines=_numberOfLines>0?size_t(_numberOfLines):std::numeric_limits<size_t>::max();
+    paragraphStyle.setMaxLines(maxLines);
+    if(_lineBreakMode==NSLineBreakMode::byTruncatingTail)paragraphStyle.setEllipsis(SkString("…"));
 
-    auto paragraphBuilder = ParagraphBuilder::make(paraStyle, fontCollection, unicode);
-
-    paragraphBuilder->addText(_text.c_str());
-    paragraph = paragraphBuilder->Build();
+    auto attributed=_attributedText.value_or(NSAttributedString(_text));
+    auto styleForAttributes=[&](const UITextAttributes& attributes){
+        auto style=baseStyle;
+        const auto pointSize=attributes.fontSize.value_or(_fontSize);
+        const auto weight=attributes.fontWeight.value_or(_fontWeight);
+        const SkFontStyle runFont(int(std::clamp(weight,0.f,1000.f)),SkFontStyle::kNormal_Width,SkFontStyle::kUpright_Slant);
+        style.setFontSize(pointSize);
+        style.setFontStyle(runFont);
+        if(attributes.fontSize||attributes.fontWeight) {
+            if(auto face=skiaContext->getDefaultTypeface(runFont,pointSize)) {
+                style.setTypeface(face);
+                if(_attributedText) {
+                    const SkString alias(("NXKit.Label."+std::to_string(weight)+"."+std::to_string(pointSize)).c_str());
+                    attributedFonts->registerTypeface(face,alias);
+                    style.setFontFamilies({alias});
+                }
+            }
+        }
+        if(attributes.kern)style.setLetterSpacing(*attributes.kern);
+        if(attributes.baselineOffset)style.setBaselineShift(-*attributes.baselineOffset);
+        SkPaint paint=foreground;
+        if(attributes.foregroundColor)paint.setColor(resolved(*attributes.foregroundColor));
+        style.setForegroundPaint(paint);
+        if(attributes.backgroundColor){SkPaint background;background.setColor(resolved(*attributes.backgroundColor));style.setBackgroundPaint(background);}
+        int decoration=0;
+        if(attributes.underline.value_or(false))decoration|=int(TextDecoration::kUnderline);
+        if(attributes.strikethrough.value_or(false))decoration|=int(TextDecoration::kLineThrough);
+        style.setDecoration(static_cast<TextDecoration>(decoration));
+        style.setDecorationColor(paint.getColor());
+        return style;
+    };
+    auto build=[&](const NSAttributedString& text,const ParagraphStyle& para,bool charWrap){
+        auto builder=ParagraphBuilder::make(para,fontCollection,unicode);
+        for(const auto& run:text.resolvedRuns()) {
+            builder->pushStyle(styleForAttributes(run.attributes));
+            const auto segment=text.string().substr(run.location,run.length);
+            if(charWrap) {
+                auto boundaries=unicode->makeBreakIterator(SkUnicode::BreakType::kGraphemes);
+                if(boundaries && boundaries->setText(segment.data(),int(segment.size()))) {
+                    auto start=boundaries->first();
+                    for(auto end=boundaries->next();!boundaries->isDone();end=boundaries->next()) {
+                        builder->addText(segment.substr(size_t(start),size_t(end-start)).c_str());
+                        if(size_t(end)<segment.size())builder->addText("\xE2\x80\x8B");
+                        start=end;
+                    }
+                } else builder->addText(segment.c_str());
+            } else builder->addText(segment.c_str());
+            builder->pop();
+        }
+        return builder->Build();
+    };
+    // Head/middle truncation uses ICU grapheme boundaries. Rebuild only a
+    // logarithmic number of candidates, preserving each surviving run's style.
+    if((_lineBreakMode==NSLineBreakMode::byTruncatingHead||_lineBreakMode==NSLineBreakMode::byTruncatingMiddle)
+        && std::isfinite(availableWidth) && availableWidth>=0) {
+        auto unboundedStyle=paragraphStyle;
+        unboundedStyle.setMaxLines(1);
+        auto full=build(attributed,unboundedStyle,false);
+        full->layout(std::numeric_limits<NXFloat>::max()/1024);
+        if(full->getMaxIntrinsicWidth()>availableWidth) {
+            std::vector<size_t> boundaries{0};
+            auto iterator=unicode->makeBreakIterator(SkUnicode::BreakType::kGraphemes);
+            if(iterator&&iterator->setText(_text.data(),int(_text.size()))) {
+                iterator->first();
+                for(auto end=iterator->next();!iterator->isDone();end=iterator->next())boundaries.push_back(size_t(end));
+            }
+            if(boundaries.back()!=_text.size())boundaries.push_back(_text.size());
+            const auto count=boundaries.size()-1;
+            auto candidate=[&](size_t keep){
+                const size_t leading=_lineBreakMode==NSLineBreakMode::byTruncatingMiddle?(keep+1)/2:0;
+                const size_t trailing=keep-leading;
+                const auto prefix=boundaries[leading],suffix=boundaries[count-trailing];
+                NSAttributedString result(_text.substr(0,prefix)+"…"+_text.substr(suffix));
+                for(const auto& run:attributed.resolvedRuns()) {
+                    if(run.location<prefix)result.addAttributes(run.attributes,run.location,std::min(run.length,prefix-run.location));
+                    const auto begin=std::max(run.location,suffix),end=run.location+run.length;
+                    if(begin<end)result.addAttributes(run.attributes,prefix+3+begin-suffix,end-begin);
+                }
+                if(!_text.empty())result.addAttributes(attributed.attributesAtByteIndex(prefix?_text.size()>prefix?prefix-1:0:suffix<_text.size()?suffix:0),prefix,3);
+                return result;
+            };
+            size_t low=0,high=count;
+            while(low<high){const auto middle=(low+high+1)/2;auto trial=build(candidate(middle),unboundedStyle,false);
+                trial->layout(std::numeric_limits<NXFloat>::max()/1024);
+                if(trial->getMaxIntrinsicWidth()<=availableWidth)low=middle;else high=middle-1;}
+            attributed=candidate(low);
+        }
+    }
+    if(!wrapping && _lineBreakMode!=NSLineBreakMode::byTruncatingTail)paragraphStyle.setMaxLines(1);
+    paragraph=build(attributed,paragraphStyle,_lineBreakMode==NSLineBreakMode::byCharWrapping);
+    _paragraphDirty=false;
+    _paragraphWidth=availableWidth;
 }
 
 bool UILabel::applyXMLAttribute(const std::string& name, const std::string& value) {
@@ -225,6 +363,13 @@ bool UILabel::applyXMLAttribute(const std::string& name, const std::string& valu
     REGISTER_XIB_ATTRIBUTE(textColor, valueToColor, setTextColor)
     REGISTER_XIB_ATTRIBUTE(fontSize, valueToFloat, setFontSize)
     REGISTER_XIB_ATTRIBUTE(fontWeight, valueToFloat, setFontWeight)
+    if(name=="numberOfLines") {
+        size_t consumed=0;
+        const auto lines=std::stoi(value,&consumed);
+        if(consumed!=value.size())throw std::invalid_argument("UILabel numberOfLines");
+        setNumberOfLines(lines);
+        return true;
+    }
     REGISTER_XIB_ATTRIBUTE(textAlignment, valueToTextAlignment, setTextAlignment)
 
 //    if (name == "font") {

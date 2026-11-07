@@ -23,6 +23,13 @@
 #include <UIApplicationDelegate.h>
 #include <UIBlurView.h>
 #include <UIControl.h>
+#include <UIHoverGestureRecognizer.h>
+#include <UIMenu.h>
+#include <UIMenuElement.h>
+#include <NSDirectionalEdgeInsets.h>
+#include <NSAttributedString.h>
+#include <NSLineBreakMode.h>
+#include <UIImageSymbolConfiguration.h>
 #include <UIImageView.h>
 #include <UILabel.h>
 #include <UIPanGestureRecognizer.h>

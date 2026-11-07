@@ -1,0 +1,637 @@
+{
+  "request": {
+    "scenario": "tracking_boundary",
+    "styles": [
+      "glass"
+    ],
+    "height": 48,
+    "id": "tracking-glass-171x48",
+    "mode": 1,
+    "width": 171,
+    "centered": true,
+    "expectedContacts": 3
+  },
+  "contacts": {
+    "1": {
+      "axis": "bottom",
+      "points": [
+        {
+          "point": [
+            85.5,
+            41
+          ],
+          "outside": 0,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": true
+        },
+        {
+          "point": [
+            85.5,
+            117.33333333333326
+          ],
+          "outside": 69.33333333333326,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            85.5,
+            117.66666666666663
+          ],
+          "outside": 69.66666666666663,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            85.5,
+            118
+          ],
+          "outside": 70,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            85.5,
+            118.33333333333326
+          ],
+          "outside": 70.33333333333326,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            85.5,
+            118.66666666666663
+          ],
+          "outside": 70.66666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            85.5,
+            119
+          ],
+          "outside": 71,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            85.5,
+            48
+          ],
+          "outside": 0,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        }
+      ],
+      "maxOutsideStillInside": 69.66666666666663,
+      "minOutsideNoLongerInside": 70
+    },
+    "2": {
+      "axis": "left",
+      "points": [
+        {
+          "point": [
+            57.5,
+            24
+          ],
+          "outside": 0,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": true
+        },
+        {
+          "point": [
+            -69.5,
+            24
+          ],
+          "outside": 69.5,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -69.83333333333334,
+            24
+          ],
+          "outside": 69.83333333333334,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -70.16666666666667,
+            24
+          ],
+          "outside": 70.16666666666667,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -70.5,
+            24
+          ],
+          "outside": 70.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -70.83333333333334,
+            24
+          ],
+          "outside": 70.83333333333334,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -73.5,
+            24
+          ],
+          "outside": 73.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -75.16666666666667,
+            24
+          ],
+          "outside": 75.16666666666667,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -76.83333333333334,
+            24
+          ],
+          "outside": 76.83333333333334,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -78.16666666666667,
+            24
+          ],
+          "outside": 78.16666666666667,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -79.5,
+            24
+          ],
+          "outside": 79.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -82.5,
+            24
+          ],
+          "outside": 82.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -85.83333333333334,
+            24
+          ],
+          "outside": 85.83333333333334,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -92.83333333333334,
+            24
+          ],
+          "outside": 92.83333333333334,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -96.16666666666667,
+            24
+          ],
+          "outside": 96.16666666666667,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -100.16666666666667,
+            24
+          ],
+          "outside": 100.16666666666667,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -96.16666666666667,
+            24
+          ],
+          "outside": 96.16666666666667,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -91.5,
+            24
+          ],
+          "outside": 91.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -86.5,
+            24
+          ],
+          "outside": 86.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -81.5,
+            24
+          ],
+          "outside": 81.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -72.83333333333334,
+            24
+          ],
+          "outside": 72.83333333333334,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            -70.83333333333334,
+            24
+          ],
+          "outside": 70.83333333333334,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            0.1666666666666572,
+            24
+          ],
+          "outside": 0,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": true
+        }
+      ],
+      "maxOutsideStillInside": 69.83333333333334,
+      "minOutsideNoLongerInside": 70.16666666666667
+    },
+    "3": {
+      "axis": "diagonal",
+      "points": [
+        {
+          "point": [
+            98.16666666666666,
+            27.66666666666663
+          ],
+          "outside": 0,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": true
+        },
+        {
+          "point": [
+            113.5,
+            32
+          ],
+          "outside": 0,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": true
+        },
+        {
+          "point": [
+            188.5,
+            65.66666666666663
+          ],
+          "outside": 17.66666666666663,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            240.83333333333331,
+            117.66666666666663
+          ],
+          "outside": 69.83333333333331,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            244.5,
+            121.66666666666663
+          ],
+          "outside": 73.66666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            247.83333333333331,
+            124.66666666666663
+          ],
+          "outside": 76.83333333333331,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            249.16666666666663,
+            126.33333333333326
+          ],
+          "outside": 78.33333333333326,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            251.16666666666663,
+            128
+          ],
+          "outside": 80.16666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            253.5,
+            130.66666666666663
+          ],
+          "outside": 82.66666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            256.8333333333333,
+            134
+          ],
+          "outside": 86,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            260.16666666666663,
+            137.33333333333326
+          ],
+          "outside": 89.33333333333326,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            263.8333333333333,
+            140.66666666666663
+          ],
+          "outside": 92.83333333333331,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            267.16666666666663,
+            144
+          ],
+          "outside": 96.16666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            269.8333333333333,
+            146.66666666666663
+          ],
+          "outside": 98.83333333333331,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            271.16666666666663,
+            148
+          ],
+          "outside": 100.16666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            267.16666666666663,
+            144.33333333333326
+          ],
+          "outside": 96.33333333333326,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            262.5,
+            139.33333333333326
+          ],
+          "outside": 91.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            257.5,
+            134.66666666666663
+          ],
+          "outside": 86.66666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            252.5,
+            129.66666666666663
+          ],
+          "outside": 81.66666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            247.83333333333331,
+            124.66666666666663
+          ],
+          "outside": 76.83333333333331,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            243.83333333333331,
+            120.66666666666663
+          ],
+          "outside": 72.83333333333331,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            242.16666666666663,
+            119
+          ],
+          "outside": 71.16666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            241.83333333333331,
+            119
+          ],
+          "outside": 71,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            241.83333333333331,
+            118.66666666666663
+          ],
+          "outside": 70.83333333333331,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            241.5,
+            118.66666666666663
+          ],
+          "outside": 70.66666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            241.5,
+            118.33333333333326
+          ],
+          "outside": 70.5,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            241.16666666666663,
+            118
+          ],
+          "outside": 70.16666666666663,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            240.83333333333331,
+            118
+          ],
+          "outside": 70,
+          "inside": false,
+          "highlighted": false,
+          "strictPointInside": false
+        },
+        {
+          "point": [
+            171.16666666666663,
+            48
+          ],
+          "outside": 0.16666666666662877,
+          "inside": true,
+          "highlighted": true,
+          "strictPointInside": false
+        }
+      ],
+      "maxOutsideStillInside": 69.83333333333331,
+      "minOutsideNoLongerInside": 70
+    }
+  }
+}

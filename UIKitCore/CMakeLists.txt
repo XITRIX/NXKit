@@ -28,6 +28,12 @@ add_library(UIKitCore
         lib/CABackdropLayer.cpp
         include/CABackdropLayer.h
         include/UIKitCore.h
+        include/NSDirectionalEdgeInsets.h
+        include/NSAttributedString.h
+        include/NSLineBreakMode.h
+        include/UIImageSymbolConfiguration.h
+        include/UIMenu.h
+        include/UIMenuElement.h
         include/tools/DragSmoother.hpp
         include/UINavigationControllerInterface.h
         include/UITabBarControllerInterface.h
@@ -75,11 +81,15 @@ add_library(UIKitCore
         lib/UIControlGestureRecognizer.cpp
         lib/UIEdgeInsets.cpp
         lib/UIEvent.cpp
+        lib/UIHoverGestureRecognizer.cpp
+        include/UIHoverGestureRecognizer.h
         lib/UIFocus.cpp
         lib/UIFocusAnimationCoordinator.cpp
         lib/UIFocusSystem.cpp
         lib/UIGestureRecognizer.cpp
         lib/UIImage.cpp
+        lib/ImageMetadataAccess.hpp
+        lib/PointerAppearance.hpp
         lib/UIImageView.cpp
         lib/UIKey.cpp
         lib/UILabel.cpp
@@ -158,6 +168,12 @@ endif ()
 
 option(UIKITCORE_BUILD_TESTS "Build UIKitCore regression tests" OFF)
 if (UIKITCORE_BUILD_TESTS)
+    add_executable(UIKitCoreHoverTests tests/UIHoverGestureRecognizerTests.cpp)
+    target_link_libraries(UIKitCoreHoverTests PRIVATE Xitrix::UIKitCore)
+    add_test(NAME UIKitCoreHoverTests COMMAND UIKitCoreHoverTests)
+    add_executable(UIKitCoreLabelConfigurationTests tests/LabelConfigurationTests.cpp)
+    target_link_libraries(UIKitCoreLabelConfigurationTests PRIVATE Xitrix::UIKitCore)
+    add_test(NAME UIKitCoreLabelConfigurationTests COMMAND UIKitCoreLabelConfigurationTests)
     enable_testing()
     add_executable(NXKitTouchDeliveryTests tests/TouchDeliveryTests.cpp)
     target_link_libraries(NXKitTouchDeliveryTests PRIVATE UIKitCore)

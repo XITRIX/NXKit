@@ -1,0 +1,5737 @@
+{
+  "runtime": "iOS 27.0 (24A434), iPhone Simulator,3x",
+  "cases": 14,
+  "frames": 9180,
+  "events": 5631,
+  "flatStylesAlwaysIdentityTransform": true,
+  "rows": [
+    {
+      "id": "hold-light",
+      "frames": 664,
+      "events": 84,
+      "sha256": "3c2e2aa1c35083e7d2b892664bb00c713c40dbb85c3b81c04069304d4230ae0c",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 42,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 50,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886145144775263
+              ],
+              "scaleY": [
+                1.0,
+                1.0886145144775263
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886640042254248
+              ],
+              "scaleY": [
+                1.0,
+                1.0886640042254248
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.08866247984733
+              ],
+              "scaleY": [
+                1.0,
+                1.08866247984733
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 111,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9923024443553714,
+                1.08866247984733
+              ],
+              "scaleY": [
+                0.9923024443553714,
+                1.08866247984733
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9994515705996867
+              ],
+              "scaleY": [
+                1.0,
+                3.9994515705996867
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drag_outside-light",
+      "frames": 664,
+      "events": 933,
+      "sha256": "c2e9e2b96b84ddd33fbf0d5d4795879bb5ae0fcf0dd0ea1fb4b23b5d047356e2",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 47,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 48,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088919526278571
+              ],
+              "scaleY": [
+                1.0,
+                1.104687005235684
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439720553
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439720553
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889435904925202
+              ],
+              "scaleY": [
+                1.0,
+                1.104849266415985
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439720553
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439720553
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889501856553783
+              ],
+              "scaleY": [
+                1.0,
+                1.1048370933081277
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439720555
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439720555
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 98,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9943145974692826,
+                1.0889470892257886
+              ],
+              "scaleY": [
+                0.9902906669407887,
+                1.104849038135917
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9964221313863035
+              ],
+              "scaleY": [
+                1.0,
+                3.9964221313863035
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drag_reenter-light",
+      "frames": 679,
+      "events": 1506,
+      "sha256": "34edd285426407d556b540b837cb3b21a63ff9d366768e2e5c262071e69925c6",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 54,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 48,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088780543225008
+              ],
+              "scaleY": [
+                1.0,
+                1.1022560213981691
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439720555
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439720555
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 53,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088943590492616
+              ],
+              "scaleY": [
+                1.0,
+                1.1026104363606295
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.994540911485903
+              ],
+              "scaleY": [
+                1.0,
+                1.994540911485903
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 53,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889435904926175
+              ],
+              "scaleY": [
+                1.0,
+                1.1017887507661206
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9945409114841466
+              ],
+              "scaleY": [
+                1.0,
+                1.9945409114841466
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 101,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.992291375820576,
+                1.0889435904926072
+              ],
+              "scaleY": [
+                0.9923234745714824,
+                1.1015533843246892
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9964224353594053
+              ],
+              "scaleY": [
+                1.0,
+                3.9964224353594053
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cancel_remove-light",
+      "frames": 587,
+      "events": 63,
+      "sha256": "5109c4cf7651fcca38ccc3e713ae07b413f727a92cfca6796e94d07716730bfc",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 37,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 40,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 45,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 46,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 48,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 50,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088627004100933
+              ],
+              "scaleY": [
+                1.0,
+                1.088627004100933
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886327217531517
+              ],
+              "scaleY": [
+                1.0,
+                1.0886327217531517
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886625444807503
+              ],
+              "scaleY": [
+                1.0,
+                1.0886625444807503
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 61,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886630894948246
+              ],
+              "scaleY": [
+                1.0,
+                1.0886630894948246
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-selected-light",
+      "frames": 668,
+      "events": 84,
+      "sha256": "6e1e6aefb298fe58eb62dfe9c3e5cbdef4baad7b60d9847d724835683100fe7b",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 48,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 50,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 48,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886495375151855
+              ],
+              "scaleY": [
+                1.0,
+                1.0886495375151855
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886630049435049
+              ],
+              "scaleY": [
+                1.0,
+                1.0886630049435049
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886624798474176
+              ],
+              "scaleY": [
+                1.0,
+                1.0886624798474176
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 110,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9923024443558965,
+                1.0886624798474176
+              ],
+              "scaleY": [
+                0.9923024443558965,
+                1.0886624798474176
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9994515705996863
+              ],
+              "scaleY": [
+                1.0,
+                3.9994515705996863
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-toggle-light",
+      "frames": 666,
+      "events": 84,
+      "sha256": "f97311c58603353e9b5c3925d0104cafac30543d50e960183bca387de614892e",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 47,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 48,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088604927337508
+              ],
+              "scaleY": [
+                1.0,
+                1.088604927337508
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886641429687227
+              ],
+              "scaleY": [
+                1.0,
+                1.0886641429687227
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886624798474178
+              ],
+              "scaleY": [
+                1.0,
+                1.0886624798474178
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 110,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9923024443558967,
+                1.0886624798474178
+              ],
+              "scaleY": [
+                0.9923024443558967,
+                1.0886624798474178
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9994515705996867
+              ],
+              "scaleY": [
+                1.0,
+                3.9994515705996867
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-disabled-light",
+      "frames": 634,
+      "events": 51,
+      "sha256": "e1f361bfb4b7fd714e62f1858d2ac1742b50d03e67dbc92dc7ee2c0efaba8a1d",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 49,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "gray",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "bordered",
+          "frames": 50,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "glass",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "clearGlass",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 70,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "hold-dark",
+      "frames": 668,
+      "events": 84,
+      "sha256": "31333406bbb4ab391bce8c4b60e56f857a43bf3748eeffbf5da4bda42ea2f82d",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 48,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 49,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.08863336049811
+              ],
+              "scaleY": [
+                1.0,
+                1.08863336049811
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088664161137432
+              ],
+              "scaleY": [
+                1.0,
+                1.088664161137432
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886624798474176
+              ],
+              "scaleY": [
+                1.0,
+                1.0886624798474176
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 110,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9923024443558965,
+                1.0886624798474176
+              ],
+              "scaleY": [
+                0.9923024443558965,
+                1.0886624798474176
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9994515705996863
+              ],
+              "scaleY": [
+                1.0,
+                3.9994515705996863
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drag_outside-dark",
+      "frames": 677,
+      "events": 948,
+      "sha256": "fb07440ec99772ea3b9691794a681f8888e887ca21bb796dc96dfb90bee83e3d",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 50,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889882132276165
+              ],
+              "scaleY": [
+                1.0,
+                1.1048577147139476
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439741596
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439741596
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889454417209254
+              ],
+              "scaleY": [
+                1.0,
+                1.10490402330366
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439741596
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439741596
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088949919001567
+              ],
+              "scaleY": [
+                1.0,
+                1.1048218115690351
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439741594
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439741594
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 101,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9943146025573727,
+                1.08894859156478
+              ],
+              "scaleY": [
+                0.9902906572734176,
+                1.1047961422903039
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.996422435359406
+              ],
+              "scaleY": [
+                1.0,
+                3.996422435359406
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpOutside",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drag_reenter-dark",
+      "frames": 680,
+      "events": 1512,
+      "sha256": "d411e29ffdf152ddfd9a589e7b0e40c57136f6d3d2d47514b7cb1d9dd7653bf5",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 49,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 53,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 54,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 50,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889491980658617
+              ],
+              "scaleY": [
+                1.0,
+                1.102301190244242
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9934382439741596
+              ],
+              "scaleY": [
+                1.0,
+                1.9934382439741596
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 53,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088950185655262
+              ],
+              "scaleY": [
+                1.0,
+                1.1027037797378436
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.994540911485903
+              ],
+              "scaleY": [
+                1.0,
+                1.994540911485903
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 53,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0889435904926579
+              ],
+              "scaleY": [
+                1.0,
+                1.1015396275683107
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                1.9954611525328745
+              ],
+              "scaleY": [
+                1.0,
+                1.9954611525328745
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 102,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9922919458379637,
+                1.088943590492646
+              ],
+              "scaleY": [
+                0.9923223915399692,
+                1.1018700639825691
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9964224353605777
+              ],
+              "scaleY": [
+                1.0,
+                3.9964224353605777
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragExit",
+              "highlighted": false,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "dragEnter",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cancel_remove-dark",
+      "frames": 620,
+      "events": 63,
+      "sha256": "113342176ed6668591604140545e8f5c6dc23b55e5e50b3fada9181571d66de9",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 44,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886578101470175
+              ],
+              "scaleY": [
+                1.0,
+                1.0886578101470175
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.088663963259797
+              ],
+              "scaleY": [
+                1.0,
+                1.088663963259797
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886578241763079
+              ],
+              "scaleY": [
+                1.0,
+                1.0886578241763079
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 61,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886589138849736
+              ],
+              "scaleY": [
+                1.0,
+                1.0886589138849738
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "removeTarget",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchCancel",
+              "highlighted": false,
+              "selected": false,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-selected-dark",
+      "frames": 669,
+      "events": 84,
+      "sha256": "34f8f1641a34fa93914df5ad5354df8dcbee84e77cd03c9a013af42a0a21d6c0",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 50,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 49,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0885760480694338
+              ],
+              "scaleY": [
+                1.0,
+                1.0885760480694338
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886637988301937
+              ],
+              "scaleY": [
+                1.0,
+                1.0886637988301937
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.08866247984733
+              ],
+              "scaleY": [
+                1.0,
+                1.08866247984733
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 109,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9923024443558967,
+                1.08866247984733
+              ],
+              "scaleY": [
+                0.9923024443558967,
+                1.08866247984733
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9994515705996867
+              ],
+              "scaleY": [
+                1.0,
+                3.9994515705996867
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": true,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-toggle-dark",
+      "frames": 661,
+      "events": 84,
+      "sha256": "3838c83bce4315b0bdc75159e6806e4c353e88aafd413e0cb9d77233c61921b5",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 45,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "glass",
+          "frames": 48,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0885947066887225
+              ],
+              "scaleY": [
+                1.0,
+                1.0885947066887225
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 48,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.08866224595157
+              ],
+              "scaleY": [
+                1.0,
+                1.08866224595157
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [
+            "button.0"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                1.0,
+                1.0886624798474176
+              ],
+              "scaleY": [
+                1.0,
+                1.0886624798474176
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 110,
+          "transformedPaths": [
+            "button.0",
+            "button.0.2.1"
+          ],
+          "varyingGeometry": {
+            "button.0": {
+              "class": "_UIMultiLayer",
+              "scaleX": [
+                0.9923024443558965,
+                1.0886624798474176
+              ],
+              "scaleY": [
+                0.9923024443558965,
+                1.0886624798474176
+              ]
+            },
+            "button.0.2.1": {
+              "class": "CALayer",
+              "scaleX": [
+                1.0,
+                3.9994515705996863
+              ],
+              "scaleY": [
+                1.0,
+                3.9994515705996863
+              ]
+            }
+          },
+          "actions": [
+            {
+              "kind": "touchDown",
+              "highlighted": true,
+              "selected": false,
+              "tracking": true,
+              "held": false
+            },
+            {
+              "kind": "touchUpInside",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            },
+            {
+              "kind": "primary",
+              "highlighted": true,
+              "selected": true,
+              "tracking": false,
+              "held": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-disabled-dark",
+      "frames": 643,
+      "events": 51,
+      "sha256": "61f5870e1ca16c93434f34623ca45bfb1d41f68cd23f519fdc2496af938083a3",
+      "styles": [
+        {
+          "style": "plain",
+          "frames": 50,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "gray",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "tinted",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "filled",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "borderless",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "bordered",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "borderedTinted",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "borderedProminent",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "glass",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "prominentGlass",
+          "frames": 51,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "clearGlass",
+          "frames": 52,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        },
+        {
+          "style": "prominentClearGlass",
+          "frames": 78,
+          "transformedPaths": [],
+          "varyingGeometry": {},
+          "actions": []
+        }
+      ]
+    }
+  ]
+}

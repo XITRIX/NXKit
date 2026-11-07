@@ -1,159 +1,644 @@
 #include <UIButton.h>
+#include <BackdropEffectView.h>
+#include <UIMenu.h>
+#include <UIScrollView.h>
+#include <UIWindow.h>
+#include <UITouch.h>
+#include <UIPress.h>
+#include <CADisplayLink.h>
+#include <UIHoverGestureRecognizer.h>
+#include "PointerAppearance.hpp"
+#include <DispatchQueue.h>
+#include <CATransaction.h>
 #include <tools/IBTools.h>
+#include "BackdropInteractionAccess.hpp"
+#include <include/core/SkCanvas.h>
+#include <include/core/SkPaint.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
 
 namespace NXKit {
-
-using namespace yoga::literals;
-
 namespace {
-std::optional<UIButtonStyle> valueToButtonStyle(const std::string& value) {
-    if (value == "plain") {
-        return UIButtonStyle::plain;
+using Factory=UIButtonConfiguration::FactoryStyle;
+bool includes(UIControlEvent value,UIControlEvent flag){return std::uint32_t(value&flag)!=0;}
+bool includes(UIMenuElementAttributes value,UIMenuElementAttributes flag){return std::uint32_t(value&flag)!=0;}
+bool includes(UIMenuOptions value,UIMenuOptions flag){return std::uint32_t(value&flag)!=0;}
+bool includes(NSDirectionalRectEdge value,NSDirectionalRectEdge flag){return unsigned(value&flag)!=0;}
+UIButtonConfiguration unconfiguredConfiguration(){auto c=UIButtonConfiguration::plainButtonConfiguration();c.setContentInsets({});c.background().setCornerRadius(0);return c;}
+Factory canonical(Factory value){switch(value){case Factory::borderless:return Factory::plain;case Factory::bordered:return Factory::gray;case Factory::borderedTinted:return Factory::tinted;case Factory::borderedProminent:return Factory::filled;default:return value;}}
+Factory selectionTreatment(Factory kind,bool selected){
+    if(selected){
+        if(kind==Factory::plain||kind==Factory::gray)return Factory::tinted;
+        if(kind==Factory::tinted)return Factory::filled;
     }
-    if (value == "gray") {
-        return UIButtonStyle::gray;
+    return kind;
+}
+UIButtonConfiguration configurationForStyle(UIButtonStyle style){
+    using C=UIButtonConfiguration;
+    static constexpr std::array factories={C::plainButtonConfiguration,C::grayButtonConfiguration,C::tintedButtonConfiguration,C::filledButtonConfiguration,C::borderlessButtonConfiguration,C::borderedButtonConfiguration,C::borderedTintedButtonConfiguration,C::borderedProminentButtonConfiguration,C::glassButtonConfiguration,C::prominentGlassButtonConfiguration,C::clearGlassButtonConfiguration,C::prominentClearGlassButtonConfiguration};
+    if(unsigned(style)>=factories.size())throw std::invalid_argument("Invalid button style");return factories[unsigned(style)]();
+}
+UIColor colorAlpha(UIColor color,NXFloat factor){return color.withAlphaComponent(color.a()/255.f*factor);}
+std::shared_ptr<UIAction> selectedMenuAction(const std::shared_ptr<UIMenu>& menu){
+    if(!menu)return nullptr;
+    for(const auto& element:menu->children()){
+        if(const auto action=std::dynamic_pointer_cast<UIAction>(element);action&&action->state()==UIMenuElementState::on)return action;
+        if(const auto child=std::dynamic_pointer_cast<UIMenu>(element))if(const auto action=selectedMenuAction(child))return action;
     }
-    if (value == "tinted") {
-        return UIButtonStyle::tinted;
+    return nullptr;
+}
+std::shared_ptr<UIAction> firstMenuAction(const std::shared_ptr<UIMenu>& menu){
+    if(!menu)return nullptr;
+    for(const auto& element:menu->children()){
+        if(const auto action=std::dynamic_pointer_cast<UIAction>(element);action&&!includes(action->attributes(),UIMenuElementAttributes::hidden))return action;
+        if(const auto child=std::dynamic_pointer_cast<UIMenu>(element))if(const auto action=firstMenuAction(child))return action;
     }
-    if (value == "filled") {
-        return UIButtonStyle::filled;
+    return nullptr;
+}
+std::shared_ptr<UIMenu> ownedMenuCopy(const std::shared_ptr<UIMenu>& menu){
+    if(!menu)return nullptr;
+    std::vector<std::shared_ptr<UIMenuElement>> children;children.reserve(menu->children().size());
+    for(const auto& element:menu->children()){
+        if(const auto action=std::dynamic_pointer_cast<UIAction>(element))children.push_back(std::make_shared<UIAction>(*action));
+        else if(const auto child=std::dynamic_pointer_cast<UIMenu>(element))children.push_back(ownedMenuCopy(child));
+        else children.push_back(element);
     }
-    return std::nullopt;
+    return menu->menuByReplacingChildren(std::move(children));
 }
+UIColor whiteOverlay(UIColor color,NXFloat amount){
+    const auto a=color.a()/255.f, out=amount+a*(1-amount);if(out<=0)return UIColor::clear;
+    auto channel=[&](unsigned char c){return static_cast<unsigned char>(std::lround((255*amount+c*a*(1-amount))/out));};
+    return UIColor(channel(color.r()),channel(color.g()),channel(color.b()),static_cast<unsigned char>(std::lround(255*out)));
 }
-
-
-UIButton::UIButton(UIButtonStyle style) {
-    _titleLabel = new_shared<UILabel>();
-    _imageView = new_shared<UIImageView>();
-
-    _titleLabel->setHidden(true);
-    _titleLabel->setFontSize(17);
-    _titleLabel->setFontWeight(600);
-//    _titleLabel->setContentMode(UIViewContentMode::redraw);
-
-    _imageView->setHidden(true);
-    _imageView->setContentMode(UIViewContentMode::scaleAspectFit);
-
-    addSubview(_imageView);
-    addSubview(_titleLabel);
-
-    _titleLabel->setAutolayoutEnabled(true);
-    _imageView->setAutolayoutEnabled(true);
-
-//    _titleLabel->setTextAlignment(NSTextAlignment::center);
-
-    configureLayout([](const std::shared_ptr<YGLayout>& layout) {
-        layout->setFlexDirection(YGFlexDirectionRow);
-//        layout->setAlignContent(YGAlignFlexEnd);
-        layout->setJustifyContent(YGJustifyCenter);
-        layout->setAllGap(8);
-        layout->setHeight(50_pt);
-        layout->setPaddingHorizontal(8_pt);
-//        layout->setSize({ 250, 50 });
-    });
-
-    applyStyle(style);
-}
-
-void UIButton::tintColorDidChange() {
-    UIView::tintColorDidChange();
-}
-
-void UIButton::setText(const std::string& text) {
-    _titleLabel->setText(text);
-    _titleLabel->setHidden(text.empty());
+NXFloat finiteProposal(NXFloat value){return std::isfinite(value)&&value>0?value:1000000.f;}
+class ActivityLayer final:public CALayer {
+public:
+    ActivityLayer()=default;
+    explicit ActivityLayer(ActivityLayer* other):CALayer(other),color(other->color),phase(other->phase){}
+    UIColor color=UIColor::label;NXFloat phase=0;
+    void draw(SkCanvas* canvas)override{
+        CALayer::draw(canvas);const auto b=bounds();const auto r=std::min(b.width(),b.height())*.4f;
+        SkPaint paint;paint.setAntiAlias(true);paint.setStyle(SkPaint::kStroke_Style);paint.setStrokeWidth(std::max(1.5f,r*.22f));paint.setStrokeCap(SkPaint::kRound_Cap);
+        for(int i=0;i<12;++i){const auto angle=(i/12.f+phase)*2*std::numbers::pi_v<float>;paint.setColor(colorAlpha(color,(i+1)/12.f).raw());
+            canvas->drawLine(b.midX()+std::cos(angle)*r*.6f,b.midY()+std::sin(angle)*r*.6f,b.midX()+std::cos(angle)*r,b.midY()+std::sin(angle)*r,paint);}
+    }
+    std::shared_ptr<CALayer> copy()override{return new_shared<ActivityLayer>(this);}
+};
+class MenuScroll final:public UIScrollView {
+public:bool touchesShouldCancelInContentView(std::shared_ptr<UIView>)override{return true;}
+};
+class MenuOverlay final:public UIControl {
+public:
+    std::function<void()> dismiss,refreshRows;
+    void layoutSubviews()override{UIControl::layoutSubviews();if(const auto parent=superview().lock();parent&&frame().size!=parent->bounds().size)setFrame(parent->bounds());}
+};
+struct MenuRowModel {
+    std::weak_ptr<UIButton> button;
+    std::shared_ptr<UIMenuElement> element;
+    std::shared_ptr<UIMenu> parent;
+};
+UIButtonConfiguration menuRowConfiguration(const std::shared_ptr<UIMenuElement>& element,const std::shared_ptr<UIMenu>& parent){
+        auto c=UIButtonConfiguration::plainButtonConfiguration();if(parent->preferredElementSize()==UIMenuElementSize::small)c.setButtonSize(UIButtonConfigurationSize::small);else if(parent->preferredElementSize()==UIMenuElementSize::large)c.setButtonSize(UIButtonConfigurationSize::large);c.setTitle(element->title());c.setImage(element->image());c.setContentInsets({12,16,12,16});c.setImagePadding(10);c.setCornerStyle(UIButtonConfigurationCornerStyle::small);
+        const auto action=std::dynamic_pointer_cast<UIAction>(element);if(action&&includes(action->attributes(),UIMenuElementAttributes::destructive))c.setBaseForegroundColor(UIColor::systemRed);else c.setBaseForegroundColor(UIColor::label);
+        if(action&&action->state()!=UIMenuElementState::off&&!element->image())c.setImage(UIImage::systemImageNamed(action->state()==UIMenuElementState::on?"checkmark":"minus",15));
+        if(std::dynamic_pointer_cast<UIMenu>(element))c.setImage(UIImage::systemImageNamed("chevron.right",13));
+    return c;
 }
 
-void UIButton::setImage(const std::shared_ptr<UIImage>& image) {
-    _imageView->setImage(image);
-    _imageView->setHidden(image == nullptr);
 }
-
-void UIButton::baseScaleMultiplierDidChange() {
-    _titleLabel->setScaleModifier(baseScaleMultiplier());
+struct UIButton::State {
+    std::optional<UIButtonConfiguration> configuration;
+    UIButtonConfiguration unconfigured=unconfiguredConfiguration();
+    UIButtonConfiguration resolved=unconfiguredConfiguration();
+    ConfigurationUpdateHandler handler;
+    ContentProvider contentProvider;
+    std::optional<UIAction> initialAction;
+    UIButtonType type=UIButtonType::custom;
+    UIButtonRole role=UIButtonRole::normal;
+    bool automatic=true,needsUpdate=true,queued=false,updating=false,initialized=false,changesSelection=false;
+    bool activatingHighlight=false,primaryMenu=false,held=false,needsMenuSelection=false;
+    bool pointerEnabled=false,hovered=false,pointerScaled=false,keyboardDown=false;
+    NXPoint pointerLocation;
+    PointerStyleProvider pointerProvider;
+    std::shared_ptr<UIHoverGestureRecognizer> hover;
+    std::shared_ptr<UIView> pointerPreview;
+    UIContextMenuConfigurationElementOrder menuOrder=UIContextMenuConfigurationElementOrder::automatic;
+    std::shared_ptr<UIView> surface,fill,content,custom,backgroundCustom,focusRing,stroke,activity;
+    std::shared_ptr<UILabel> title,subtitle;
+    std::shared_ptr<UIImageView> image,indicator,backgroundImage,previousImage;
+    std::shared_ptr<UIImage> sourceImage,displayImage;
+    std::optional<UIImageSymbolConfiguration> symbolConfiguration;
+    NXSize customSize;
+    int effectKind=-1;
+    std::shared_ptr<UIMenu> menu;
+    std::weak_ptr<MenuOverlay> overlay;
+    std::shared_ptr<CADisplayLink> link;
+    std::chrono::steady_clock::time_point lastFrame;
+    std::weak_ptr<UITouch> trackingTouch;
+    std::uint64_t contactGeneration=0,contentGeneration=0,pointerGeneration=0;
+    NXPoint contactOrigin;
+    NXFloat activityPhase=0;
+};
+UIButton::UIButton(UIButtonStyle style):UIControl(),_button(std::make_unique<State>()) {_button->configuration=configurationForStyle(style);initialize({});}
+UIButton::UIButton(NXRect frame,std::optional<UIAction> action):UIControl(frame),_button(std::make_unique<State>()){initialize(std::move(action));}
+UIButton::UIButton(const UIButtonConfiguration& configuration,std::optional<UIAction> action):UIControl(),_button(std::make_unique<State>()){_button->configuration=configuration;_button->type=UIButtonType::system;initialize(std::move(action));}
+UIButton::~UIButton(){Internal::setPointerHidden(this,false);if(_button->link)_button->link->invalidate();if(const auto overlay=_button->overlay.lock())overlay->removeFromSuperview();}
+void UIButton::initialize(std::optional<UIAction> action){
+    auto& s=*_button;s.content=new_shared<UIView>();s.content->setUserInteractionEnabled(false);
+    s.title=new_shared<UILabel>();s.subtitle=new_shared<UILabel>();s.image=new_shared<UIImageView>();s.indicator=new_shared<UIImageView>();
+    s.activity=new_shared<UIView>(NXRect{},new_shared<ActivityLayer>());s.activity->setUserInteractionEnabled(false);
+    s.title->setUserInteractionEnabled(false);s.subtitle->setUserInteractionEnabled(false);s.image->setUserInteractionEnabled(false);s.indicator->setUserInteractionEnabled(false);
+    s.image->setContentMode(UIViewContentMode::scaleAspectFit);s.indicator->setContentMode(UIViewContentMode::scaleAspectFit);
+    for(const auto& view:{std::static_pointer_cast<UIView>(s.title),std::static_pointer_cast<UIView>(s.subtitle),std::static_pointer_cast<UIView>(s.image),s.activity,std::static_pointer_cast<UIView>(s.indicator)})s.content->addSubview(view);
+    s.fill=new_shared<UIView>();s.fill->setUserInteractionEnabled(false);
+    s.stroke=new_shared<UIView>();s.stroke->setUserInteractionEnabled(false);s.focusRing=new_shared<UIView>();s.focusRing->setUserInteractionEnabled(false);
+    if(action){addAction(*action,UIControlEvent::primaryActionTriggered);s.initialAction=std::move(action);}
+    s.pointerPreview=new_shared<UIView>();s.pointerPreview->setUserInteractionEnabled(false);s.pointerPreview->setHidden(true);
+    const auto weak=weak_from_base<UIButton>();s.hover=new_shared<UIHoverGestureRecognizer>([weak](const auto& gesture){if(const auto self=weak.lock()){
+        const bool previous=self->_button->hovered;self->_button->hovered=gesture->state()==UIGestureRecognizerState::began||gesture->state()==UIGestureRecognizerState::changed;
+        self->_button->pointerLocation=self->_button->hover->locationInView(self);
+        self->updatePointerAppearance();if(self->_button->automatic&&previous!=self->_button->hovered)self->setNeedsUpdateConfiguration();
+    }});s.hover->setEnabled(false);addGestureRecognizer(s.hover);
+    setNeedsUpdateConfiguration();
 }
-
-void UIButton::applyStyle(UIButtonStyle style) {
-    switch (style) {
-        case UIButtonStyle::plain:
-            setBackgroundColor(UIColor::clear);
-            _titleLabel->setTextColor(UIColor::tint);
-            _imageView->setTintColor(std::nullopt);
-            break;
-        case UIButtonStyle::gray:
-            setBackgroundColor(UIColor::systemGray);
-            _titleLabel->setTextColor(UIColor::tint);
-            _imageView->setTintColor(std::nullopt);
-            break;
-        case UIButtonStyle::tinted:
-            setBackgroundColor(UIColor::tint.withAlphaComponent(0.2f));
-            _titleLabel->setTextColor(UIColor::tint);
-            _imageView->setTintColor(std::nullopt);
-            break;
-        case UIButtonStyle::filled:
-            // Check why it not work without `withAlphaComponent` part
-            setBackgroundColor(UIColor::tint.withAlphaComponent(1));
-            _titleLabel->setTextColor(UIColor::white);
-            _imageView->setTintColor(UIColor::white);
-            break;
+std::shared_ptr<UIButton> UIButton::buttonWithConfiguration(const UIButtonConfiguration& c,std::optional<UIAction> a){return new_shared<UIButton>(c,std::move(a));}
+std::shared_ptr<UIButton> UIButton::buttonWithType(UIButtonType type,std::optional<UIAction> action){
+    if(int(type)<0||int(type)>7)throw std::invalid_argument("Invalid button type");auto button=new_shared<UIButton>(NXRect{},std::move(action));button->_button->type=type;
+    const char* symbol=type==UIButtonType::close?"xmark":type==UIButtonType::contactAdd?"plus.circle.fill":type==UIButtonType::detailDisclosure?"info.circle":(type==UIButtonType::infoLight||type==UIButtonType::infoDark)?"info.circle.fill":nullptr;
+    if(symbol)button->setImage(UIImage::systemImageNamed(symbol,17));return button;
+}
+std::shared_ptr<UIButton> UIButton::systemButtonWithPrimaryAction(std::optional<UIAction> action){return buttonWithType(UIButtonType::system,std::move(action));}
+std::shared_ptr<UIButton> UIButton::systemButtonWithImage(const std::shared_ptr<UIImage>& image,const std::shared_ptr<UIResponder>& target,std::string action){auto button=buttonWithType(UIButtonType::system);button->setImage(image);button->addTarget(target,std::move(action),UIControlEvent::primaryActionTriggered);return button;}
+UIButtonType UIButton::buttonType()const{return _button->type;}
+std::optional<UIButtonConfiguration> UIButton::configuration()const{return _button->configuration;}
+void UIButton::setConfiguration(std::optional<UIButtonConfiguration> configuration){
+    if(configuration){const auto custom=configuration->background().customView();if(custom&&(custom.get()==this||isDescendantOf(custom)))throw std::invalid_argument("Button background creates hierarchy cycle");}
+    _button->configuration=std::move(configuration);
+    if(!_button->updating)setNeedsUpdateConfiguration();
+}
+UIButton::ConfigurationUpdateHandler UIButton::configurationUpdateHandler()const{return _button->handler;}
+void UIButton::setConfigurationUpdateHandler(ConfigurationUpdateHandler handler){_button->handler=std::move(handler);setNeedsUpdateConfiguration();}
+bool UIButton::automaticallyUpdatesConfiguration()const{return _button->automatic;}
+void UIButton::setAutomaticallyUpdatesConfiguration(bool value){if(_button->automatic==value)return;_button->automatic=value;if(value)setNeedsUpdateConfiguration();}
+UIButtonRole UIButton::role()const{return _button->role;}
+void UIButton::setRole(UIButtonRole value){if(int(value)<0||int(value)>3)throw std::invalid_argument("Invalid button role");if(_button->role==value)return;_button->role=value;setNeedsUpdateConfiguration();}
+bool UIButton::changesSelectionAsPrimaryAction()const{return _button->changesSelection;}
+void UIButton::setChangesSelectionAsPrimaryAction(bool value){_button->changesSelection=value;prepareMenuSelection();setNeedsUpdateConfiguration();}
+void UIButton::setNeedsUpdateConfiguration(){
+    if(!_button)return;_button->needsUpdate=true;invalidateIntrinsicContentSize();
+    if(_button->queued)return;_button->queued=true;const auto weak=weak_from_base<UIButton>();
+    DispatchQueue::main()->async([weak]{if(const auto self=weak.lock()){self->_button->queued=false;self->flushConfiguration();}});
+}
+void UIButton::updateConfiguration(){
+    _button->resolved=resolvedConfiguration(_button->configuration.value_or(_button->unconfigured));
+    if(!_button->updating)applyConfiguration();
+}
+void UIButton::flushConfiguration(){
+    auto& s=*_button;if(!s.needsUpdate||s.updating)return;const auto retained=shared_from_this();s.needsUpdate=false;s.updating=true;
+    try {
+        if(s.initialAction){auto c=s.configuration.value_or(s.unconfigured);if(!s.initialAction->title().empty())c.setTitle(s.initialAction->title());if(s.initialAction->image())c.setImage(s.initialAction->image());if(s.configuration)s.configuration=std::move(c);else s.unconfigured=std::move(c);s.initialAction.reset();}
+        if(s.needsMenuSelection){
+            s.needsMenuSelection=false;
+            if(s.changesSelection){
+                auto action=selectedMenuAction(s.menu);if(!action&&s.primaryMenu)action=firstMenuAction(s.menu);
+                if(action){auto c=s.configuration.value_or(s.unconfigured);c.setTitle(action->title());c.setImage(action->image());if(s.configuration)s.configuration=std::move(c);else s.unconfigured=std::move(c);}
+            }
+        }
+        updateConfiguration();const auto handler=s.handler;if(handler)handler(shared_from_base<UIButton>());
+        const auto provider=s.contentProvider;const auto generation=s.contentGeneration;
+        if(provider){const auto content=provider(shared_from_base<UIButton>());if(generation==s.contentGeneration)installContentView(content);}
+        applyConfiguration();s.updating=false;
+    }catch(...){s.updating=false;s.needsUpdate=true;throw;}
+}
+UIButtonConfiguration UIButton::resolvedConfiguration(const UIButtonConfiguration& original)const{
+    auto c=original;auto kind=canonical(c.factoryStyle());
+#if defined(PLATFORM_DESKTOP) && defined(__APPLE__) && !defined(PLATFORM_IOS)
+    // The portable Mac host uses the supported macOS backend as its Mac idiom.
+    switch(c.macIdiomStyle()){case UIButtonConfigurationMacIdiomStyle::bordered:kind=Factory::gray;break;case UIButtonConfigurationMacIdiomStyle::borderless:kind=Factory::plain;break;case UIButtonConfigurationMacIdiomStyle::borderlessTinted:kind=Factory::tinted;break;default:break;}
+#endif
+    const auto traits=traitCollection();const bool dark=traits&&traits->userInterfaceStyle()==UIUserInterfaceStyle::dark;
+    const auto tint=tintColor().resolvedColorWithTraitCollection(traits);auto background=c.baseBackgroundColor().value_or(tint).resolvedColorWithTraitCollection(traits);
+    // Selection promotes the standard treatments: plain/gray -> tinted and
+    // tinted -> filled. Combined highlight/disabled states then use that
+    // treatment's complete color rules, rather than just replacing its fill.
+    // UIKit 27 preserves automaticallyUpdateForSelection on the public value,
+    // but both installed and updated configurations resolve the selected
+    // treatment regardless of that flag (native combined-state oracle).
+    const bool selected=isSelected();
+    const auto treatment=selectionTreatment(kind,selected);
+    auto fg=c.baseForegroundColor().value_or(treatment==Factory::gray||c.isGlass()?UIColor::label:treatment==Factory::filled?UIColor::white:tint).resolvedColorWithTraitCollection(traits);
+    if((kind==Factory::prominentGlass&&!c.baseForegroundColor())||(kind==Factory::glass&&isSelected()&&!isHighlighted()))fg=UIColor::white;
+    UIColor fill=UIColor::clear;
+    if(treatment==Factory::gray)fill=c.baseBackgroundColor().value_or(UIColor::secondarySystemFill).resolvedColorWithTraitCollection(traits);
+    if(treatment==Factory::tinted)fill=colorAlpha(background,dark?.25f:.18f);
+    if(treatment==Factory::filled)fill=background;
+    if(kind==Factory::glass&&isSelected())fill=tint;
+    if(!isEnabled()){
+        fg=UIColor::tertiaryLabel.resolvedColorWithTraitCollection(traits);
+        if(treatment==Factory::gray&&c.baseBackgroundColor())fill=colorAlpha(background,.75f);
+        else if(treatment==Factory::gray||treatment==Factory::tinted||treatment==Factory::filled)fill=UIColor::tertiarySystemFill.resolvedColorWithTraitCollection(traits);
+    }else if(isHighlighted()){
+        if(dark){
+            if(treatment==Factory::plain||treatment==Factory::gray)fg=whiteOverlay(fg,treatment==Factory::gray&&c.baseForegroundColor()?.1f:.2f);
+            else if(treatment==Factory::tinted||(c.isGlass()&&kind!=Factory::prominentGlass))fg=whiteOverlay(fg,.1f);
+            else if(kind!=Factory::prominentGlass)fg=colorAlpha(fg,.75f);
+            if(treatment==Factory::gray)fill=whiteOverlay(fill,.05f);
+            else if(treatment==Factory::tinted)fill=colorAlpha(fill,.7f);
+            else if(treatment==Factory::filled)fill=whiteOverlay(fill,.2f);
+        }else {
+            if(kind!=Factory::prominentGlass)fg=colorAlpha(fg,.75f);
+            if(treatment==Factory::gray||treatment==Factory::filled)fill=colorAlpha(fill,.75f);
+            else if(treatment==Factory::tinted)fill=colorAlpha(fill,.65f);
+        }
+    }
+    c._resolvedForegroundColor=fg;if(!c.background().hasCustomBackgroundColor())c.background().setResolvedBackgroundColor(fill);return c;
+}
+void UIButton::applyConfiguration(){
+    auto& s=*_button;s.resolved=resolvedConfiguration(s.configuration.value_or(s.unconfigured));const auto& c=s.resolved;const auto& bg=c.background();
+    const int effect=std::holds_alternative<UIGlassEffect>(bg.visualEffect())?1:std::holds_alternative<BackdropEffect>(bg.visualEffect())?2:c.isGlass()?1:0;
+    if(effect!=s.effectKind){
+        if(const auto old=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))Internal::BackdropInteractionAccess::reset(*old);
+        if(s.surface)s.surface->removeFromSuperview();s.surface=effect?std::static_pointer_cast<UIView>(new_shared<BackdropEffectView>()):new_shared<UIView>();s.surface->setUserInteractionEnabled(false);insertSubviewAt(s.surface,0);s.surface->addSubview(s.content);s.effectKind=effect;
+        s.backgroundImage=new_shared<UIImageView>();s.backgroundImage->setUserInteractionEnabled(false);s.surface->insertSubviewAt(s.backgroundImage,0);
+        s.surface->insertSubviewAt(s.fill,0);
+    }
+    if(effect==1){
+        auto glass=std::get_if<UIGlassEffect>(&bg.visualEffect())?*std::get_if<UIGlassEffect>(&bg.visualEffect()):UIGlassEffect(c.factoryStyle()==Factory::clearGlass||c.factoryStyle()==Factory::prominentClearGlass?UIGlassEffect::Style::clear:UIGlassEffect::Style::regular);
+        if(!std::holds_alternative<UIGlassEffect>(bg.visualEffect())){
+            const auto traits=traitCollection();const bool dark=traits&&traits->userInterfaceStyle()==UIUserInterfaceStyle::dark;
+            if(c.factoryStyle()==Factory::prominentGlass){
+                if(isEnabled())glass.setTintColor(c.baseBackgroundColor().value_or(tintColor()));
+                else glass.setTintColor(dark?UIColor(140,140,140,89):UIColor(134,134,134,115));
+            }else if(c.factoryStyle()==Factory::prominentClearGlass){
+                auto neutral=c.baseBackgroundColor().value_or(UIColor::secondarySystemFill).resolvedColorWithTraitCollection(traits);
+                if(!isEnabled())neutral=colorAlpha(neutral,.75f);
+                else if(isHighlighted())neutral=dark?whiteOverlay(neutral,.05f):colorAlpha(neutral,.75f);
+                glass.setTintColor(neutral);
+            }
+        }
+        if(!std::holds_alternative<UIGlassEffect>(bg.visualEffect()))glass.setInteractive(true);
+        const auto material=std::static_pointer_cast<BackdropEffectView>(s.surface);
+        material->setEffect(glass);Internal::BackdropInteractionAccess::setControlManaged(*material,true);
+    }else if(effect==2)std::static_pointer_cast<BackdropEffectView>(s.surface)->setEffect(std::get<BackdropEffect>(bg.visualEffect()));
+    const auto fill=bg.resolvedBackgroundColorForTintColor(tintColor());
+    // Background configuration fill sits above the material. Putting it on the
+    // backdrop layer feeds that color through its own blur/neutral face pass.
+    s.surface->setBackgroundColor(effect?UIColor::clear:fill);
+    s.fill->setBackgroundColor(fill);s.fill->setHidden(!effect||fill.a()==0);
+    s.surface->layer()->setCornerCurve(CALayerCornerCurve::continuous);
+    s.backgroundImage->setImage(bg.image());s.backgroundImage->setContentMode(bg.imageContentMode());
+    if(s.backgroundCustom!=bg.customView()||(s.backgroundCustom&&s.backgroundCustom->superview().lock()!=s.surface)){
+        if(s.backgroundCustom&&s.backgroundCustom->superview().lock()==s.surface)s.backgroundCustom->removeFromSuperview();s.backgroundCustom=bg.customView();
+        if(s.backgroundCustom)s.surface->insertSubviewAt(s.backgroundCustom,2);
+    }
+    bg.shadowProperties()->applyToView(s.surface);
+    if(s.stroke->superview().lock()!=s.surface)s.surface->addSubview(s.stroke);
+    s.stroke->layer()->setBorderWidth(bg.strokeWidth());s.stroke->layer()->setBorderColor(bg.resolvedStrokeColorForTintColor(tintColor()));
+    if(s.focusRing->superview().lock()!=s.surface)s.surface->addSubview(s.focusRing);
+    const auto color=c.resolvedForegroundColor().value_or(tintColor());
+    auto text=[&](const std::shared_ptr<UILabel>& label,const std::optional<std::string>& string,const std::optional<NSAttributedString>& attributed,const UIConfigurationTextAttributesTransformer& transformer,NXFloat fontSize,NXFloat weight,NSLineBreakMode mode){
+        UITextAttributes defaults;defaults.fontSize=fontSize;defaults.fontWeight=weight;defaults.foregroundColor=color;
+        UITextAttributes first=defaults;
+        std::optional<NSAttributedString> rendered;
+        const bool rich=attributed&&std::any_of(attributed->runs().begin(),attributed->runs().end(),[](const auto& run){return run.attributes!=UITextAttributes{};});
+        if(attributed&&(rich||transformer)){
+            rendered=NSAttributedString(attributed->string());bool initial=true;
+            for(const auto& run:attributed->resolvedRuns()){
+                auto attributes=defaults.merging(run.attributes);if(transformer)attributes=transformer(attributes);attributes.validate();
+                if(initial){first=attributes;initial=false;}rendered->addAttributes(attributes,run.location,run.length);
+            }
+        }else if(transformer){first=transformer(defaults);first.validate();rendered=NSAttributedString(string.value_or(""),first);}
+        label->setFontSize(first.fontSize.value_or(fontSize));label->setFontWeight(first.fontWeight.value_or(weight));label->setTextColor(first.foregroundColor.value_or(color));
+        label->setNumberOfLines(mode==NSLineBreakMode::byWordWrapping||mode==NSLineBreakMode::byCharWrapping?0:1);label->setLineBreakMode(mode);
+        if(rendered)label->setAttributedText(rendered);else label->setText(string.value_or(""));
+        label->setHidden(s.custom||string.value_or("").empty());
+    };
+    text(s.title,c.title(),c.attributedTitle(),c.titleTextAttributesTransformer(),c.titleFontSize(),s.role==UIButtonRole::primary?600:c.titleFontWeight(),c.titleLineBreakMode());
+    text(s.subtitle,c.subtitle(),c.attributedSubtitle(),c.subtitleTextAttributesTransformer(),c.subtitleFontSize(),400,c.subtitleLineBreakMode());
+    auto symbolMetrics=c.preferredSymbolConfigurationForImage();
+    if(c.image()&&c.image()->isSymbolImage()){
+        // UIImageView's preferred symbol configuration supplies defaults;
+        // metrics explicitly carried by the source image take precedence.
+        auto metrics=UIImageSymbolConfiguration::configurationWithPointSize(c.titleFontSize(),UIImageSymbolWeight::regular,UIImageSymbolScale::large);
+        if(symbolMetrics)metrics=metrics.configurationByApplyingConfiguration(*symbolMetrics);
+        if(const auto source=c.image()->symbolConfiguration())metrics=metrics.configurationByApplyingConfiguration(*source);
+        symbolMetrics=metrics;
+    }
+    if(s.sourceImage!=c.image()||s.symbolConfiguration!=symbolMetrics||(s.sourceImage&&s.sourceImage->isSymbolImage()&&s.displayImage&&traitCollection()&&s.displayImage->scale()!=traitCollection()->displayScale())){
+        const auto old=s.displayImage;s.sourceImage=c.image();s.symbolConfiguration=symbolMetrics;s.displayImage=s.sourceImage;
+        if(s.sourceImage&&s.sourceImage->isSymbolImage())if(const auto configured=s.sourceImage->imageByApplyingSymbolConfiguration(*s.symbolConfiguration,traitCollection()?traitCollection()->displayScale():s.sourceImage->scale()))s.displayImage=configured;
+        if(old&&s.displayImage&&c.symbolContentTransition()&&s.initialized&&!s.custom){
+            if(s.previousImage)s.previousImage->removeFromSuperview();s.previousImage=new_shared<UIImageView>(old);s.previousImage->setUserInteractionEnabled(false);s.previousImage->setFrame(s.image->frame());s.previousImage->setTintColor(s.image->tintColor());s.content->addSubview(s.previousImage);
+            const auto previous=s.previousImage;s.image->setAlpha(0);s.image->setTransform(c.symbolContentTransition()->contentTransition()==UISymbolContentTransition::ContentTransition::replace?NXAffineTransform::scale(.8f):NXAffineTransform::identity);
+            const auto weak=weak_from_base<UIButton>();UIView::animate(.25/c.symbolContentTransition()->options().speed,[weak,previous]{if(const auto self=weak.lock()){self->_button->image->setAlpha(1);self->_button->image->setTransform(NXAffineTransform::identity);previous->setAlpha(0);}},[weak,previous](bool){previous->removeFromSuperview();if(const auto self=weak.lock();self&&self->_button->previousImage==previous)self->_button->previousImage.reset();});
+        }
+    }
+    s.image->setImage(s.displayImage);s.image->setTintColor(c.imageColorTransformer()?c.imageColorTransformer()(color):color);s.image->setHidden(s.custom||!s.displayImage||c.showsActivityIndicator());
+    auto activity=std::static_pointer_cast<ActivityLayer>(s.activity->layer());activity->color=c.activityIndicatorColorTransformer()?c.activityIndicatorColorTransformer()(color):color;activity->setNeedsDisplay();s.activity->setHidden(s.custom||!c.showsActivityIndicator());
+    const bool indicator=c.indicator()==UIButtonConfigurationIndicator::popup||(c.indicator()==UIButtonConfigurationIndicator::automatic&&s.menu&&s.primaryMenu);
+    s.indicator->setImage(indicator?UIImage::systemImageNamed("chevron.up.chevron.down",12,600,traitCollection()?traitCollection()->displayScale():1):nullptr);s.indicator->setTintColor(c.indicatorColorTransformer()?c.indicatorColorTransformer()(color):color);s.indicator->setHidden(!indicator);
+    s.content->setTintColor(color);if(!s.custom)s.content->setAlpha(1.f);
+    if(s.pointerPreview->superview().lock()!=s.surface)s.surface->addSubview(s.pointerPreview);updatePointerAppearance();
+    s.initialized=true;invalidateIntrinsicContentSize();updateFeedback();
+}
+std::shared_ptr<UILabel> UIButton::titleLabel()const{return _button->title;}
+std::shared_ptr<UILabel> UIButton::subtitleLabel()const{return _button->subtitle;}
+std::shared_ptr<UIImageView> UIButton::imageView()const{return _button->image;}
+std::string UIButton::currentTitle()const{
+    if(_button->needsMenuSelection&&_button->changesSelection)if(const auto action=selectedMenuAction(_button->menu))return action->title();
+    return _button->configuration?_button->configuration->title().value_or(""):_button->unconfigured.title().value_or("");
+}
+std::shared_ptr<UIImage> UIButton::currentImage()const{
+    if(_button->needsMenuSelection&&_button->changesSelection)if(const auto action=selectedMenuAction(_button->menu))return action->image();
+    return _button->configuration?_button->configuration->image():_button->unconfigured.image();
+}
+UIColor UIButton::currentTitleColor()const{return _button->title->textColor();}
+std::optional<NSAttributedString> UIButton::currentAttributedTitle()const{return _button->configuration?_button->configuration->attributedTitle():_button->unconfigured.attributedTitle();}
+std::shared_ptr<UIView> UIButton::contentView()const{return _button->custom;}
+UIButton::ContentProvider UIButton::contentProvider()const{return _button->contentProvider;}
+void UIButton::setContentProvider(ContentProvider provider){++_button->contentGeneration;_button->contentProvider=std::move(provider);if(!_button->contentProvider)installContentView(nullptr);setNeedsUpdateConfiguration();}
+void UIButton::setContentView(const std::shared_ptr<UIView>& view){++_button->contentGeneration;_button->contentProvider={};installContentView(view);setNeedsUpdateConfiguration();}
+void UIButton::installContentView(const std::shared_ptr<UIView>& view){
+    if(view&&(view.get()==this||isDescendantOf(view)))throw std::invalid_argument("Button label creates hierarchy cycle");if(_button->custom==view)return;
+    if(_button->custom&&_button->custom->superview().lock()==_button->content)_button->custom->removeFromSuperview();_button->custom=view;
+    if(view){_button->customSize=view->bounds().size;_button->content->addSubview(view);}invalidateIntrinsicContentSize();
+}
+void UIButton::setText(const std::string& text){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setTitle(text);setConfiguration(c);}
+void UIButton::setImage(const std::shared_ptr<UIImage>& image){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setImage(image);setConfiguration(c);}
+void UIButton::applyStyle(UIButtonStyle style){auto next=configurationForStyle(style);if(const auto old=configuration()){next.setTitle(old->title());next.setSubtitle(old->subtitle());next.setImage(old->image());}setConfiguration(next);}
+NXSize UIButton::layoutContent(NXSize proposed,bool apply){
+    auto& s=*_button;const auto& c=s.resolved;const auto inset=c.contentInsets();const auto width=std::max(0.f,finiteProposal(proposed.width)-inset.leading-inset.trailing),height=std::max(0.f,finiteProposal(proposed.height)-inset.top-inset.bottom);
+    const auto placement=c.imagePlacement();const bool horizontal=placement==NSDirectionalRectEdge::leading||placement==NSDirectionalRectEdge::trailing;
+    const auto indicator=s.indicator->isHidden()?NXSize{}:s.indicator->sizeThatFits({width,height});
+    const auto indicatorPadding=indicator.width>0?8.f:0.f;const auto available=std::max(0.f,width-indicator.width-indicatorPadding);
+    const bool hasImage=!s.image->isHidden()&&s.displayImage;
+    const auto rawImage=hasImage?s.displayImage->size():NXSize{};
+    const auto imageInsets=hasImage?s.displayImage->alignmentRectInsets():UIEdgeInsets{};
+    auto image=NXSize{std::max(0.f,rawImage.width-imageInsets.left-imageInsets.right),std::max(0.f,rawImage.height-imageInsets.top-imageInsets.bottom)};
+    NXFloat imageScale=1;
+    if(!s.activity->isHidden())image={20,20};
+    else if(hasImage){if(image.width>available&&image.width>0)imageScale=std::min(imageScale,available/image.width);if(image.height>height&&image.height>0)imageScale=std::min(imageScale,height/image.height);image=image*imageScale;}
+    const bool hasText=!s.title->isHidden()||!s.subtitle->isHidden();const auto imagePadding=hasText&&image.width>0?c.imagePadding():0.f;
+    const auto textWidth=std::max(0.f,available-(horizontal?image.width+imagePadding:0));
+    const auto title=s.title->isHidden()?NXSize{}:s.title->sizeThatFits({textWidth,height}),subtitle=s.subtitle->isHidden()?NXSize{}:s.subtitle->sizeThatFits({textWidth,height});
+    const auto titlePadding=title.height>0&&subtitle.height>0?c.titlePadding():0.f;
+    NXSize text{std::max(title.width,subtitle.width),title.height+subtitle.height+titlePadding};
+    NXSize group=horizontal?NXSize(image.width+imagePadding+text.width,std::max(image.height,text.height)):NXSize(std::max(image.width,text.width),image.height+imagePadding+text.height);
+    if(s.custom){auto fit=s.custom->sizeThatFits({available,height});if(fit.width<=0)fit.width=s.customSize.width;if(fit.height<=0)fit.height=s.customSize.height;group={std::min(std::max(0.f,fit.width),available),std::min(std::max(0.f,fit.height),height)};}
+    group.width+=indicator.width+indicatorPadding;
+    NXSize result{group.width+inset.leading+inset.trailing,group.height+inset.top+inset.bottom};
+    if(!apply)return result;
+    auto contentBounds=s.content->bounds();NXFloat x=inset.leading,y=inset.top;
+    const auto h=effectiveContentHorizontalAlignment();if(h==UIControlContentHorizontalAlignment::center)x+=(width-group.width)*.5f;else if(h==UIControlContentHorizontalAlignment::right)x+=width-group.width;
+    if(contentVerticalAlignment()==UIControlContentVerticalAlignment::center)y+=(height-group.height)*.5f;else if(contentVerticalAlignment()==UIControlContentVerticalAlignment::bottom)y+=height-group.height;
+    x+=contentBounds.minX();y+=contentBounds.minY();const auto mainWidth=group.width-indicator.width-indicatorPadding;
+    if(s.custom){const auto customWidth=h==UIControlContentHorizontalAlignment::fill?available:mainWidth;const auto customHeight=contentVerticalAlignment()==UIControlContentVerticalAlignment::fill?height:group.height;s.custom->setFrame({x,y,customWidth,customHeight});}
+    else {
+        NXPoint imageOrigin,textOrigin;
+        if(horizontal){const bool imageFirst=placement==NSDirectionalRectEdge::leading;imageOrigin={x+(imageFirst?0:text.width+imagePadding),y+(group.height-image.height)*.5f};textOrigin={x+(imageFirst?image.width+imagePadding:0),y+(group.height-text.height)*.5f};}
+        else {const bool imageFirst=placement==NSDirectionalRectEdge::top;imageOrigin={x+(mainWidth-image.width)*.5f,y+(imageFirst?0:text.height+imagePadding)};textOrigin={x+(mainWidth-text.width)*.5f,y+(imageFirst?image.height+imagePadding:0)};}
+        s.image->setFrame({{imageOrigin.x-imageInsets.left*imageScale,imageOrigin.y-imageInsets.top*imageScale},rawImage*imageScale});s.activity->setFrame({imageOrigin,image});
+        auto titleAlign=c.titleAlignment();if(titleAlign==UIButtonConfigurationTitleAlignment::automatic)titleAlign=placement==NSDirectionalRectEdge::trailing?UIButtonConfigurationTitleAlignment::trailing:horizontal?UIButtonConfigurationTitleAlignment::leading:UIButtonConfigurationTitleAlignment::center;
+        const auto alignment=titleAlign==UIButtonConfigurationTitleAlignment::center?NSTextAlignment::center:titleAlign==UIButtonConfigurationTitleAlignment::trailing?NSTextAlignment::right:NSTextAlignment::left;
+        s.title->setTextAlignment(alignment);s.subtitle->setTextAlignment(alignment);
+        const auto labelWidth=h==UIControlContentHorizontalAlignment::fill?std::max(text.width,available-(horizontal?image.width+imagePadding:0)):text.width;
+        s.title->setFrame({textOrigin.x,textOrigin.y,labelWidth,title.height});s.subtitle->setFrame({textOrigin.x,textOrigin.y+title.height+titlePadding,labelWidth,subtitle.height});
+    }
+    s.indicator->setFrame({x+group.width-indicator.width,y+(group.height-indicator.height)*.5f,indicator.width,indicator.height});
+    return result;
+}
+NXSize UIButton::sizeThatFits(NXSize proposal){flushConfiguration();return layoutContent(proposal,false);}
+void UIButton::layoutSubviews(){
+    UIControl::layoutSubviews();flushConfiguration();auto& s=*_button;if(!s.surface)return;
+    auto inset=s.resolved.background().backgroundInsets();const auto margin=layoutMargins();const auto edges=s.resolved.background().edgesAddingLayoutMarginsToBackgroundInsets();
+    if(includes(edges,NSDirectionalRectEdge::top))inset.top+=margin.top;if(includes(edges,NSDirectionalRectEdge::bottom))inset.bottom+=margin.bottom;if(includes(edges,NSDirectionalRectEdge::leading))inset.leading+=margin.left;if(includes(edges,NSDirectionalRectEdge::trailing))inset.trailing+=margin.right;
+    const auto b=bounds();s.surface->setFrame({b.minX()+inset.leading,b.minY()+inset.top,std::max(0.f,b.width()-inset.leading-inset.trailing),std::max(0.f,b.height()-inset.top-inset.bottom)});
+    s.content->setFrame({-inset.leading,-inset.top,b.width(),b.height()});s.content->setBounds({0,0,b.width(),b.height()});
+    auto radius=s.resolved.background().cornerRadius();switch(s.resolved.cornerStyle()){
+        case UIButtonConfigurationCornerStyle::small:radius=6;break;case UIButtonConfigurationCornerStyle::medium:radius=12;break;case UIButtonConfigurationCornerStyle::large:radius=20;break;
+        case UIButtonConfigurationCornerStyle::capsule:radius=std::min(s.surface->bounds().width(),s.surface->bounds().height())*.5f;break;default:break;}
+    radius=std::clamp(radius,0.f,std::max(0.f,std::min(s.surface->bounds().width(),s.surface->bounds().height())*.5f));s.surface->layer()->setCornerRadius(radius);
+    const auto sb=s.surface->bounds();s.backgroundImage->setFrame(sb);s.backgroundImage->layer()->setCornerRadius(radius);s.backgroundImage->setClipsToBounds(true);
+    s.fill->setTransform(NXAffineTransform::identity);s.fill->setFrame(sb);s.fill->layer()->setCornerRadius(radius);s.fill->layer()->setCornerCurve(CALayerCornerCurve::continuous);
+    if(s.backgroundCustom&&s.backgroundCustom->superview().lock()==s.surface){s.backgroundCustom->setFrame(sb);s.backgroundCustom->layer()->setCornerRadius(radius);s.backgroundCustom->setClipsToBounds(true);}
+    const auto outset=s.resolved.background().strokeOutset();s.stroke->setFrame({sb.minX()-outset,sb.minY()-outset,std::max(0.f,sb.width()+2*outset),std::max(0.f,sb.height()+2*outset)});s.stroke->layer()->setCornerRadius(std::max(0.f,radius+outset));s.stroke->layer()->setCornerCurve(CALayerCornerCurve::continuous);
+    s.focusRing->setFrame({sb.minX()-3,sb.minY()-3,sb.width()+6,sb.height()+6});s.focusRing->layer()->setCornerRadius(radius+3);s.focusRing->layer()->setBorderWidth(isFocused()?2:0);s.focusRing->layer()->setBorderColor(tintColor());
+    layoutContent(b.size,true);
+    if(isTracking())if(const auto touch=s.trackingTouch.lock())if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::began,touch);
+    if(!s.activity->isHidden())wakeVisuals();
+}
+std::shared_ptr<UIView> UIButton::hitTest(NXPoint p,UIEvent* event){if(!isEnabled()||isHidden()||alpha()<.01f||!isUserInteractionEnabled()||!point(p,event))return nullptr;return shared_from_this();}
+bool UIButton::trackingContainsPoint(NXPoint location,UIEvent*){
+    // Native UIButton retains an admitted touch beyond its initial hit bounds.
+    // This is contact tolerance, independent of glass inflation or layout.
+    constexpr NXFloat trackingTolerance=70;
+    const auto b=bounds();
+    return NXRect{b.minX()-trackingTolerance,b.minY()-trackingTolerance,
+                  b.width()+2*trackingTolerance,b.height()+2*trackingTolerance}.contains(location);
+}
+void UIButton::controlStateDidChange(){if(!_button)return;if(!isEnabled()){_button->hovered=false;updatePointerAppearance();}if(_button->automatic)setNeedsUpdateConfiguration();updateFeedback();}
+void UIButton::tintColorDidChange(){UIView::tintColorDidChange();if(_button)setNeedsUpdateConfiguration();}
+void UIButton::traitCollectionDidChange(std::shared_ptr<UITraitCollection> old){UIControl::traitCollectionDidChange(std::move(old));if(_button)setNeedsUpdateConfiguration();}
+void UIButton::layoutMarginsDidChange(){setNeedsLayout();}
+void UIButton::updateCurrentEnvironment(){UIControl::updateCurrentEnvironment();if(_button){setNeedsUpdateConfiguration();if(!_button->activity->isHidden())wakeVisuals();}}
+void UIButton::baseScaleMultiplierDidChange(){if(_button){_button->title->setScaleModifier(baseScaleMultiplier());_button->subtitle->setScaleModifier(baseScaleMultiplier());invalidateIntrinsicContentSize();}}
+void UIButton::willGainFocus(){setNeedsLayout();}
+void UIButton::willLoseFocus(){setNeedsLayout();}
+void UIButton::willChangeFocusHighlight(bool){updateFeedback();}
+void UIButton::willChangeHighlight(bool){updateFeedback();}
+void UIButton::updateFeedback(){
+    if(!_button)return;
+    auto& s=*_button;
+    if(s.custom){
+        const auto kind=selectionTreatment(canonical(s.resolved.factoryStyle()),isSelected());
+        const auto traits=traitCollection();const bool dark=traits&&traits->userInterfaceStyle()==UIUserInterfaceStyle::dark;
+        const bool dims=kind!=Factory::prominentGlass&&(!dark||kind==Factory::filled);
+        s.content->setAlpha(!isEnabled()?.3f:isHighlighted()&&dims?.75f:1.f);
+    }
+    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))
+        Internal::BackdropInteractionAccess::setPressed(*material,s.keyboardDown&&isHighlighted()&&isEnabled());
+    wakeVisuals();
+}
+void UIButton::wakeVisuals(){
+    auto& s=*_button;if(s.link||s.activity->isHidden()||!window())return;
+    s.lastFrame=std::chrono::steady_clock::now();const auto weak=weak_from_base<UIButton>();
+    s.link=std::make_shared<CADisplayLink>([weak]{if(const auto self=weak.lock()){
+        const auto now=std::chrono::steady_clock::now();const auto dt=std::chrono::duration<double>(now-self->_button->lastFrame).count();
+        self->_button->lastFrame=now;self->advanceVisuals(dt);
+    }});CALayer::requestFramerate(120);
+}
+void UIButton::advanceVisuals(double dt){
+    auto& s=*_button;bool visible=bool(window());
+    for(auto v=shared_from_this();v;v=v->superview().lock())visible=visible&&!v->isHidden()&&v->alpha()>=.01f;
+    if(!visible||s.activity->isHidden()){if(s.link)s.link->invalidate();s.link.reset();return;}
+    s.activityPhase=std::fmod(s.activityPhase+NXFloat(dt),1.f);
+    auto layer=std::static_pointer_cast<ActivityLayer>(s.activity->layer());layer->phase=s.activityPhase;layer->setNeedsDisplay();
+    if(const auto presentation=std::dynamic_pointer_cast<ActivityLayer>(layer->presentation())){
+        presentation->phase=s.activityPhase;presentation->color=layer->color;presentation->setNeedsDisplay();
+    }
+    CALayer::requestFramerate(120);
+}
+bool UIButton::beginTracking(const std::shared_ptr<UITouch>& touch,const std::shared_ptr<UIEvent>& event){
+    auto& s=*_button;s.contactOrigin=touch->locationIn(shared_from_this());const auto generation=++s.contactGeneration;
+    const auto weak=weak_from_base<UIButton>();
+    if(s.menu&&s.primaryMenu){DispatchQueue::main()->async([weak,generation]{if(const auto self=weak.lock();self&&self->_button->contactGeneration==generation&&self->isEnabled())self->presentMenu();});return false;}
+    s.trackingTouch=touch;
+    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::began,touch);
+    if(s.menu)DispatchQueue::main()->asyncAfter(.5,[weak,generation]{if(const auto self=weak.lock();self&&self->_button->contactGeneration==generation&&self->isTracking()&&self->isTouchInside()){self->cancelTracking();self->presentMenu();}});
+    return UIControl::beginTracking(touch,event);
+}
+bool UIButton::continueTracking(const std::shared_ptr<UITouch>& touch,const std::shared_ptr<UIEvent>& event){
+    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(_button->surface))Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::moved,touch);
+    if((touch->locationIn(shared_from_this())-_button->contactOrigin).magnitude()>10)++_button->contactGeneration;
+    return UIControl::continueTracking(touch,event);
+}
+void UIButton::endTracking(const std::shared_ptr<UITouch>& touch,const std::shared_ptr<UIEvent>& event){
+    ++_button->contactGeneration;_button->activatingHighlight=isHighlighted();
+    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(_button->surface))Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::ended,touch);
+    _button->trackingTouch.reset();UIControl::endTracking(touch,event);
+}
+void UIButton::cancelTracking(const std::shared_ptr<UIEvent>& event){
+    ++_button->contactGeneration;_button->activatingHighlight=false;_button->keyboardDown=false;
+    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(_button->surface)){
+        Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::cancelled,_button->trackingTouch.lock());
+        Internal::BackdropInteractionAccess::setPressed(*material,false);
+    }
+    _button->trackingTouch.reset();UIControl::cancelTracking(event);
+}
+void UIButton::willDispatchControlEvents(UIControlEvent events,const std::shared_ptr<UIEvent>& event){
+    if(includes(events,UIControlEvent::touchUpInside)){
+        if(_button->changesSelection&&!(_button->menu&&_button->primaryMenu))setSelected(!isSelected());
+        if(event&&_button->activatingHighlight&&isEnabled())setHighlighted(true);
     }
 }
-
-bool UIButton::applyXMLAttribute(const std::string& name, const std::string& value) {
-    if (UIControl::applyXMLAttribute(name, value)) return true;
-
-    REGISTER_XIB_ATTRIBUTE(text, valueToString, setText)
-    REGISTER_XIB_ATTRIBUTE(style, valueToButtonStyle, applyStyle)
-    REGISTER_XIB_ATTRIBUTE(imagePath, valuePathToImage, setImage)
-    REGISTER_XIB_ATTRIBUTE(image, valueResToImage, setImage)
-
-    return false;
+void UIButton::pressesBegan(std::set<std::shared_ptr<UIPress>> presses,std::shared_ptr<UIPressesEvent> event){
+    if(isEnabled()&&isActionDispatchAllowed()&&std::any_of(presses.begin(),presses.end(),[](const auto& p){return p&&p->type()==UIPressType::select&&!p->isRepeat();}))_button->keyboardDown=true;UIControl::pressesBegan(std::move(presses),std::move(event));
 }
+void UIButton::pressesEnded(std::set<std::shared_ptr<UIPress>> presses,std::shared_ptr<UIPressesEvent> event){
+    const auto retained=shared_from_this();UIControl::pressesEnded(presses,std::move(event));if(std::any_of(presses.begin(),presses.end(),[](const auto& p){return p&&p->type()==UIPressType::select&&!p->isRepeat();}))_button->keyboardDown=false;updateFeedback();
 }
-
-namespace NXKit {
-
-void UIButton::willGainFocus() {
-    setTransform(NXAffineTransform::scale(1.06f));
-    setBaseScaleMultiplier(1.1f);
-    layer()->setShadowColor(UIColor::black);
-    layer()->setShadowOpacity(0.4);
-    layer()->setShadowOffset({0, 6});
-    layer()->setShadowRadius(18);
-    layer()->setZPosition(1);
+void UIButton::pressesCancelled(std::set<std::shared_ptr<UIPress>> presses,std::shared_ptr<UIPressesEvent> event){_button->keyboardDown=false;UIControl::pressesCancelled(std::move(presses),std::move(event));updateFeedback();}
+void UIButton::sendActions(UIControlEvent events){const auto retained=shared_from_this();UIControl::sendActions(events);if(includes(events,UIControlEvent::touchUpInside))performPrimaryAction();}
+void UIButton::performPrimaryActionFromPress(){
+    const auto retained=shared_from_this();if(_button->changesSelection&&!(_button->menu&&_button->primaryMenu))setSelected(!isSelected());performPrimaryAction();
 }
-
-void UIButton::willLoseFocus() {
-    setTransform(NXAffineTransform::identity);
-    setBaseScaleMultiplier(1);
-    layer()->setShadowOpacity(0);
-    layer()->setShadowRadius(0);
-    layer()->setZPosition(0);
+void UIButton::performPrimaryAction(){
+    const auto retained=shared_from_this();
+    if(_button->menu&&_button->primaryMenu){presentMenu();return;}
+    UIControl::performPrimaryAction();if(_button->activatingHighlight){_button->activatingHighlight=false;setHighlighted(false);}
 }
-
-void UIButton::focusFailedToMove(UIFocusHeading heading) {
-
+void UIButton::interactionDidBecomeUnavailable(){
+    UIControl::interactionDidBecomeUnavailable();if(!_button)return;
+    _button->keyboardDown=false;_button->hovered=false;_button->trackingTouch.reset();Internal::setPointerHidden(this,false);
+    ++_button->contactGeneration;dismissMenu();if(_button->link)_button->link->invalidate();_button->link.reset();
+    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(_button->surface))Internal::BackdropInteractionAccess::reset(*material);
+    updatePointerAppearance();
 }
-
-void UIButton::willChangeFocusHighlight(bool highlighted) {
-    if (highlighted) {
-        setTransform(NXAffineTransform::scale(1.02f));
-        setBaseScaleMultiplier(1.0f);
-        layer()->setShadowOffset({0, 3});
-        layer()->setShadowRadius(4);
-    } else {
-        setTransform(NXAffineTransform::scale(1.06f));
-        setBaseScaleMultiplier(1.1f);
-        layer()->setShadowOffset({0, 6});
-        layer()->setShadowRadius(18);
+std::shared_ptr<UIMenu> UIButton::menu()const{return _button->menu;}
+void UIButton::prepareMenuSelection(){
+    if(_button->changesSelection&&_button->primaryMenu&&!selectedMenuAction(_button->menu))
+        if(const auto first=firstMenuAction(_button->menu))first->setState(UIMenuElementState::on);
+    _button->needsMenuSelection=true;
+}
+void UIButton::setMenu(std::shared_ptr<UIMenu> menu){dismissMenu();_button->menu=ownedMenuCopy(menu);prepareMenuSelection();setNeedsUpdateConfiguration();}
+bool UIButton::showsMenuAsPrimaryAction()const{return _button->primaryMenu;}
+void UIButton::setShowsMenuAsPrimaryAction(bool value){_button->primaryMenu=value;prepareMenuSelection();setNeedsUpdateConfiguration();}
+UIContextMenuConfigurationElementOrder UIButton::preferredMenuElementOrder()const{return _button->menuOrder;}
+void UIButton::setPreferredMenuElementOrder(UIContextMenuConfigurationElementOrder value){if(int(value)<0||int(value)>2)throw std::invalid_argument("Invalid menu ordering");_button->menuOrder=value;}
+bool UIButton::isHeld()const{return _button->held;}
+bool UIButton::isHovered()const{return _button->pointerEnabled&&_button->hovered&&isEnabled();}
+bool UIButton::isPointerInteractionEnabled()const{return _button->pointerEnabled;}
+void UIButton::setPointerInteractionEnabled(bool value){++_button->pointerGeneration;_button->pointerEnabled=value;_button->hover->setEnabled(value);if(!value)_button->hovered=false;updatePointerAppearance();}
+UIButton::PointerStyleProvider UIButton::pointerStyleProvider()const{return _button->pointerProvider;}
+void UIButton::setPointerStyleProvider(PointerStyleProvider value){++_button->pointerGeneration;_button->pointerProvider=std::move(value);if(_button->pointerProvider)setPointerInteractionEnabled(true);else updatePointerAppearance();}
+void UIButton::updatePointerAppearance(){
+    auto& s=*_button;if(!s.surface||!s.pointerPreview)return;const auto retained=shared_from_this();s.pointerScaled=false;
+    s.resolved.background().shadowProperties()->applyToView(s.surface);s.surface->setTransform(NXAffineTransform::identity);
+    if(!isHovered()||s.held){s.pointerPreview->setHidden(true);Internal::setPointerHidden(this,false);return;}
+    const auto shape=UIPointerShape::shapeWithRoundedRect(s.surface->bounds(),s.surface->layer()->cornerRadius());
+    const auto effect=UIPointerHighlightEffect::effectWithPreview(UITargetedPreview(s.surface));
+    std::optional<UIPointerStyle> style=UIPointerStyle::styleWithEffect(effect,shape);
+    const auto provider=s.pointerProvider;const auto generation=s.pointerGeneration;if(provider)style=provider(shared_from_base<UIButton>(),effect,shape);
+    if(generation!=s.pointerGeneration||!isHovered()||s.held)return;
+    if(!style||style->kind()==UIPointerStyle::Kind::system||style->kind()==UIPointerStyle::Kind::hidden){s.pointerPreview->setHidden(true);Internal::setPointerHidden(this,style&&style->kind()==UIPointerStyle::Kind::hidden);return;}
+    const auto supplied=style->shape().value_or(shape);NXRect rect=supplied.rect();
+    if(supplied.kind()==UIPointerShape::Kind::beam){const auto length=std::min(supplied.preferredLength(),supplied.axis()==UIAxis::horizontal?bounds().width():bounds().height());rect={s.pointerLocation.x-(supplied.axis()==UIAxis::horizontal?length:2)*.5f,s.pointerLocation.y-(supplied.axis()==UIAxis::vertical?length:2)*.5f,supplied.axis()==UIAxis::horizontal?length:2,supplied.axis()==UIAxis::vertical?length:2};}
+    else if(style->kind()==UIPointerStyle::Kind::shape)rect.origin+=s.pointerLocation-NXPoint(rect.width()*.5f,rect.height()*.5f);
+    s.pointerPreview->setFrame(rect);s.pointerPreview->layer()->setCornerRadius(supplied.cornerRadius());s.pointerPreview->setHidden(false);Internal::setPointerHidden(this,style->kind()==UIPointerStyle::Kind::shape||(style->effect()&&style->effect()->kind()==UIPointerEffect::Kind::lift));
+    auto tint=UIColor::label.withAlphaComponent(.08f);
+    if(const auto& e=style->effect()){
+        if(const auto target=e->preview().view()){if(target!=s.surface){const auto origin=target->convertToView(target->bounds().origin,s.surface);s.pointerPreview->setFrame({origin,target->bounds().size});}}else{s.pointerPreview->setHidden(true);Internal::setPointerHidden(this,false);return;}
+        if(e->preferredTintMode()==UIPointerEffectTintMode::none)tint=UIColor::clear;
+        s.pointerScaled=e->kind()==UIPointerEffect::Kind::lift||(e->kind()==UIPointerEffect::Kind::hover&&e->prefersScaledContent());
+        if(e->kind()==UIPointerEffect::Kind::lift||e->prefersShadow()){s.surface->layer()->setShadowOpacity(.18);s.surface->layer()->setShadowRadius(10);s.surface->layer()->setShadowOffset({0,3});}
+        if(e->preferredTintMode()==UIPointerEffectTintMode::underlay)s.surface->insertSubviewBelow(s.pointerPreview,s.content);else s.surface->addSubview(s.pointerPreview);
     }
+    s.pointerPreview->setBackgroundColor(tint);s.surface->setTransform(NXAffineTransform::scale(s.pointerScaled?1.025f:1.f));
 }
-
-void UIButton::willChangeHighlight(bool highlighted) {
-    setAlpha(highlighted ? 0.8 : 1);
+void UIButton::dismissMenu(){
+    const auto overlay=_button->overlay.lock();const bool wasHeld=_button->held;
+    _button->overlay.reset();_button->held=false;if(overlay)overlay->removeFromSuperview();
+    if(wasHeld)setHighlighted(false);if(_button->automatic)setNeedsUpdateConfiguration();
 }
-
-
+void UIButton::presentMenu(){
+    const auto owner=window();if(!_button->menu||!owner||_button->held||!isEnabled())return;const auto weak=weak_from_base<UIButton>();
+    auto overlay=new_shared<MenuOverlay>();overlay->setFrame(owner->bounds());overlay->dismiss=[weak]{if(const auto self=weak.lock())self->dismissMenu();};overlay->primaryAction=UIAction("Dismiss",overlay->dismiss);owner->addSubview(overlay);_button->overlay=overlay;_button->held=true;setHighlighted(true);
+    auto scroll=new_shared<MenuScroll>();scroll->setDelaysContentTouches(false);overlay->addSubview(scroll);
+    auto material=new_shared<BackdropEffectView>(UIGlassEffect());material->setUserInteractionEnabled(false);scroll->addSubview(material);
+    std::vector<std::pair<std::shared_ptr<UIMenuElement>,std::shared_ptr<UIMenu>>> elements;
+    const auto collect=[&](auto&& self,const std::shared_ptr<UIMenu>& menu)->void{for(const auto& element:menu->children()){if(const auto action=std::dynamic_pointer_cast<UIAction>(element);action&&includes(action->attributes(),UIMenuElementAttributes::hidden))continue;if(const auto sub=std::dynamic_pointer_cast<UIMenu>(element);sub&&includes(sub->options(),UIMenuOptions::displayInline))self(self,sub);else elements.emplace_back(element,menu);}};collect(collect,_button->menu);
+    if(_button->menuOrder==UIContextMenuConfigurationElementOrder::priority)std::stable_sort(elements.begin(),elements.end(),[](const auto& a,const auto& b){const auto aa=std::dynamic_pointer_cast<UIAction>(a.first),bb=std::dynamic_pointer_cast<UIAction>(b.first);return aa&&aa->state()==UIMenuElementState::on&&!(bb&&bb->state()==UIMenuElementState::on);});
+    NXFloat width=0,y=0;std::vector<std::shared_ptr<UIButton>> rows;std::vector<MenuRowModel> models;
+    for(const auto& [element,parent]:elements){
+        auto c=menuRowConfiguration(element,parent);
+        const auto action=std::dynamic_pointer_cast<UIAction>(element);
+        auto row=buttonWithConfiguration(c);row->setContentHorizontalAlignment(UIControlContentHorizontalAlignment::leading);if(action&&includes(action->attributes(),UIMenuElementAttributes::disabled))row->setEnabled(false);
+        row->addAction(UIAction(element->title(),[weak,element,parent]{if(const auto self=weak.lock()){
+            if(const auto submenu=std::dynamic_pointer_cast<UIMenu>(element)){self->dismissMenu();auto original=self->_button->menu;self->_button->menu=submenu;self->presentMenu();self->_button->menu=std::move(original);return;}
+            const auto action=std::dynamic_pointer_cast<UIAction>(element);if(!action)return;
+            if(self->_button->changesSelection||includes(parent->options(),UIMenuOptions::singleSelection))for(const auto& sibling:parent->children())if(const auto other=std::dynamic_pointer_cast<UIAction>(sibling))other->setState(other==action?UIMenuElementState::on:UIMenuElementState::off);
+            const auto presentation=self->_button->overlay.lock();
+            self->sendAction(*action);
+            // A handler can dismiss or replace its menu. Never refresh or
+            // close the replacement using the old presentation's action.
+            if(!presentation||self->_button->overlay.lock()!=presentation||!self->_button->held)return;
+            if(self->_button->changesSelection){auto value=self->configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());value.setTitle(action->title());value.setImage(action->image());self->setConfiguration(value);}
+            if(!includes(action->attributes(),UIMenuElementAttributes::keepsMenuPresented))self->dismissMenu();
+            else if(presentation->refreshRows)presentation->refreshRows();
+        }}),UIControlEvent::primaryActionTriggered);
+        const auto fit=row->sizeThatFits(owner->bounds().size);width=std::max(width,fit.width);row->setFrame({0,y,fit.width,fit.height});y+=fit.height;rows.push_back(row);models.push_back({row,element,parent});scroll->addSubview(row);
+    }
+    overlay->refreshRows=[models]{
+        for(const auto& model:models)if(const auto row=model.button.lock()){
+            row->setConfiguration(menuRowConfiguration(model.element,model.parent));
+            const auto action=std::dynamic_pointer_cast<UIAction>(model.element);
+            row->setEnabled(!action||!includes(action->attributes(),UIMenuElementAttributes::disabled));
+        }
+    };
+    const auto safe=owner->safeAreaInsets();const auto wb=owner->bounds();const auto margins=layoutMargins();const auto gap=std::max(8.f,std::min(margins.left,margins.right));
+    width=std::min(width,std::max(0.f,wb.width()-safe.left-safe.right-2*gap));const auto height=std::min(y,std::max(0.f,wb.height()-safe.top-safe.bottom-2*gap));
+    auto anchor=convertToView({bounds().midX(),bounds().maxY()},owner);NXFloat x=std::clamp(anchor.x-width*.5f,wb.minX()+safe.left+gap,std::max(wb.minX()+safe.left+gap,wb.maxX()-safe.right-gap-width));
+    NXFloat top=anchor.y+gap;if(top+height>wb.maxY()-safe.bottom-gap)top=convertToView({0,bounds().minY()},owner).y-gap-height;top=std::clamp(top,wb.minY()+safe.top+gap,std::max(wb.minY()+safe.top+gap,wb.maxY()-safe.bottom-gap-height));
+    scroll->setFrame({x,top,width,height});scroll->setContentSize({width,y});scroll->layer()->setCornerRadius(16);scroll->setClipsToBounds(true);material->setFrame({0,0,width,y});material->layer()->setCornerRadius(16);
+    for(const auto& row:rows){auto rect=row->frame();rect.setWidth(width);row->setFrame(rect);}UIControl::sendActions(UIControlEvent::menuActionTriggered);if(_button->automatic)setNeedsUpdateConfiguration();
+}
+bool UIButton::applyXMLAttribute(const std::string& name,const std::string& value){
+    if(name=="text"||name=="title"){setText(value);return true;}if(name=="subtitle"){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setSubtitle(value);setConfiguration(c);return true;}
+    if(name=="style"){static constexpr std::array names={"plain","gray","tinted","filled","borderless","bordered","borderedTinted","borderedProminent","glass","prominentGlass","clearGlass","prominentClearGlass"};for(size_t i=0;i<names.size();++i)if(value==names[i]){applyStyle(UIButtonStyle(i));return true;}return false;}
+    if(name=="changesSelectionAsPrimaryAction"){if(const auto parsed=valueToBool(value)){setChangesSelectionAsPrimaryAction(*parsed);return true;}return false;}
+    if(name=="showsActivityIndicator"){if(const auto parsed=valueToBool(value)){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setShowsActivityIndicator(*parsed);setConfiguration(c);return true;}return false;}
+    if(name=="imagePath"){if(const auto image=valuePathToImage(value)){setImage(*image);return true;}return false;}
+    if(name=="image"){if(const auto image=valueResToImage(value)){setImage(*image);return true;}return false;}
+    if(name=="role"){static constexpr std::array names={"normal","primary","cancel","destructive"};for(size_t i=0;i<names.size();++i)if(value==names[i]){setRole(UIButtonRole(i));return true;}return false;}
+    if(name=="buttonSize"){static constexpr std::array names={"medium","small","mini","large"};for(size_t i=0;i<names.size();++i)if(value==names[i]){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setButtonSize(UIButtonConfigurationSize(i));setConfiguration(c);return true;}return false;}
+    if(name=="imagePadding"||name=="titlePadding"){if(const auto number=valueToFloat(value)){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());if(name=="imagePadding")c.setImagePadding(*number);else c.setTitlePadding(*number);setConfiguration(c);return true;}return false;}
+    if(name=="imagePlacement"){static constexpr std::array names={"top","leading","bottom","trailing"};static constexpr std::array edges={NSDirectionalRectEdge::top,NSDirectionalRectEdge::leading,NSDirectionalRectEdge::bottom,NSDirectionalRectEdge::trailing};for(size_t i=0;i<names.size();++i)if(value==names[i]){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setImagePlacement(edges[i]);setConfiguration(c);return true;}return false;}
+    if(name=="titleAlignment"){static constexpr std::array names={"automatic","leading","center","trailing"};for(size_t i=0;i<names.size();++i)if(value==names[i]){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setTitleAlignment(UIButtonConfigurationTitleAlignment(i));setConfiguration(c);return true;}return false;}
+    if(name=="automaticallyUpdatesConfiguration"||name=="pointerInteractionEnabled"||name=="showsMenuAsPrimaryAction"){if(const auto valueBool=valueToBool(value)){if(name=="automaticallyUpdatesConfiguration")setAutomaticallyUpdatesConfiguration(*valueBool);else if(name=="pointerInteractionEnabled")setPointerInteractionEnabled(*valueBool);else setShowsMenuAsPrimaryAction(*valueBool);return true;}return false;}
+    return UIControl::applyXMLAttribute(name,value);
+}
 }

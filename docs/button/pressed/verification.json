@@ -1,0 +1,104 @@
+{
+  "date": "2026-11-07",
+  "revision": "working tree after 5f1b6b8",
+  "scope": "Measured UIKit27 button press/state/selection/menu behavior; not complete optical, accessibility or platform-pointer parity.",
+  "native": {
+    "runtime": "iOS27.0/24A434",
+    "sdk": "27.1",
+    "factories": 12,
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "combinedColorCases": 1152,
+    "contactScenarios": 168,
+    "presentationFrames": 9180,
+    "reports": [
+      "native-runtime.md",
+      "test-results.md"
+    ]
+  },
+  "raster": {
+    "exit": 0,
+    "buttonCases": 1489,
+    "companionSuites": 7,
+    "report": "test-results.md"
+  },
+  "simulatorRegressions": [
+    {
+      "target": "NXKitButtonTests",
+      "exit": 0,
+      "result": "UIButton tests passed (1489 cases)"
+    },
+    {
+      "target": "NXKitGlassInteractionTests",
+      "exit": 0,
+      "result": "size-99x99 RMSE 0.0435899 pt, max 0.264841 pt"
+    },
+    {
+      "target": "NXKitControlTests",
+      "exit": 0,
+      "result": "UIControl tests passed"
+    },
+    {
+      "target": "DemoListScrollTests",
+      "exit": 0,
+      "result": "Demo list arbitration: 40 cases, 0 failures"
+    }
+  ],
+  "builds": {
+    "macOSUIKitModule": {
+      "target": "XITRIXUIKit",
+      "exit": 0
+    },
+    "iOSSimulatorDemo": {
+      "target": "ThorVGApp",
+      "exit": 0
+    }
+  },
+  "metalColdBundledOnly": {
+    "results": [
+      {
+        "mode": "light",
+        "exit": 0,
+        "frames": 1169,
+        "libraryCompiles": [
+          0
+        ],
+        "pipelineCompiles": [
+          220
+        ],
+        "abi": "9575739ad436b6142029bb3058703298093c046fb509b3d20384a15a29d3cdd5"
+      },
+      {
+        "mode": "dark",
+        "exit": 0,
+        "frames": 1169,
+        "libraryCompiles": [
+          0
+        ],
+        "pipelineCompiles": [
+          220
+        ],
+        "abi": "9575739ad436b6142029bb3058703298093c046fb509b3d20384a15a29d3cdd5"
+      }
+    ],
+    "totalFrames": 2338,
+    "runtimeShaderSourceCompiles": 0,
+    "perFramePipelineCompiles": 0,
+    "startupPipelinePreparations": 220,
+    "sourceLibraries": 260,
+    "note": "Fresh per-appearance cache directories. Simulator startup prepares the known pipelines from bundled IR; no physical-device performance or strict all-pipeline binary-archive-hit claim."
+  },
+  "sourceSHA256": {
+    "UIKit/lib/UIButton.cpp": "87ac8c6c9678cc1a05a02c1334e1d6f2513c5e0ec208c50af6cb47f29e887ece",
+    "UIKit/lib/BackdropEffectView.cpp": "52fdd8c9b49f94a63ab3e9cb0be064ad7729b3d0e538d342112a50265cbb9c46",
+    "UIKit/lib/BackdropInteractionAccess.hpp": "d941aab6d901d4cbd552d8d777de5666f2c9cb04b0195fb1714ecba5410ad358",
+    "UIKit/include/UIButton.h": "e1f85c23b9c177dfe5f99a367ad82c218077323eee3e8139e4b3b32fc72ae96b",
+    "UIKitCore/lib/UIControl.cpp": "8a6dc96863234962bc2ad2effcf4851ddd24e5539e9fd9b958ba7a267bfc1075",
+    "UIKitCore/lib/UIColor.cpp": "7279bfb43ccca3c78519674b42b36372b3dcb8699fa242ffabe68b9f4761ab83",
+    "UIKit/tests/UIButtonTests.cpp": "ff90885b5293c08ef6c30c5ba5aff42701beb9d7fcf8e0733224eeacbabd217e",
+    "Demo/NavigationComparison/MetalNavigationBenchmark.mm": "e6316436e7d4e10ca5514fece641d87601343758dfd55a704146c134d1669716",
+    "docs/button/pressed/static384-v2.json": "149fb5a93846d5f44bc89adedc0d647a01acda5a169c6575fb086931e2a38480"
+  }
+}

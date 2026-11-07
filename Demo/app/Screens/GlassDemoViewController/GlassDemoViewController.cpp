@@ -50,7 +50,7 @@ public:
         _scroll->configureLayout([](const auto& layout){layout->setAlignItems(YGAlignCenter);});
         _content=new_shared<UIView>();updateGlassContent(_scroll,_content);
         _status=new_shared<UILabel>();_status->setFontSize(20);_status->setAutolayoutEnabled(true);_content->addSubview(_status);
-        auto detail=new_shared<UILabel>();detail->setFontSize(17);detail->setTextColor(UIColor::secondaryLabel);
+        auto detail=new_shared<UILabel>();detail->setNumberOfLines(0);detail->setLineBreakMode(NSLineBreakMode::byWordWrapping);detail->setFontSize(17);detail->setTextColor(UIColor::secondaryLabel);
         detail->setAutolayoutEnabled(true);
         detail->setText("Applies to all Demo screens and is saved for this app. Follow system uses Apple's glass preference on 27+, or the original NXKit material elsewhere.");
         _content->addSubview(detail);
@@ -129,7 +129,7 @@ public:
         _scroll->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);
         _scroll->configureLayout([](const auto& layout) { layout->setAlignItems(YGAlignCenter); });
         _content=new_shared<UIView>(); updateGlassContent(_scroll,_content);
-        auto detail=new_shared<UILabel>();
+        auto detail=new_shared<UILabel>();detail->setNumberOfLines(0);detail->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         detail->setText(_tabBarOnly
             ?"Tap a tab, or drag and release the selection. Both the bar and selection react to touch. Lift holds the selection raised; Refraction grid reveals the edges."
             :"Tap a tab or drag and release the selection. Press and pull the standalone knobs to explore their liquid response, or use Lift to keep them raised.");
@@ -162,7 +162,7 @@ public:
         });
         _contentContainer=new_shared<UIView>();
         updateGlassContent(_scroll,_contentContainer);
-        auto detail=new_shared<UILabel>(); detail->setText(GlassDemos[_demo].detail);
+        auto detail=new_shared<UILabel>();detail->setNumberOfLines(0);detail->setLineBreakMode(NSLineBreakMode::byWordWrapping); detail->setText(GlassDemos[_demo].detail);
         detail->setFontSize(20); detail->setTextColor(UIColor::secondaryLabel);
         detail->configureLayout([](const std::shared_ptr<YGLayout>& layout) {
             layout->setMarginBottom(12_pt);
@@ -229,7 +229,7 @@ void GlassDemoViewController::loadView() {
     updateGlassContent(_scroll,_contentContainer);
     auto heading=new_shared<UILabel>(); heading->setText("Liquid Glass");
     heading->setFontSize(30); heading->setFontWeight(600); heading->setAutolayoutEnabled(true);
-    auto detail=new_shared<UILabel>(); detail->setText("Choose a demo. Use Back or B to return to this collection.");
+    auto detail=new_shared<UILabel>();detail->setNumberOfLines(0);detail->setLineBreakMode(NSLineBreakMode::byWordWrapping); detail->setText("Choose a demo. Use Back or B to return to this collection.");
     detail->setFontSize(20); detail->setTextColor(UIColor::secondaryLabel); detail->setAutolayoutEnabled(true);
     detail->configureLayout([](const std::shared_ptr<YGLayout>& layout) {
         layout->setMarginBottom(12_pt);

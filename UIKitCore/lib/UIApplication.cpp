@@ -4,12 +4,25 @@
 #include <UIPressesEvent.h>
 #include <SDL3/SDL.h>
 #include <SkiaCtx.h>
+#include "PointerAppearance.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 using namespace NXKit;
+
+void NXKit::Internal::setPointerHidden(const void* owner, bool hidden) {
+    static const void* hiddenOwner = nullptr;
+    if (!owner) return;
+    if (hidden) {
+        hiddenOwner = owner;
+        SDL_HideCursor();
+    } else if (hiddenOwner == owner) {
+        hiddenOwner = nullptr;
+        SDL_ShowCursor();
+    }
+}
 
 namespace {
 Timer touchSampleTime(Uint64 timestamp) {
@@ -537,8 +550,10 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
 
             break;
         }
-#ifndef PLATFORM_IOS
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+            if (e.button.which == SDL_TOUCH_MOUSEID) break;
+            sendEvent(new_shared<UIHoverEvent>(NXPoint(e.button.x, e.button.y), true, true));
+#ifndef PLATFORM_IOS
             const auto screenSize = SkiaCtx::main()->getSize();
             // Simulate touch
             auto touchEvent = SDL_Event();
@@ -551,9 +566,15 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             touchEvent.tfinger.fingerID = static_cast<SDL_FingerID>(-1);
 
             handleSDLEvent(touchEvent);
+#endif
             break;
         }
         case SDL_EVENT_MOUSE_MOTION: {
+            if (e.motion.which == SDL_TOUCH_MOUSEID) break;
+            sendEvent(new_shared<UIHoverEvent>(NXPoint(e.motion.x, e.motion.y), true,
+                                               e.motion.state != 0));
+            if (!e.motion.state) break;
+#ifndef PLATFORM_IOS
             const auto screenSize = SkiaCtx::main()->getSize();
             // Simulate touch
             auto touchEvent = SDL_Event();
@@ -566,9 +587,12 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             touchEvent.tfinger.fingerID = static_cast<SDL_FingerID>(-1);
 
             handleSDLEvent(touchEvent);
+#endif
             break;
         }
         case SDL_EVENT_MOUSE_BUTTON_UP: {
+            if (e.button.which == SDL_TOUCH_MOUSEID) break;
+#ifndef PLATFORM_IOS
             const auto screenSize = SkiaCtx::main()->getSize();
             // Simulate touch
             auto touchEvent = SDL_Event();
@@ -581,9 +605,11 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             touchEvent.tfinger.fingerID = static_cast<SDL_FingerID>(-1);
 
             handleSDLEvent(touchEvent);
+#endif
+            sendEvent(new_shared<UIHoverEvent>(NXPoint(e.button.x, e.button.y), true,
+                                               SDL_GetMouseState(nullptr, nullptr) != 0));
             break;
         }
-#endif
         case SDL_EVENT_GAMEPAD_ADDED: {
             printf("Gamepad added\n");
 
@@ -847,7 +873,13 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             break;
         }
         case SDL_EVENT_WINDOW_FOCUS_LOST: {
+            sendEvent(new_shared<UIHoverEvent>(NXPoint::zero, false));
             cancelAllActivePresses();
+            break;
+        }
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
+            sendEvent(new_shared<UIHoverEvent>(NXPoint::zero, false,
+                                               SDL_GetMouseState(nullptr, nullptr) != 0));
             break;
         }
         default:

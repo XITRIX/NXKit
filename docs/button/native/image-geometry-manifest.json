@@ -1,0 +1,11 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "sourceSHA256": "5801fec601f1e1cc8d443b4cd0866ac6b5d5e851ac59185987bc8b4409a7b177",
+  "traceSHA256": "dd4aff854f2cbbc4d8bdab04ae15bab582de65629f26698aa06e85ff058293d8",
+  "os": "Version 27.0 (Build 24A434)",
+  "counts": {
+    "matrix": 396,
+    "alignment": 32,
+    "actions": 5
+  }
+}

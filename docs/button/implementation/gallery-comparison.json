@@ -1,0 +1,1570 @@
+{
+  "canvasPoints": [
+    440,
+    956
+  ],
+  "pixels": [
+    1320,
+    2868
+  ],
+  "scale": 3,
+  "nativeRuntime": "iOS 27.0 (24A434)",
+  "nativeSDK": "27.1",
+  "portableBackend": "macOS headless Skia raster with Apple system font",
+  "scope": "12 styles x 4 authored states x 2 appearances; system status bar excluded",
+  "limitations": [
+    "RGB differences describe this blank-background fixture, not every backdrop.",
+    "Glass renderer optics and platform antialiasing are approximate.",
+    "Authored highlighted state is not an OS-delivered physical touch."
+  ],
+  "flatStyleMedianRGBError": 1.3819,
+  "flatStyleMaximumRGBError": 2.8849,
+  "sources": {
+    "light": {
+      "nativeSHA256": "18a58f9b9123acf1b95ffb18461fc4aa99b93fc58043adb38a981d77d6d5e7c6",
+      "portableSHA256": "bafe0598e297d61108d5db452a6b37f5f65b948bdea173396d809c37bb84049e"
+    },
+    "dark": {
+      "nativeSHA256": "4abe24cfe37eecf795bd6f143e698523612dc9e7ce83beda817a4d6081c83356",
+      "portableSHA256": "45451a636eab25ddde846e83f33842c291745cc3581db1342b6521bd33fbc200"
+    }
+  },
+  "buttons": [
+    {
+      "appearance": "light",
+      "style": "plain",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.3173,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "plain",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 0.9851,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "plain",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3865,
+      "nativeBackgroundRGB": [
+        209.0,
+        234.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        210.0,
+        234.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "plain",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.609,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "tinted",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.3865,
+      "nativeBackgroundRGB": [
+        209.0,
+        234.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        210.0,
+        234.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "tinted",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.1769,
+      "nativeBackgroundRGB": [
+        225.0,
+        241.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        226.0,
+        241.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "tinted",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.5153,
+      "nativeBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "tinted",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.1503,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        238.0,
+        238.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "gray",
+      "state": "normal",
+      "meanAbsoluteRGBError": 2.5007,
+      "nativeBackgroundRGB": [
+        233.0,
+        233.0,
+        235.0
+      ],
+      "portableBackgroundRGB": [
+        233.0,
+        233.0,
+        235.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "gray",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.9197,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "gray",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3865,
+      "nativeBackgroundRGB": [
+        209.0,
+        234.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        210.0,
+        234.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "gray",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.1503,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        238.0,
+        238.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "filled",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.5153,
+      "nativeBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "filled",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 0.8876,
+      "nativeBackgroundRGB": [
+        64.0,
+        166.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        64.0,
+        166.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "filled",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.5153,
+      "nativeBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "filled",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.1503,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        238.0,
+        238.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderless",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.3173,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderless",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 0.9851,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderless",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3865,
+      "nativeBackgroundRGB": [
+        209.0,
+        234.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        210.0,
+        234.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderless",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.609,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "bordered",
+      "state": "normal",
+      "meanAbsoluteRGBError": 2.5007,
+      "nativeBackgroundRGB": [
+        233.0,
+        233.0,
+        235.0
+      ],
+      "portableBackgroundRGB": [
+        233.0,
+        233.0,
+        235.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "bordered",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.9197,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "bordered",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3865,
+      "nativeBackgroundRGB": [
+        209.0,
+        234.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        210.0,
+        234.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "bordered",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.1503,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        238.0,
+        238.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedTinted",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.3865,
+      "nativeBackgroundRGB": [
+        209.0,
+        234.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        210.0,
+        234.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedTinted",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.1769,
+      "nativeBackgroundRGB": [
+        225.0,
+        241.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        226.0,
+        241.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedTinted",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.5153,
+      "nativeBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedTinted",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.1503,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        238.0,
+        238.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedProminent",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.5153,
+      "nativeBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedProminent",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 0.8876,
+      "nativeBackgroundRGB": [
+        64.0,
+        166.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        64.0,
+        166.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedProminent",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.5153,
+      "nativeBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "borderedProminent",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.1503,
+      "nativeBackgroundRGB": [
+        239.0,
+        239.0,
+        240.0
+      ],
+      "portableBackgroundRGB": [
+        238.0,
+        238.0,
+        240.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "glass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 3.8056,
+      "nativeBackgroundRGB": [
+        253.0,
+        253.0,
+        253.0
+      ],
+      "portableBackgroundRGB": [
+        253.0,
+        253.0,
+        253.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "glass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.5256,
+      "nativeBackgroundRGB": [
+        253.0,
+        253.0,
+        253.0
+      ],
+      "portableBackgroundRGB": [
+        253.0,
+        253.0,
+        253.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "glass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 2.6843,
+      "nativeBackgroundRGB": [
+        0.0,
+        135.0,
+        254.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "glass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.0544,
+      "nativeBackgroundRGB": [
+        253.0,
+        253.0,
+        253.0
+      ],
+      "portableBackgroundRGB": [
+        253.0,
+        253.0,
+        253.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentGlass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 3.7742,
+      "nativeBackgroundRGB": [
+        0.0,
+        137.4,
+        254.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.8,
+        254.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentGlass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 3.8143,
+      "nativeBackgroundRGB": [
+        0.0,
+        137.4,
+        254.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.8,
+        254.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentGlass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 3.8618,
+      "nativeBackgroundRGB": [
+        0.0,
+        137.4,
+        254.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        136.8,
+        254.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentGlass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.9174,
+      "nativeBackgroundRGB": [
+        217.0,
+        217.0,
+        217.0
+      ],
+      "portableBackgroundRGB": [
+        217.059,
+        217.2,
+        217.2
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "clearGlass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 3.237,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "clearGlass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.041,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "clearGlass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 2.715,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "clearGlass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.6319,
+      "nativeBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        255.0,
+        255.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentClearGlass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 3.3361,
+      "nativeBackgroundRGB": [
+        234.0,
+        234.0,
+        235.0
+      ],
+      "portableBackgroundRGB": [
+        234.2,
+        234.2,
+        235.4
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentClearGlass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.9002,
+      "nativeBackgroundRGB": [
+        238.8,
+        238.8,
+        239.8
+      ],
+      "portableBackgroundRGB": [
+        240.0,
+        240.0,
+        240.8
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentClearGlass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 3.0574,
+      "nativeBackgroundRGB": [
+        234.0,
+        234.0,
+        235.0
+      ],
+      "portableBackgroundRGB": [
+        234.2,
+        234.2,
+        235.4
+      ]
+    },
+    {
+      "appearance": "light",
+      "style": "prominentClearGlass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.6021,
+      "nativeBackgroundRGB": [
+        238.8,
+        238.8,
+        239.8
+      ],
+      "portableBackgroundRGB": [
+        240.0,
+        240.0,
+        240.8
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "plain",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.4079,
+      "nativeBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "plain",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.6647,
+      "nativeBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "plain",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3772,
+      "nativeBackgroundRGB": [
+        0.0,
+        36.0,
+        64.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        36.0,
+        63.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "plain",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.7507,
+      "nativeBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "tinted",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.3772,
+      "nativeBackgroundRGB": [
+        0.0,
+        36.0,
+        64.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        36.0,
+        63.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "tinted",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.6052,
+      "nativeBackgroundRGB": [
+        0.0,
+        25.0,
+        45.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        25.0,
+        44.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "tinted",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.4984,
+      "nativeBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "tinted",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.2427,
+      "nativeBackgroundRGB": [
+        29.0,
+        29.0,
+        31.0
+      ],
+      "portableBackgroundRGB": [
+        28.0,
+        28.0,
+        31.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "gray",
+      "state": "normal",
+      "meanAbsoluteRGBError": 2.8849,
+      "nativeBackgroundRGB": [
+        38.0,
+        38.0,
+        41.0
+      ],
+      "portableBackgroundRGB": [
+        39.0,
+        39.0,
+        41.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "gray",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.7887,
+      "nativeBackgroundRGB": [
+        49.0,
+        49.0,
+        52.0
+      ],
+      "portableBackgroundRGB": [
+        50.0,
+        50.0,
+        52.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "gray",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3772,
+      "nativeBackgroundRGB": [
+        0.0,
+        36.0,
+        64.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        36.0,
+        63.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "gray",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.2427,
+      "nativeBackgroundRGB": [
+        29.0,
+        29.0,
+        31.0
+      ],
+      "portableBackgroundRGB": [
+        28.0,
+        28.0,
+        31.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "filled",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.4984,
+      "nativeBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "filled",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.0236,
+      "nativeBackgroundRGB": [
+        51.0,
+        167.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        51.0,
+        167.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "filled",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.4984,
+      "nativeBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "filled",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.2427,
+      "nativeBackgroundRGB": [
+        29.0,
+        29.0,
+        31.0
+      ],
+      "portableBackgroundRGB": [
+        28.0,
+        28.0,
+        31.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderless",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.4079,
+      "nativeBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderless",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.6647,
+      "nativeBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderless",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3772,
+      "nativeBackgroundRGB": [
+        0.0,
+        36.0,
+        64.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        36.0,
+        63.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderless",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.7507,
+      "nativeBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "bordered",
+      "state": "normal",
+      "meanAbsoluteRGBError": 2.8849,
+      "nativeBackgroundRGB": [
+        38.0,
+        38.0,
+        41.0
+      ],
+      "portableBackgroundRGB": [
+        39.0,
+        39.0,
+        41.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "bordered",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.7887,
+      "nativeBackgroundRGB": [
+        49.0,
+        49.0,
+        52.0
+      ],
+      "portableBackgroundRGB": [
+        50.0,
+        50.0,
+        52.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "bordered",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.3772,
+      "nativeBackgroundRGB": [
+        0.0,
+        36.0,
+        64.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        36.0,
+        63.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "bordered",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.2427,
+      "nativeBackgroundRGB": [
+        29.0,
+        29.0,
+        31.0
+      ],
+      "portableBackgroundRGB": [
+        28.0,
+        28.0,
+        31.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedTinted",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.3772,
+      "nativeBackgroundRGB": [
+        0.0,
+        36.0,
+        64.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        36.0,
+        63.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedTinted",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.6052,
+      "nativeBackgroundRGB": [
+        0.0,
+        25.0,
+        45.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        25.0,
+        44.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedTinted",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.4984,
+      "nativeBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedTinted",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.2427,
+      "nativeBackgroundRGB": [
+        29.0,
+        29.0,
+        31.0
+      ],
+      "portableBackgroundRGB": [
+        28.0,
+        28.0,
+        31.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedProminent",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.4984,
+      "nativeBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedProminent",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.0236,
+      "nativeBackgroundRGB": [
+        51.0,
+        167.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        51.0,
+        167.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedProminent",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.4984,
+      "nativeBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "borderedProminent",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.2427,
+      "nativeBackgroundRGB": [
+        29.0,
+        29.0,
+        31.0
+      ],
+      "portableBackgroundRGB": [
+        28.0,
+        28.0,
+        31.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "glass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 3.7833,
+      "nativeBackgroundRGB": [
+        33.4,
+        33.4,
+        33.4
+      ],
+      "portableBackgroundRGB": [
+        33.365,
+        33.6,
+        34.047
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "glass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 3.7676,
+      "nativeBackgroundRGB": [
+        33.4,
+        33.4,
+        33.4
+      ],
+      "portableBackgroundRGB": [
+        33.4,
+        33.6,
+        34.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "glass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 12.7735,
+      "nativeBackgroundRGB": [
+        20.0,
+        165.0,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.0,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "glass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.4227,
+      "nativeBackgroundRGB": [
+        33.4,
+        33.4,
+        33.4
+      ],
+      "portableBackgroundRGB": [
+        33.4,
+        33.4,
+        33.518
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentGlass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 1.7504,
+      "nativeBackgroundRGB": [
+        0.0,
+        146.4,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.8,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentGlass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 1.7617,
+      "nativeBackgroundRGB": [
+        0.0,
+        146.4,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.8,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentGlass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 1.7521,
+      "nativeBackgroundRGB": [
+        0.0,
+        146.4,
+        255.0
+      ],
+      "portableBackgroundRGB": [
+        0.0,
+        145.8,
+        255.0
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentGlass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 1.679,
+      "nativeBackgroundRGB": [
+        61.4,
+        61.4,
+        61.4
+      ],
+      "portableBackgroundRGB": [
+        60.8,
+        61.0,
+        61.2
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "clearGlass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 2.7451,
+      "nativeBackgroundRGB": [
+        34.8,
+        34.8,
+        34.8
+      ],
+      "portableBackgroundRGB": [
+        34.4,
+        34.4,
+        34.4
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "clearGlass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.5645,
+      "nativeBackgroundRGB": [
+        34.8,
+        34.8,
+        34.8
+      ],
+      "portableBackgroundRGB": [
+        34.4,
+        34.4,
+        34.4
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "clearGlass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 2.5645,
+      "nativeBackgroundRGB": [
+        34.8,
+        34.8,
+        34.8
+      ],
+      "portableBackgroundRGB": [
+        34.4,
+        34.4,
+        34.4
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "clearGlass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.8549,
+      "nativeBackgroundRGB": [
+        34.8,
+        34.8,
+        34.8
+      ],
+      "portableBackgroundRGB": [
+        34.4,
+        34.4,
+        34.4
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentClearGlass",
+      "state": "normal",
+      "meanAbsoluteRGBError": 2.5059,
+      "nativeBackgroundRGB": [
+        46.8,
+        46.8,
+        48.8
+      ],
+      "portableBackgroundRGB": [
+        46.8,
+        46.8,
+        48.8
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentClearGlass",
+      "state": "highlighted",
+      "meanAbsoluteRGBError": 2.8127,
+      "nativeBackgroundRGB": [
+        52.8,
+        52.8,
+        54.8
+      ],
+      "portableBackgroundRGB": [
+        52.2,
+        52.2,
+        54.2
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentClearGlass",
+      "state": "selected",
+      "meanAbsoluteRGBError": 2.4491,
+      "nativeBackgroundRGB": [
+        46.8,
+        46.8,
+        48.8
+      ],
+      "portableBackgroundRGB": [
+        46.8,
+        46.8,
+        48.8
+      ]
+    },
+    {
+      "appearance": "dark",
+      "style": "prominentClearGlass",
+      "state": "disabled",
+      "meanAbsoluteRGBError": 0.8734,
+      "nativeBackgroundRGB": [
+        43.8,
+        43.8,
+        44.8
+      ],
+      "portableBackgroundRGB": [
+        43.8,
+        43.8,
+        45.2
+      ]
+    }
+  ]
+}

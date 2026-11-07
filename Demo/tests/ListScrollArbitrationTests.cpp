@@ -9,6 +9,9 @@
 #include <UITouch.h>
 #include <UISwitch.h>
 #include <UISlider.h>
+#include <UIButton.h>
+#include <UINavigationController.h>
+#include <DispatchQueue.h>
 #include <UIApplication.h>
 
 #include <iostream>
@@ -17,6 +20,7 @@
 
 using namespace NXKit;
 namespace NXKit {
+class DispatchQueueTestHarness {public:static void pump(){DispatchQueue::main()->performAll();}};
 class UIGestureRecognizerTestHarness {
 public:
     static void resumeControllerFocus(const std::shared_ptr<UIWindow>& window) {
@@ -68,20 +72,20 @@ struct Fixture {
             row = std::dynamic_pointer_cast<UIControl>(root->subviews().front());
         } else {
             const auto page = kind == 2 ? SystemControlsDemoViewController::Page::catalog
-                : kind == 3 ? SystemControlsDemoViewController::Page::slider : SystemControlsDemoViewController::Page::switchControl;
-            name = kind == 2 ? "catalog" : kind == 3 ? "slider settings" : "switch settings";
+                : kind == 3 ? SystemControlsDemoViewController::Page::slider : kind == 6 ? SystemControlsDemoViewController::Page::button : SystemControlsDemoViewController::Page::switchControl;
+            name = kind == 2 ? "catalog" : kind == 3 ? "slider settings" : kind == 6 ? "button settings" : "switch settings";
             auto screen = new_shared<SystemControlsDemoViewController>(page); controller = screen;
             root = screen->view(); root->setFrame(window->bounds()); root->layoutIfNeeded();
-            row = screen->action(kind == 2 ? "slider" : kind == 3 ? "value" : "on-tint");
+            row = screen->action(kind == 2 ? "slider" : kind == 3 ? "value" : kind == 6 ? "button-style" : "on-tint");
         }
         window->addSubview(root); root->layoutIfNeeded();
         // Some Demo layouts rebuild their row objects once attached to the
         // final viewport. Resolve the actual current row again afterwards.
         if (kind == 0) row = std::static_pointer_cast<GlassScreenView>(root)->action("background");
         if (kind == 1) row = std::static_pointer_cast<GlassNavigationDemoViewController>(controller)->action("next");
-        if (kind >= 2 && kind < 5) {
+        if ((kind >= 2 && kind < 5) || kind == 6) {
             const auto screen = std::static_pointer_cast<SystemControlsDemoViewController>(controller);
-            row = screen->action(kind == 2 ? "slider" : kind == 3 ? "value" : "on-tint");
+            row = screen->action(kind == 2 ? "slider" : kind == 3 ? "value" : kind == 6 ? "button-style" : "on-tint");
         }
         if (!row) throw std::runtime_error("Missing selectable row for " + name);
         scroll = enclosingScroll(row->superview().lock());
@@ -116,7 +120,7 @@ private:
 };
 unsigned long Fixture::nextID = 100;
 void actualRows() {
-    for (int kind = 0; kind < 6; ++kind) {
+    for (int kind = 0; kind < 7; ++kind) {
         {
             Fixture f(kind); ++cases; f.send(UITouchPhase::began);
             expect(!f.row->isTracking() && f.actions == 0, f.name + " short contact waits for scroll admission");
@@ -187,10 +191,40 @@ void explicitPoliciesAndAccessories() {
         UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::cancelled, location + NXKit::NXPoint(0, 30), 1.2);
     }
 }
+void buttonPlayground() {
+    ++cases;auto window=new_shared<UIWindow>();window->setFrame({0,0,400,600});
+    auto catalog=new_shared<SystemControlsDemoViewController>();auto navigation=new_shared<UINavigationController>(catalog);window->setRootViewController(navigation);
+    const auto previousKeyWindow=UIApplication::shared->keyWindow;window->makeKeyAndVisible();window->setFrame({0,0,400,600});
+    window->drawAndLayoutTreeIfNeeded();expect(catalog->action("button")!=nullptr,"system controls catalog contains Button destination beside Slider and Switch");
+    UIView::performWithoutAnimation([&]{catalog->action("button")->performPrimaryAction();});
+    for(int frame=0;frame<4;++frame){UIView::completePendingAnimations();DispatchQueueTestHarness::pump();window->drawAndLayoutTreeIfNeeded();}
+    const auto screen=std::dynamic_pointer_cast<SystemControlsDemoViewController>(navigation->topViewController());
+    expect(screen && screen!=catalog && screen->button()!=nullptr,"catalog Button action pushes working public button playground");if(!screen||screen==catalog)return;
+    const auto button=screen->button();screen->view()->layoutIfNeeded();
+    screen->action("button-custom")->performPrimaryAction();button->layoutIfNeeded();const auto label=button->contentView();
+    expect(button->contentProvider() && label && button->configuration()->factoryStyle()==UIButtonConfiguration::FactoryStyle::filled,"playground custom label installs provider without changing chosen style");
+    for(int i=0;i<12;++i){screen->action("button-style")->performPrimaryAction();button->layoutIfNeeded();expect(button->contentView()==label,"all twelve playground styles retain state-aware arbitrary custom label");}
+    expect(button->configuration()->factoryStyle()==UIButtonConfiguration::FactoryStyle::filled,"twelve style changes cycle exactly through modern UIKit factories");
+    screen->action("button-update-handler")->performPrimaryAction();screen->action("button-toggle")->performPrimaryAction();button->layoutIfNeeded();
+    for(int frame=0;frame<4;++frame){UIView::completePendingAnimations();DispatchQueueTestHarness::pump();window->drawAndLayoutTreeIfNeeded();}
+    if(const auto scroll=std::dynamic_pointer_cast<UIScrollView>(screen->view())) {
+        const auto location=button->convertToView({button->bounds().midX(),button->bounds().midY()},window);
+        if(location.y<100||location.y>500){scroll->setContentOffset(scroll->contentOffset()+NXKit::NXPoint(0,location.y-250),false);window->drawAndLayoutTreeIfNeeded();}
+    }
+    const auto point=button->convertToView({button->bounds().midX(),button->bounds().midY()},window);auto touch=new_shared<UITouch>(41000,point,Timer());
+    const auto hit=window->hitTest(point,nullptr);
+    expect(hit==button,"playground preview hit remains owned by button with arbitrary content (hit="+std::string(hit?typeid(*hit).name():"nil")+", x="+std::to_string(point.x)+", y="+std::to_string(point.y)+")");
+    UIGestureRecognizerTestHarness::send(window,touch,UITouchPhase::began,point,1);UIGestureRecognizerTestHarness::send(window,touch,UITouchPhase::ended,point,1.04);button->layoutIfNeeded();
+    expect(button->isSelected() && button->configuration()->title()==std::optional<std::string>{"Selected"},"playground preview tap toggles selection and updates configuration through real input (selected="+std::to_string(button->isSelected())+", title="+button->configuration()->title().value_or("")+", y="+std::to_string(point.y)+")");
+    auto detail=new_shared<UIViewController>();navigation->pushViewController(detail,false);navigation->popViewController(false);UIView::completePendingAnimations();DispatchQueueTestHarness::pump();
+    expect(navigation->topViewController()==screen && screen->button()==button && button->contentView()==label && button->isSelected(),"pushing and returning preserves playground control, custom label and settings state");
+    navigation->popViewController(false);expect(navigation->topViewController()==catalog,"Button playground returns to system component catalog");
+    UIApplication::shared->keyWindow=previousKeyWindow;
+}
 }
 int main() {
     SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>(); UIApplication::shared = new_shared<UIApplication>();
-    actualRows(); explicitPoliciesAndAccessories();
+    actualRows(); explicitPoliciesAndAccessories();buttonPlayground();
     UIApplication::shared.reset(); SkiaCtx::_main.reset();
     std::cout << "Demo list arbitration: " << cases << " cases, " << failures << " failures\n"; return failures ? 1 : 0;
 }

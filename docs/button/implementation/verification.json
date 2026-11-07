@@ -1,0 +1,202 @@
+{
+  "date": "2026-11-07",
+  "revision": "working tree after 5f1b6b8",
+  "scope": "Modern portable UIButton configuration path, all12 factories, content provider, Demo, supporting Core metadata and independent hover. Not complete platform/optical parity.",
+  "simulatorRegressions": [
+    {
+      "target": "NXKitButtonTests",
+      "exit": 0,
+      "tail": [
+        "UIButton tests passed (172 cases)"
+      ]
+    },
+    {
+      "target": "UIKitCoreLabelConfigurationTests",
+      "exit": 0,
+      "seconds": 1.418,
+      "tail": [
+        "Label configuration cases=65 failures=0"
+      ]
+    },
+    {
+      "target": "UIKitCoreHoverTests",
+      "exit": 0,
+      "seconds": 2.735,
+      "tail": [
+        "Hover gesture tests passed"
+      ]
+    },
+    {
+      "target": "DemoListScrollTests",
+      "exit": 0,
+      "seconds": 3.177,
+      "tail": [
+        "Demo list arbitration: 40 cases, 0 failures"
+      ]
+    },
+    {
+      "target": "NXKitControlTests",
+      "exit": 0,
+      "seconds": 14.641,
+      "tail": [
+        "UIControl tests passed"
+      ]
+    },
+    {
+      "target": "NXKitControlScrollArbitrationTests",
+      "exit": 0,
+      "seconds": 10.701,
+      "tail": [
+        "Control/scroll arbitration cases=34 failures=0"
+      ]
+    },
+    {
+      "target": "NXKitSliderTests",
+      "exit": 0,
+      "tail": [
+        "Compared 35 native slider geometry cases",
+        "Native lens motion max geometry=0.0187302pt alpha=0.00081408",
+        "Native lens motion max geometry=0.0570717pt alpha=0.00274357",
+        "Compared 608 native endpoint cases max error=6.10352e-05pt",
+        "Compared 6 independent native touch traces",
+        "Native moving-release maximum width error=0.285748pt at60/120Hz",
+        "UISlider tests passed"
+      ]
+    },
+    {
+      "target": "NXKitSwitchTests",
+      "exit": 0,
+      "seconds": 5.641,
+      "tail": [
+        "Native UISwitch lift max width residual=0.00849349pt",
+        "Native UISwitch position max residual=5.99748e-07pt lowering bounds=1.86112e-06pt",
+        "UISwitch short tap/shared lift cases=38",
+        "UISwitch attached-trait color cases=96",
+        "UISwitch regression failures=0"
+      ]
+    },
+    {
+      "target": "UIKitNavigationTests",
+      "exit": 0,
+      "seconds": 5.686,
+      "tail": [
+        "UIKit navigation tests passed"
+      ]
+    },
+    {
+      "target": "UIKitInteractiveNavigationTests",
+      "exit": 0,
+      "seconds": 4.096,
+      "tail": [
+        "Interactive navigation tests passed"
+      ]
+    },
+    {
+      "target": "UIKitTabBarControllerTests",
+      "exit": 0,
+      "seconds": 3.601,
+      "tail": [
+        "UITabBarView and UITabBarController regressions passed"
+      ]
+    },
+    {
+      "target": "UIKitCoreModuleBoundaryTests",
+      "exit": 0,
+      "seconds": 1.817,
+      "tail": [
+        "Core module boundary tests passed"
+      ]
+    }
+  ],
+  "rasterRegressions": {
+    "ButtonTests": 172,
+    "LabelConfigurationTests": 65,
+    "DemoListScrollTests": 40,
+    "HoverTests": "passed",
+    "TextRenderer": "passed",
+    "evidence": "Independent button_demo_tests agent rebuild/run against final implementation; retained appearance metrics and source tests."
+  },
+  "builds": {
+    "iOSSimulatorApp": "ThorVGApp, arm64 RelWithDebInfo; passed",
+    "macOSModule": "XITRIXUIKit; final composition implementation passed"
+  },
+  "shaderABI": "e51dee32052ac72225175cdb58d175810ae44f984e6f4060e923176feeeb63a6",
+  "metalCatalog": {
+    "libraries": 260,
+    "pipelines": 220,
+    "binariesRebuilt": true,
+    "sourceMSLReusedOnlyByContentHash": true
+  },
+  "coldBundledRuns": [
+    {
+      "name": "gallery-dark",
+      "exit": 0,
+      "seconds": 15.863,
+      "frames": 89,
+      "runtimeSourceCompiles": 0,
+      "startupPipelinePreparations": 220,
+      "additionalFramePipelineCompiles": 0,
+      "tail": [
+        "Gallery navigation and live settings passed",
+        "Pass 0: 0 pipeline compilations, 17 binary hits"
+      ]
+    },
+    {
+      "name": "gallery-light",
+      "exit": 0,
+      "seconds": 14.036,
+      "frames": 89,
+      "runtimeSourceCompiles": 0,
+      "startupPipelinePreparations": 220,
+      "additionalFramePipelineCompiles": 0,
+      "tail": [
+        "Gallery navigation and live settings passed",
+        "Pass 0: 0 pipeline compilations, 17 binary hits"
+      ]
+    },
+    {
+      "name": "lens-motion",
+      "exit": 0,
+      "seconds": 17.864,
+      "frames": 961,
+      "runtimeSourceCompiles": 0,
+      "startupPipelinePreparations": 220,
+      "additionalFramePipelineCompiles": 0,
+      "tail": [
+        "Pass 0: 0 pipeline compilations, 11 binary hits"
+      ]
+    }
+  ],
+  "coldFrames": 1139,
+  "metalInterpretation": "All runs use separate empty cache directories and bundled-only input. Zero runtime Metal source compiles and zero additional per-frame pipeline compiles. Simulator performs 220 known pipeline preparations at startup from bundled IR; no physical-device archive/FPS/thermal claim.",
+  "appStartup": {
+    "install": true,
+    "launchExit": 0,
+    "launch": "ru.xitrix.skiatest: 65179",
+    "snapshotExit": 0,
+    "terminateExit": 0,
+    "scope": "Real SDL/Graphite Simulator app startup into fullscreen Demo; 5-second smoke, no FPS or thermal claim."
+  },
+  "sourceSHA256": {
+    "UIKit/include/UIButton.h": "5ad435089a82b5ba89c58edc5e7c9983c9362f59d3324815599971bb0f1c4e1e",
+    "UIKit/lib/UIButton.cpp": "dd60179f71941319cd2181bce1052283e0f8e9dee5cacc085b07bf1bfad395d6",
+    "UIKit/include/UIButtonConfiguration.h": "cbc7ffd3a13aa48037df25a02fc116c1605616737b71711c72d1e51c28991828",
+    "UIKit/lib/UIButtonConfiguration.cpp": "413049b91ce4c43be22608af8eab72d773d2c2c7a926b71add6674ec6c704b74",
+    "UIKit/include/UIBackgroundConfiguration.h": "31a37e6ffe053b455fbb57a1e415bba3a20db89a21c1d8bd7c968fb0ed2d7903",
+    "UIKit/lib/UIBackgroundConfiguration.cpp": "4fb89f1c7cb3b2ef807d097282cb129dfa8493b7f95146897abafe6abc3b80ac",
+    "UIKitCore/lib/UIControl.cpp": "951076e51dbe1b38afac879da8789a7d8f4de17caef162ea66dba07e6b1eedc5",
+    "UIKitCore/lib/UILabel.cpp": "bb777d580c1873cf1d134f36ab51b8d61577e462242f606bddab187453945f66",
+    "UIKitCore/lib/UIImage.cpp": "9f3c0857fa73580fef5bf4a4937d797096606260405cf6214898ea21abbf6c26",
+    "UIKitCore/lib/platforms/apple/AppleSystemImage.mm": "cc6cff331e7aa303ddc759274ea9e86120135f56a86f402755f38e9cfdbab4a5",
+    "UIKitCore/lib/UIHoverGestureRecognizer.cpp": "50f4079a6b88ed977dd9180fc60820ac7042d7e973c78052442148b6a1eb514f",
+    "Demo/NavigationComparison/MetalNavigationBenchmark.mm": "8bc3b9c4a9db628b093a278925b408326d384ad6f7229783670a102e486aa26f",
+    "Demo/app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp": "401f3ebbff9baf8c00d920e0f26cee3bfd063e83757ebc2a534e9d194054b271"
+  },
+  "retainedLogSHA256": {
+    "simulator-app-build.log.gz": "775be52713757e14640dd33d534f14f3a2f2cec24ce6c05d0c277982af23f1a4",
+    "macos-module-build.log.gz": "2025a5415068fc87aa34bb270039ee8903eadae742908916524f8138b105686d",
+    "button-final.log.gz": "3dfb6964d96ca8d009f9c88dbb20b4e397f216f3a06d1ade97e7978be2b4da35",
+    "slider-final.log.gz": "1cf18d2a9d6e9df731d50b050c484f666a8b090189c1d93b4c021a2853f0f9c0"
+  },
+  "remaining": "See README.md and GALLERY.md for platform/API and optical limits."
+}

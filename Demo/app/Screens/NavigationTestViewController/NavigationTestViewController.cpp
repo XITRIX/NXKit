@@ -402,7 +402,7 @@ public:
         );
         heading->setAutolayoutEnabled(true);
 
-        auto detail = new_shared<UILabel>();
+        auto detail = new_shared<UILabel>();detail->setNumberOfLines(0);detail->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         detail->setText(_detail);
         detail->setFontSize(_card ? 18 : 20);
         detail->setTextColor(UIColor::secondaryLabel);
@@ -471,7 +471,7 @@ public:
         heading->setFontWeight(600);
         heading->setAutolayoutEnabled(true);
 
-        auto detail = new_shared<UILabel>();
+        auto detail = new_shared<UILabel>();detail->setNumberOfLines(0);detail->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         detail->setText(
             "Exercise UIKit's four modal transition styles, over-full-screen behavior, "
             "then a custom transitioning delegate and presentation controller."
@@ -630,7 +630,7 @@ public:
         depthLabel->setTextColor(UIColor::secondaryLabel);
         depthLabel->setAutolayoutEnabled(true);
 
-        auto detailLabel = new_shared<UILabel>();
+        auto detailLabel = new_shared<UILabel>();detailLabel->setNumberOfLines(0);detailLabel->setLineBreakMode(NSLineBreakMode::byWordWrapping);
         detailLabel->setText(_detail);
         detailLabel->setFontSize(20);
         detailLabel->setTextColor(UIColor::secondaryLabel);
@@ -759,7 +759,7 @@ void NavigationTestViewController::loadView() {
     titleLabel->setFontWeight(600);
     titleLabel->setAutolayoutEnabled(true);
 
-    auto detailLabel = new_shared<UILabel>();
+    auto detailLabel = new_shared<UILabel>();detailLabel->setNumberOfLines(0);detailLabel->setLineBreakMode(NSLineBreakMode::byWordWrapping);
     detailLabel->setText(
         "Choose a destination. Each button uses UIViewController::show(), then B returns "
         "through the navigation stack."

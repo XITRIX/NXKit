@@ -1,0 +1,27 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "cases": [
+    {
+      "id": "menu-keep-light",
+      "mode": 1,
+      "styles": [
+        "glass"
+      ],
+      "scenario": "menu_keep"
+    }
+  ],
+  "sourceSHA256": {
+    "PressedReference.m": "d662fd3d63034c23e493623ff16603fca3c17dad7b1f7272384052915bdf5d09",
+    "PressedUITests.m": "4822fad80b5d2c80971fb03f1ce61401a53a33821ac5b09d7bee920d144b748d"
+  },
+  "xcodebuildExit": 0,
+  "traces": [
+    {
+      "id": "menu-keep-light",
+      "traceSHA256": "94d0240bcd8730de44ece78204817bd0d825b674ad42707c20e9844eeae039e9",
+      "frames": 0,
+      "events": 19,
+      "staticMatrix": 0
+    }
+  ]
+}

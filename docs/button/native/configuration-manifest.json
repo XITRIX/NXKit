@@ -1,0 +1,25 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "sdk": "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk",
+  "headersSHA256": {
+    "UIButton.h": "5a73838312c4b387723f03bcff039077211e0e790d459986d3e4ce0851e77e97",
+    "UIButtonConfiguration.h": "7c9dc1a3f6d6677a0ff7cf4b597f823953e3e8f4ea77e60fca9742115b79bf8a",
+    "UIBackgroundConfiguration.h": "394d3c4d49de66dcce924c1879ca3ee59ffff424c8db3dd3f75642bb9b222dea"
+  },
+  "sourceSHA256": "a2dcf38b1c121998fea8a4b79df0f3cd20ac9273a8ae00fabe4b2ed790252118",
+  "traceSHA256": "1fb7252ff16a290a5939705b5f6507a0a2ebf94f1d956aaae749fe478e4192a1",
+  "os": "Version 27.0 (Build 24A434)",
+  "scale": 3,
+  "scope": "Authored public UIButton.Configuration factories, properties, sizeThatFits/layout/state, public programmatic action API. No OS touch synthesis; action dispatch does not establish physical tap ordering. 12 styles, two color schemes, four sizes, six contents, four states; six corner settings and four roles per style/mode.",
+  "counts": {
+    "defaults": 24,
+    "matrix": 2304,
+    "corners": 144,
+    "roles": 96,
+    "actions": 12,
+    "updates": 16,
+    "custom": 480,
+    "factory": 9,
+    "dispatchMatrix": 8
+  }
+}

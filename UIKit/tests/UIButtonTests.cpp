@@ -1,0 +1,774 @@
+#include <UIButton.h>
+#include <UIScrollView.h>
+#include <UIWindow.h>
+#include <UITouch.h>
+#include <UIEvent.h>
+#include <UINib.h>
+#include <UIKitRegistration.h>
+#include <UIMenu.h>
+#include <UIPointerStyle.h>
+#include <UIPress.h>
+#include <UIPressesEvent.h>
+#include <BackdropEffectView.h>
+#include "../lib/CABackdropEffectLayer.hpp"
+#include "RasterTestContext.hpp"
+#include <array>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <filesystem>
+#include "include/core/SkBitmap.h"
+#include "include/core/SkSurface.h"
+#include "include/core/SkStream.h"
+#include "include/encode/SkPngEncoder.h"
+#ifdef __APPLE__
+#include "../../UIKitCore/lib/platforms/apple/AppleSystemFont.hpp"
+#endif
+
+using namespace NXKit;
+namespace NXKit {
+// Match the app backend's system font rather than the font manager's unrelated
+// unnamed fallback. This matters for a true-density native gallery comparison.
+class ButtonRasterContext final:public SkiaCtx {
+public:
+    ButtonRasterContext(){
+#ifdef __APPLE__
+        fontMgr=SkFontMgr_New_CoreText(nullptr);
+#endif
+    }
+    NXSize getSize()override{return {800,600};}
+    sk_sp<SkSurface> getBackbufferSurface()override{return nullptr;}
+    void swapBuffers()override{}
+    bool platformRunLoop(std::function<bool()>)override{return false;}
+    sk_sp<SkTypeface> getDefaultTypeface(const SkFontStyle& style=SkFontStyle(),NXFloat size=17)const override {
+#ifdef __APPLE__
+        return Internal::appleSystemTypeface(style,size);
+#else
+        return SkiaCtx::getDefaultTypeface(style,size);
+#endif
+    }
+protected:
+    skgpu::graphite::Context* graphiteContext()override{return nullptr;}
+    skgpu::graphite::Recorder* graphiteRecorder()override{return nullptr;}
+};
+class GlassMaterialTestHarness {
+public:static auto traits(bool dark) {auto traits=std::make_shared<UITraitCollection>();traits->_userInterfaceStyle=dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light;traits->_displayScale=3;return traits;}
+};
+class GlassInteractionTestHarness {
+public:static Internal::GlassInteraction snapshot(const std::shared_ptr<UIButton>& button){
+    const auto surface=button->subviews().front();const auto layer=std::dynamic_pointer_cast<CABackdropEffectLayer>(surface->layer());
+    return layer&&layer->_interaction?*layer->_interaction:Internal::GlassInteraction{};
+}
+    static void advance(const std::shared_ptr<UIButton>& button,double seconds){if(const auto surface=std::dynamic_pointer_cast<BackdropEffectView>(button->subviews().front()))surface->_advanceInteraction(seconds);}
+};
+class ButtonTestHarness {
+public:
+    static void advance(const std::shared_ptr<UIButton>& button,double seconds){while(seconds>1e-12){const auto dt=std::min(seconds,1./120);button->advanceVisuals(dt);GlassInteractionTestHarness::advance(button,dt);seconds-=dt;}}
+    static void settle(const std::shared_ptr<UIButton>& button){advance(button,2);}
+};
+class UIGestureRecognizerTestHarness {
+public:
+    static auto selectPress(const std::shared_ptr<UIWindow>& window,const std::shared_ptr<UIButton>& button){auto press=new_shared<UIPress>();press->_window=window;press->_responder=button;press->_type=UIPressType::select;return press;}
+    static void press(const std::shared_ptr<UIWindow>& window,const std::shared_ptr<UIPress>& press,UIPressPhase phase){press->_phase=phase;window->sendEvent(std::shared_ptr<UIPressesEvent>(new UIPressesEvent(press)));}
+    static void send(const std::shared_ptr<UIWindow>& window,const std::shared_ptr<UITouch>& touch,
+                     UITouchPhase phase,NXKit::NXPoint point,double seconds=-1) {
+        if(seconds>=0){touch->_timestamp.startTime.tv_sec=1000+static_cast<long>(seconds);touch->_timestamp.startTime.tv_usec=static_cast<long>((seconds-static_cast<long>(seconds))*1000000);}
+        touch->_window=window;touch->_phase=phase;touch->updateAbsoluteLocation(point);
+        auto event=new_shared<UIEvent>();event->_allTouches.insert(touch);window->sendEvent(event);
+    }
+};
+}
+namespace {
+int failures=0,cases=0;
+void expect(bool condition,const std::string& message){if(!condition){++failures;std::cerr<<"FAIL: "<<message<<'\n';}}
+using Factory=UIButtonConfiguration(*)();
+const std::array<Factory,12> factories={
+    &UIButtonConfiguration::plainButtonConfiguration,&UIButtonConfiguration::tintedButtonConfiguration,
+    &UIButtonConfiguration::grayButtonConfiguration,&UIButtonConfiguration::filledButtonConfiguration,
+    &UIButtonConfiguration::borderlessButtonConfiguration,&UIButtonConfiguration::borderedButtonConfiguration,
+    &UIButtonConfiguration::borderedTintedButtonConfiguration,&UIButtonConfiguration::borderedProminentButtonConfiguration,
+    &UIButtonConfiguration::glassButtonConfiguration,&UIButtonConfiguration::prominentGlassButtonConfiguration,
+    &UIButtonConfiguration::clearGlassButtonConfiguration,&UIButtonConfiguration::prominentClearGlassButtonConfiguration};
+struct NativeButtonStateOracle {
+    unsigned style,mode,flags,authored;bool flipped,defaultAutoSelection,autoSelection,installedAutoSelection,updatedAutoSelection;
+    std::array<int,4> titleColor,subtitleColor,imageTint,fill;
+    bool checkUpdated;std::optional<std::array<int,4>> updatedFG,updatedBG;
+};
+#include "../../docs/button/pressed/test-state-oracle.inc"
+class CustomLabel final:public UIView {
+public:
+    CustomLabel(){nested=new_shared<UIView>();nested->setBackgroundColor(UIColor::systemBlue);addSubview(nested);}
+    NXKit::NXSize sizeThatFits(NXKit::NXSize)override{return {120,36};}
+    void layoutSubviews()override{UIView::layoutSubviews();nested->setFrame(bounds());}
+    std::shared_ptr<UIView> nested;
+};
+void configurationAndLayout() {
+    for(const auto factory:factories)for(const auto size:{UIButtonConfigurationSize::mini,UIButtonConfigurationSize::small,UIButtonConfigurationSize::medium,UIButtonConfigurationSize::large}) {
+        ++cases;auto configuration=factory();configuration.setTitle("Download");configuration.setSubtitle("Available offline");configuration.setButtonSize(size);
+        configuration.setImagePadding(8);configuration.setTitlePadding(3);configuration.setContentInsets({7,13,9,17});
+        auto button=UIButton::buttonWithConfiguration(configuration);auto retained=button->configuration();
+        expect(retained && retained->title()==std::optional<std::string>{"Download"} && retained->subtitle()==std::optional<std::string>{"Available offline"},"factory retains title and subtitle configuration");
+        configuration.setTitle("Changed source");retained->setSubtitle("Changed returned copy");
+        expect(button->configuration()->title()==std::optional<std::string>{"Download"} && button->configuration()->subtitle()==std::optional<std::string>{"Available offline"},"configuration assignment and getter have independent value semantics");
+        const auto fitting=button->sizeThatFits({500,500});
+        expect(std::isfinite(fitting.width) && std::isfinite(fitting.height) && fitting.width>30 && fitting.height>16,"all modern factories and sizes have usable finite fitting geometry");
+        button->setFrame({20,30,fitting.width,fitting.height});button->layoutIfNeeded();
+        expect(button->titleLabel() && button->subtitleLabel() && button->titleLabel()->text()=="Download" && button->subtitleLabel()->text()=="Available offline","modern configuration supplies visible title and subtitle labels");
+        expect(button->titleLabel()->frame().width()>0 && button->titleLabel()->frame().height()>0,"title receives nonempty layout");
+        expect(button->subtitleLabel()->frame().width()>0 && button->subtitleLabel()->frame().height()>0,"subtitle receives nonempty layout");
+        button->setBounds({5,7,fitting.width,fitting.height});button->layoutIfNeeded();
+        expect(button->bounds().origin==NXKit::NXPoint(5,7),"layout respects nonzero bounds origin");
+        button->setEnabled(false);button->layoutIfNeeded();expect(!button->hitTest({fitting.width*.5f,fitting.height*.5f},nullptr),"disabled configured button rejects input");
+        button->setEnabled(true);button->setSelected(true);button->setHighlighted(true);button->layoutIfNeeded();
+        expect((button->state()&(UIControlState::selected|UIControlState::highlighted))==(UIControlState::selected|UIControlState::highlighted),"button preserves combined option-set state");
+        button->setHighlighted(false);button->setConfiguration(std::nullopt);button->layoutIfNeeded();
+        expect(!button->configuration(),"configuration can be removed without stale state or geometry crash");
+    }
+}
+void nativeDefaults() {
+    // Real iOS27.0 (24A434), SDK27.1 capture, normal state in light mode.
+    // The empty cases isolate configuration geometry from font rasterization.
+    for(const auto factory:factories)for(const auto size:{UIButtonConfigurationSize::medium,UIButtonConfigurationSize::small,UIButtonConfigurationSize::mini,UIButtonConfigurationSize::large}) {
+        ++cases;auto configuration=factory();configuration.setButtonSize(size);auto button=UIButton::buttonWithConfiguration(configuration);
+        const auto small=size==UIButtonConfigurationSize::small || size==UIButtonConfigurationSize::mini;
+        const auto large=size==UIButtonConfigurationSize::large;
+        const NXKit::NXSize expected=large?NXKit::NXSize(40,30):small?NXKit::NXSize(20,10):NXKit::NXSize(24,14);
+        const auto measured=button->sizeThatFits({500,500});
+        expect(std::abs(measured.width-expected.width)<.001 && std::abs(measured.height-expected.height)<.001,"empty modern button fits native size-dependent insets");
+        configuration.setTitle("Button");configuration.setSubtitle("Subtitle");button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+        expect(button->titleLabel()->fontSize()==(small?15:17) && button->subtitleLabel()->fontSize()==(small?12:13),"size-dependent title and subtitle fonts match native UIKit");
+    }
+}
+void configuredContent() {
+    ++cases;auto configuration=UIButtonConfiguration::filledButtonConfiguration();
+    UITextAttributes titleAttributes;titleAttributes.fontSize=23;titleAttributes.fontWeight=600;titleAttributes.foregroundColor=UIColor::systemPink;
+    configuration.setAttributedTitle(NSAttributedString("Rich title",titleAttributes));configuration.setSubtitle("Detail");
+    configuration.setTitleTextAttributesTransformer([](const UITextAttributes& input){auto output=input;output.fontSize=25;return output;});
+    configuration.setSubtitleTextAttributesTransformer([](const UITextAttributes& input){auto output=input;output.fontSize=11;return output;});
+    configuration.background().setStrokeColor(UIColor::systemPink);configuration.background().setStrokeWidth(2);
+    configuration.background().setCornerRadius(9);configuration.background().setBackgroundInsets({2,3,4,5});
+    configuration.background().shadowProperties()->setOpacity(.2f);
+    auto button=UIButton::buttonWithConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+    expect(button->currentTitle()=="Rich title" && button->currentAttributedTitle().has_value(),"attributed modern title supplies current title and attributes");
+    expect(button->titleLabel()->fontSize()==25 && button->subtitleLabel()->fontSize()==11,"text attribute transformers affect real label metrics");
+    auto returned=button->configuration().value();returned.background().shadowProperties()->setOpacity(.8f);
+    expect(std::abs(button->configuration()->background().shadowProperties()->opacity()-.2f)<.0001f,"mutable shadow properties copy deeply with button configuration");
+    configuration.setTitle("Plain replacement");expect(configuration.attributedTitle() && configuration.attributedTitle()->string()=="Plain replacement",
+        "plain configuration title assignment replaces attributed content while keeping native counterpart getter");
+    auto image=UIImage::systemImageNamed("star.fill",18);
+    if(image)for(const auto placement:{NSDirectionalRectEdge::leading,NSDirectionalRectEdge::trailing,NSDirectionalRectEdge::top,NSDirectionalRectEdge::bottom}) {
+        ++cases;configuration.setTitle("Button");configuration.setSubtitle(std::nullopt);configuration.setImage(image);configuration.setImagePlacement(placement);configuration.setImagePadding(9);
+        configuration.setTitleTextAttributesTransformer(nullptr);button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+        const auto title=button->titleLabel()->frame(),icon=button->imageView()->frame();
+        expect(button->currentImage()!=nullptr && icon.width()>0 && icon.height()>0,"modern image content is installed and laid out");
+        const auto insets=button->imageView()->image()->alignmentRectInsets();
+        const NXRect aligned={icon.minX()+insets.left,icon.minY()+insets.top,std::max(0.f,icon.width()-insets.left-insets.right),std::max(0.f,icon.height()-insets.top-insets.bottom)};
+        const auto correct=placement==NSDirectionalRectEdge::leading?aligned.maxX()<=title.minX()-8:
+            placement==NSDirectionalRectEdge::trailing?title.maxX()<=aligned.minX()-8:
+            placement==NSDirectionalRectEdge::top?aligned.maxY()<=title.minY()-8:title.maxY()<=aligned.minY()-8;
+        expect(correct,"directional image placement uses actual image alignment rectangle and configured padding");
+    }
+    ++cases;configuration.setShowsActivityIndicator(true);button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+    expect(button->configuration()->showsActivityIndicator() && button->sizeThatFits({500,500}).width>0,"activity configuration retains usable fitting content");
+    configuration.setPreferredSymbolConfigurationForImage(UIImageSymbolConfiguration::configurationWithPointSize(27,UIImageSymbolWeight::bold,UIImageSymbolScale::large));
+    expect(configuration.preferredSymbolConfigurationForImage()->pointSize()==27,"typed symbol configuration retains point-size and weight settings");
+    ++cases;NSAttributedString mixed("ABCD");UITextAttributes emphasized;emphasized.fontSize=24;mixed.addAttributes(emphasized,0,2);
+    configuration.setAttributedTitle(mixed);configuration.setSubtitle(std::nullopt);configuration.setImage(nullptr);configuration.setShowsActivityIndicator(false);
+    unsigned transformations=0;configuration.setTitleTextAttributesTransformer([&](const UITextAttributes& attributes){++transformations;return attributes;});
+    button->setConfiguration(configuration);button->layoutIfNeeded();
+    const auto rendered=button->titleLabel()->attributedText();
+    expect(transformations==2 && rendered && rendered->attributesAtByteIndex(0).fontSize==24 && rendered->attributesAtByteIndex(3).fontSize==17,
+        "attributed transformer runs exactly once per resolved run and unstyled ranges inherit factory defaults");
+    configuration.setTitle("Kerned text");configuration.setTitleTextAttributesTransformer(nullptr);button->setConfiguration(configuration);const auto plainWidth=button->sizeThatFits({500,500}).width;
+    configuration.setTitleTextAttributesTransformer([](const UITextAttributes& input){auto output=input;output.kern=4;output.backgroundColor=UIColor::systemPink;return output;});
+    button->setConfiguration(configuration);const auto kernedWidth=button->sizeThatFits({500,500}).width;
+    expect(kernedWidth>plainWidth+20 && button->titleLabel()->attributedText()->attributesAtByteIndex(0).backgroundColor==UIColor::systemPink,
+        "plain title text transformer applies real kern and background attributes to the label");
+}
+void invalidConfiguration() {
+    auto configuration=UIButtonConfiguration::plainButtonConfiguration();
+    const std::array<std::function<void()>,10> invalid={
+        [&]{configuration.setButtonSize(UIButtonConfigurationSize(99));},
+        [&]{configuration.setCornerStyle(UIButtonConfigurationCornerStyle(99));},
+        [&]{configuration.setImagePlacement(NSDirectionalRectEdge::all);},
+        [&]{configuration.setImagePadding(std::numeric_limits<NXFloat>::quiet_NaN());},
+        [&]{configuration.setTitlePadding(std::numeric_limits<NXFloat>::infinity());},
+        [&]{configuration.setContentInsets({0,0,std::numeric_limits<NXFloat>::infinity(),0});},
+        [&]{configuration.setTitleAlignment(UIButtonConfigurationTitleAlignment(99));},
+        [&]{configuration.background().setCornerRadius(-1);},
+        [&]{configuration.background().setStrokeWidth(-1);},
+        [&]{configuration.setTitleLineBreakMode(NSLineBreakMode(99));}};
+    for(const auto& operation:invalid){++cases;bool rejected=false;try{operation();}catch(const std::invalid_argument&){rejected=true;}expect(rejected,"modern configuration rejects invalid enum or nonfinite geometry");}
+    ++cases;auto button=UIButton::buttonWithConfiguration(configuration);auto content=new_shared<CustomLabel>();button->setContentView(content);
+    bool rejected=false;try{button->setContentView(button);}catch(const std::invalid_argument&){rejected=true;}
+    expect(rejected && button->contentView()==content,"custom content rejects ownership cycles without discarding valid label");
+}
+class ImageWindow final:public UIWindow {
+public:explicit ImageWindow(const std::shared_ptr<UITraitCollection>& traits){_traitCollection=traits;setFrame({0,0,300,160});}
+};
+void nativeImageGeometry() {
+    auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(40,40));surface->getCanvas()->clear(SK_ColorBLUE);
+    auto raster=std::make_shared<UIImage>(std::make_shared<NXKit::CGImage>(surface->makeImageSnapshot()),1);
+    auto configuration=UIButtonConfiguration::plainButtonConfiguration();configuration.setImage(raster);auto button=UIButton::buttonWithConfiguration(configuration);
+    ++cases;expect(button->sizeThatFits({500,500})==NXKit::NXSize(64,54),"native raster40×40 image-only button fits64×54");
+    configuration.setImage(raster->imageWithAlignmentRectInsets({5,3,5,3}));button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+    expect(button->bounds().size==NXKit::NXSize(58,44) && button->imageView()->frame()==NXRect(9,2,40,40),"native alignment insets shrink fitting rect while preserving full raster image frame");
+    ++cases;auto traits=GlassMaterialTestHarness::traits(false);auto window=new_shared<ImageWindow>(traits);
+    const auto symbol=UIImage::systemImageNamed("star.fill",UIImageSymbolConfiguration::unspecifiedConfiguration(),3);
+#ifdef __APPLE__
+    expect(bool(symbol),"known SF Symbol resolves on supported Apple platforms");
+#endif
+    if(symbol){configuration.setImage(symbol);window->addSubview(button);button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+        auto displayed=button->imageView()->image();const auto raw=displayed->size();const auto insets=displayed->alignmentRectInsets();
+#if defined(PLATFORM_IOS)
+        expect(std::abs(raw.width-28)<.01 && std::abs(raw.height-26.666667f)<.01 && std::abs(raw.height-insets.top-insets.bottom-20.333333f)<.01,"native medium button applies large symbol scale with title-line alignment metrics (raw="+std::to_string(raw.width)+"×"+std::to_string(raw.height)+", aligned="+std::to_string(raw.height-insets.top-insets.bottom)+")");
+#else
+        // AppKit's native SF Symbol alignment rect differs from UIKit's. Keep
+        // the adapter's real platform metadata and verify its layout semantics.
+        const auto fitting=button->sizeThatFits({500,500});
+        expect(raw.width>0 && raw.height>0 && raw.height-insets.top-insets.bottom>0
+            && std::abs(fitting.width-(raw.width-insets.left-insets.right+24))<.01
+            && std::abs(fitting.height-(raw.height-insets.top-insets.bottom+14))<.01,
+            "platform symbol alignment metadata determines button fitting size without changing full image bounds");
+#endif
+        expect(button->currentImage()==symbol,"public currentImage retains configured source while image view renders resolved symbol");
+        auto explicitSource=UIImage::systemImageNamed("star.fill",UIImageSymbolConfiguration::configurationWithPointSize(17),3);configuration.setImage(explicitSource);
+        configuration.setPreferredSymbolConfigurationForImage(UIImageSymbolConfiguration::configurationWithPointSize(30));button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+        expect(button->imageView()->image()->symbolConfiguration()->pointSize()==17,"explicit source symbol point size overrides preferred button symbol point size");
+    }
+    for(const auto placement:{NSDirectionalRectEdge::leading,NSDirectionalRectEdge::trailing,NSDirectionalRectEdge::top,NSDirectionalRectEdge::bottom}){
+        ++cases;configuration.setTitle("Longer title");configuration.setSubtitle("Sub");configuration.setImagePlacement(placement);configuration.setTitleAlignment(UIButtonConfigurationTitleAlignment::automatic);
+        button->setConfiguration(configuration);button->sizeToFit();button->layoutIfNeeded();
+        const auto expected=placement==NSDirectionalRectEdge::leading?NSTextAlignment::left:placement==NSDirectionalRectEdge::trailing?NSTextAlignment::right:NSTextAlignment::center;
+        expect(button->titleLabel()->textAlignment()==expected && button->subtitleLabel()->textAlignment()==expected,"automatic title alignment follows leading, trailing or vertical image placement");
+    }
+}
+void nativeGlassStateMaterials() {
+    const auto rgbaNear=[](const UIColor& color,std::array<int,4> expected){return std::abs(int(color.r())-expected[0])<=1 && std::abs(int(color.g())-expected[1])<=1 && std::abs(int(color.b())-expected[2])<=1 && std::abs(int(color.a())-expected[3])<=1;};
+    for(int variant=0;variant<4;++variant){++cases;for(const bool dark:{false,true}){
+        const auto traits=GlassMaterialTestHarness::traits(dark);auto window=new_shared<ImageWindow>(traits);
+        auto configuration=variant==0?UIButtonConfiguration::glassButtonConfiguration():variant==1?UIButtonConfiguration::prominentGlassButtonConfiguration():variant==2?UIButtonConfiguration::prominentClearGlassButtonConfiguration():UIButtonConfiguration::clearGlassButtonConfiguration();
+        configuration.setTitle("Button");auto button=UIButton::buttonWithConfiguration(configuration);button->setFrame({20,30,84,34.333333f});window->addSubview(button);
+        if(variant==0||variant==3)button->setSelected(true);if(variant==1)button->setEnabled(false);button->layoutIfNeeded();
+        const auto surface=std::dynamic_pointer_cast<BackdropEffectView>(button->subviews().front());expect(surface&&surface->glassEffect().has_value(),"glass factory installs typed material view");if(!surface||!surface->glassEffect())continue;
+        if(variant==0){expect(!surface->glassEffect()->tintColor(),"regular glass selection keeps material untinted alongside its accent fill");
+            const auto resolved=configuration.updatedConfigurationForButton(*button);
+            expect(resolved.background().resolvedBackgroundColorForTintColor(button->tintColor())==button->tintColor().resolvedColorWithTraitCollection(traits),"selected regular glass exposes the accent through its resolved background configuration");
+            // Verify the composed result as well as the exposed properties:
+            // placing the fill behind an untinted material washes it out.
+            window->setBackgroundColor(dark?UIColor::black:UIColor::white);window->drawAndLayoutTreeIfNeeded();
+            auto rendered=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(900,480));auto canvas=rendered->getCanvas();canvas->clear(dark?SK_ColorBLACK:SK_ColorWHITE);canvas->scale(3,3);window->layer()->skiaRender(canvas);
+            SkBitmap pixels;pixels.allocN32Pixels(900,480);rendered->readPixels(pixels,0,0);const auto color=pixels.getColor(62*3,59*3);
+            expect(SkColorGetR(color)<45 && SkColorGetG(color)>110 && SkColorGetG(color)<190 && SkColorGetB(color)>235,"selected regular glass preserves saturated accent after material compositing");}
+        if(variant==1){const auto tint=surface->glassEffect()->tintColor();expect(tint&&rgbaNear(tint->resolvedColorWithTraitCollection(traits),dark?std::array{140,140,140,89}:std::array{134,134,134,115}),"disabled prominent glass uses native neutral tint instead of accent");}
+        if(variant==2){auto tint=surface->glassEffect()->tintColor();expect(tint&&rgbaNear(tint->resolvedColorWithTraitCollection(traits),dark?std::array{120,120,128,82}:std::array{120,120,128,41}),"prominent clear glass starts with captured neutral tint");
+            button->setHighlighted(true);button->layoutIfNeeded();tint=surface->glassEffect()->tintColor();expect(tint&&rgbaNear(tint->resolvedColorWithTraitCollection(traits),dark?std::array{139,139,146,90}:std::array{120,120,128,31}),"prominent clear highlighted tint follows captured light/dark material rule");
+            expect(!GlassInteractionTestHarness::snapshot(button).pressed,"authored highlighted state changes material without synthetic touch deformation");}
+        if(variant==3)expect(!surface->glassEffect()->tintColor() && surface->backgroundColor() && surface->backgroundColor()->a()==0,"clear glass selection preserves untinted transparent fill");
+        button->setEnabled(true);button->setSelected(false);button->setHighlighted(false);button->layoutIfNeeded();
+        auto foreground=button->currentTitleColor().resolvedColorWithTraitCollection(traits);
+        if(!dark && variant!=1)foreground=foreground.withAlphaComponent(.75f);
+        button->setHighlighted(true);button->layoutIfNeeded();
+        expect(button->currentTitleColor().resolvedColorWithTraitCollection(traits)==foreground,"authored glass highlight follows native light alpha and dark foreground-overlay rules");
+    }}
+}
+void primaryActionFactory() {
+    for(const bool content:{false,true})for(const bool namedAction:{false,true}) {
+        ++cases;auto configuration=UIButtonConfiguration::tintedButtonConfiguration();if(content)configuration.setTitle("Configuration title");
+        int first=0,second=0;std::vector<std::string> order;
+        auto button=UIButton::buttonWithConfiguration(configuration,UIAction(namedAction?"Action title":"","button.factory",[&](const UIAction& action){
+            ++first;order.push_back("initializer");expect(std::dynamic_pointer_cast<UIButton>(action.sender())!=nullptr,"initializer primary action receives button sender");
+        }));
+        button->layoutIfNeeded();
+        expect(button->configuration()->title()==(namedAction?std::optional<std::string>{"Action title"}:content?std::optional<std::string>{"Configuration title"}:std::nullopt),"nonempty initializer action title overrides configuration at layout, empty title does not");
+        button->addAction(UIAction("Additional","button.factory.additional",[&](const UIAction&){++second;order.push_back("additional");}),UIControlEvent::primaryActionTriggered);
+        button->performPrimaryAction();expect(first==1 && second==1 && order==std::vector<std::string>({"initializer","additional"}),"initializer primary action participates in ordered control registry");
+    }
+}
+void configurationRoundTrips() {
+    ++cases;auto configuration=UIButtonConfiguration::tintedButtonConfiguration();configuration.setTitle("Plain");
+    expect(configuration.title()==std::optional<std::string>{"Plain"} && configuration.attributedTitle() && configuration.attributedTitle()->string()=="Plain","plain configuration title has native attributed counterpart getter");
+    UITextAttributes attributes;attributes.fontSize=25;configuration.setAttributedTitle(NSAttributedString("Rich",attributes));
+    expect(configuration.title()==std::optional<std::string>{"Rich"},"attributed title updates plain counterpart getter");
+    configuration.setTitle("New");expect(configuration.attributedTitle() && !configuration.attributedTitle()->attributesAtByteIndex(0).fontSize,"plain replacement clears old attributed font metadata");
+    configuration.setTitle(std::nullopt);expect(!configuration.title() && !configuration.attributedTitle(),"nil plain title clears both counterpart properties");
+    configuration.setAttributedTitle(NSAttributedString("Again"));configuration.setAttributedTitle(std::nullopt);expect(!configuration.title() && !configuration.attributedTitle(),"nil attributed title clears both counterpart properties");
+    ++cases;auto unconfigured=new_shared<UIButton>(NXRect(0,0,100,40));unconfigured->layoutIfNeeded();expect(!unconfigured->configuration(),"frame initializer leaves public configuration nil");
+    unsigned calls=0;unconfigured->setConfigurationUpdateHandler([&](const std::shared_ptr<UIButton>& button){++calls;expect(!button->configuration(),"state handler does not implicitly install plain public configuration");});
+    unconfigured->layoutIfNeeded();expect(calls==1 && !unconfigured->configuration(),"nil-configuration button still supports update callbacks");
+    ++cases;configuration.setTitle("Round trip");auto button=UIButton::buttonWithConfiguration(configuration);button->layoutIfNeeded();
+    expect(button->buttonType()==UIButtonType::system,"modern configuration factory produces native system button type");
+    const auto normal=button->currentTitleColor();button->setEnabled(false);button->layoutIfNeeded();
+    auto disabledConfiguration=configuration.updatedConfigurationForButton(*button);
+    expect(!disabledConfiguration.baseForegroundColor() && !disabledConfiguration.baseBackgroundColor(),"updatedConfigurationForButton preserves nil public base-color overrides");
+    auto replacement=UIButton::buttonWithConfiguration(disabledConfiguration);replacement->setEnabled(false);replacement->layoutIfNeeded();const auto disabled=replacement->currentTitleColor();
+    replacement->setEnabled(true);replacement->layoutIfNeeded();
+    expect(replacement->currentTitleColor()==normal && disabled!=normal,"updated configuration copy retains default color provenance when re-enabled");
+    auto returned=replacement->configuration().value().updatedConfigurationForButton(*replacement);
+    expect(!returned.baseForegroundColor() && !returned.baseBackgroundColor(),"repeated configuration resolution does not turn defaults into explicit base overrides");
+    for(const bool glass:{false,true}) {
+        ++cases;auto sized=glass?UIButtonConfiguration::glassButtonConfiguration():UIButtonConfiguration::plainButtonConfiguration();
+        expect(std::abs(sized.background().cornerRadius()-(glass?5.95f:17.f))<.0001f,"native factory default background radius");
+        sized.setButtonSize(UIButtonConfigurationSize::small);expect(sized.background().cornerRadius()==14,"small size updates default corner metadata");
+        sized.setButtonSize(UIButtonConfigurationSize::large);expect(std::abs(sized.background().cornerRadius()-(glass?8.75f:25.f))<.0001f,"large size updates native material-specific default corner metadata");
+        sized.background().setCornerRadius(9);auto copy=sized;copy.setButtonSize(UIButtonConfigurationSize::mini);
+        expect(copy.background().cornerRadius()==9 && sized.background().cornerRadius()==9,"custom corner radius survives configuration copy and size changes");
+    }
+}
+void pointerValuesAndColorTransformers() {
+    ++cases;auto previewView=new_shared<UIView>();previewView->setBounds({0,0,120,40});UITargetedPreview preview(previewView);
+    auto hover=UIPointerHoverEffect::effectWithPreview(preview);
+    expect(hover.preferredTintMode()==UIPointerEffectTintMode::overlay && !hover.prefersShadow() && hover.prefersScaledContent(),"native pointer hover defaults preserve overlay, no shadow and scaled content");
+    hover.setPreferredTintMode(UIPointerEffectTintMode::underlay);hover.setPrefersShadow(true);hover.setPrefersScaledContent(false);
+    auto shape=UIPointerShape::shapeWithRoundedRect({2,3,80,20},50);auto style=UIPointerStyle::styleWithEffect(hover,shape);
+    expect(shape.cornerRadius()==10 && style.effect()->preferredTintMode()==UIPointerEffectTintMode::underlay && style.effect()->prefersShadow() && !style.effect()->prefersScaledContent(),"pointer style preserves subtype settings and clamps corner to its live shape");
+    auto beam=UIPointerShape::beamWithPreferredLength(30,UIAxis::vertical);expect(beam.axis()==UIAxis::vertical && beam.preferredLength()==30,"typed pointer beam stores constrained geometry");
+    previewView.reset();expect(!preview.view() && preview.size()==NXKit::NXSize{} && !style.effect()->preview().view(),"pointer previews do not retain application views or create ownership cycles");
+    const std::array<std::function<void()>,4> invalid={
+        []{UIPointerShape::shapeWithRoundedRect({0,0,10,20},-1);},
+        []{UIPointerShape::shapeWithRoundedRect({0,0,std::numeric_limits<NXFloat>::infinity(),20});},
+        []{UIPointerShape::beamWithPreferredLength(10,UIAxis::both);},
+        []{UIPointerShape::beamWithPreferredLength(std::numeric_limits<NXFloat>::quiet_NaN(),UIAxis::horizontal);}};
+    for(const auto& operation:invalid){++cases;bool rejected=false;try{operation();}catch(const std::invalid_argument&){rejected=true;}expect(rejected,"pointer configuration rejects invalid geometry and ambiguous beam axes");}
+    ++cases;for(const auto& sample:std::array<std::pair<UIColor,int>,3>{{{UIColor(255,0,0),127},{UIColor(0,255,0),220},{UIColor(0,0,255),76}}}) {
+        const auto transformed=UIConfigurationColorTransformerGrayscale(sample.first).resolvedColorWithTraitCollection(UITraitCollection::current());
+        expect(std::abs(int(transformed.r())-sample.second)<=1 && transformed.r()==transformed.g() && transformed.g()==transformed.b(),"grayscale transformer uses native encoded weighted components");
+    }
+    const auto monochrome=UIConfigurationColorTransformerMonochromeTint(UIColor(255,0,0,20)).resolvedColorWithTraitCollection(UITraitCollection::current());
+    expect(monochrome==UIColor::secondaryLabel.resolvedColorWithTraitCollection(UITraitCollection::current()),"monochrome tint uses native secondary-label result independently of input alpha");
+}
+class UpdatingButton final:public UIButton {
+public:
+    using UIButton::UIButton;
+    std::vector<std::string>* order=nullptr;
+    void updateConfiguration()override {if(order)order->push_back("override");UIButton::updateConfiguration();}
+};
+void updateHandler() {
+    ++cases;auto configuration=UIButtonConfiguration::filledButtonConfiguration();configuration.setTitle("Initial");
+    auto button=UIButton::buttonWithConfiguration(configuration);button->layoutIfNeeded();
+    unsigned updates=0;button->setConfigurationUpdateHandler([&](const std::shared_ptr<UIButton>& sender){
+        ++updates;auto next=sender->configuration().value();next.setTitle(sender->isSelected()?"Selected":"Updated");sender->setConfiguration(next);
+    });
+    button->setNeedsUpdateConfiguration();button->setNeedsUpdateConfiguration();button->layoutIfNeeded();
+    expect(updates==1 && button->configuration()->title()==std::optional<std::string>{"Updated"},"multiple configuration invalidations coalesce and handler may assign a new configuration");
+    button->layoutIfNeeded();expect(updates==1,"assigning from update handler does not trigger an infinite self-update loop");
+    button->setSelected(true);button->layoutIfNeeded();
+    expect(updates==2 && button->titleLabel()->text()=="Selected","state change updates configuration before layout");
+    button->setAutomaticallyUpdatesConfiguration(false);button->setHighlighted(true);button->layoutIfNeeded();
+    expect(updates==2,"automatic updates may be disabled");
+    button->setNeedsUpdateConfiguration();button->layoutIfNeeded();expect(updates==3,"explicit configuration invalidation still works with automatic updates disabled");
+    button->setConfigurationUpdateHandler(nullptr);button->setSelected(false);button->layoutIfNeeded();expect(updates==3,"removing update handler retires captured callbacks");
+    ++cases;bool removed=false;auto window=new_shared<UIWindow>();window->setFrame({0,0,300,300});window->addSubview(button);
+    button->setConfigurationUpdateHandler([&](const std::shared_ptr<UIButton>& sender){sender->removeFromSuperview();removed=true;sender->setConfigurationUpdateHandler(nullptr);});
+    button->setNeedsUpdateConfiguration();button->layoutIfNeeded();expect(removed && button->superview().expired(),"configuration callback can remove button and replace handler safely");
+    ++cases;std::vector<std::string> order;auto subclass=new_shared<UpdatingButton>(configuration);subclass->layoutIfNeeded();subclass->order=&order;
+    subclass->setConfigurationUpdateHandler([&](const std::shared_ptr<UIButton>&){order.push_back("handler");});subclass->layoutIfNeeded();
+    expect(order==std::vector<std::string>({"override","handler"}),"configuration override precedes handler, matching native order");
+    subclass->order=nullptr;
+}
+class CancellingScroll final:public UIScrollView {
+public:bool touchesShouldCancelInContentView(std::shared_ptr<UIView>)override{return true;}
+};
+struct TouchFixture {
+    std::shared_ptr<UIWindow> window=new_shared<UIWindow>();
+    std::shared_ptr<UIScrollView> scroll;
+    std::shared_ptr<UIButton> button;
+    std::shared_ptr<CustomLabel> label;
+    std::shared_ptr<UITouch> touch;
+    NXKit::NXPoint touchOrigin;
+    double clock=0;
+    int actions=0,cancels=0;
+    explicit TouchFixture(bool inScroll=false,bool custom=true) {
+        window->setFrame({0,0,360,600});auto configuration=UIButtonConfiguration::filledButtonConfiguration();configuration.setTitle("Activate");
+        button=UIButton::buttonWithConfiguration(configuration);button->setFrame({50,150,240,80});
+        if(custom){label=new_shared<CustomLabel>();button->setContentView(label);}
+        if(inScroll){scroll=new_shared<CancellingScroll>();scroll->setFrame(window->bounds());scroll->setContentSize({360,1000});window->addSubview(scroll);scroll->addSubview(button);}
+        else window->addSubview(button);
+        window->drawAndLayoutTreeIfNeeded();button->layoutIfNeeded();
+        button->addAction(UIAction("Activate","button.test.activate",[&](const UIAction&){++actions;}),UIControlEvent::primaryActionTriggered);
+        button->addAction(UIAction("Cancel",[&]{++cancels;}),UIControlEvent::touchCancel);
+    }
+    NXKit::NXPoint point()const{return button->convertToView({120,40},window);}
+    void send(UITouchPhase phase,NXKit::NXPoint delta={}) {
+        if(phase==UITouchPhase::began){touchOrigin=point();touch=new_shared<UITouch>(++next,touchOrigin,Timer());}
+        UIGestureRecognizerTestHarness::send(window,touch,phase,touchOrigin+delta,clock);clock+=.04;
+    }
+    void admitHold(){for(const auto& recognizer:*scroll->gestureRecognizers())if(recognizer->delaysTouchesBegan() && recognizer->state()==UIGestureRecognizerState::possible)recognizer->setState(UIGestureRecognizerState::failed);}
+    static unsigned long next;
+};
+unsigned long TouchFixture::next=20000;
+void routedInput() {
+    for(const bool custom:{false,true}) {
+        ++cases;TouchFixture f(false,custom);
+        expect(f.window->hitTest(f.point(),nullptr)==f.button,"button owns hits on all ordinary custom label descendants");
+        f.send(UITouchPhase::began);expect(f.button->isTracking() && f.button->isHighlighted(),"standalone button highlights immediately without scroll delay");
+        f.send(UITouchPhase::ended);expect(f.actions==1 && !f.button->isTracking() && !f.button->isHighlighted(),"tap activates configured or custom-label button exactly once");
+        f.send(UITouchPhase::began);f.send(UITouchPhase::ended,{250,0});expect(f.actions==1,"release outside never activates button");
+        f.send(UITouchPhase::began);f.button->setEnabled(false);expect(f.cancels==1 && !f.button->isTracking(),"disable cancels active button input");
+        f.send(UITouchPhase::ended);expect(f.actions==1,"disabled terminal touch cannot activate");
+        ++cases;TouchFixture held(true,custom);held.send(UITouchPhase::began);expect(!held.button->isTracking(),"enclosing scroll defers configured and custom-label button admission");
+        held.admitHold();expect(held.button->isTracking(),"stationary hold eventually admits button");
+        held.send(UITouchPhase::moved,{0,-20});held.send(UITouchPhase::moved,{0,-50});
+        expect(held.scroll->isDragging() && !held.button->isTracking() && !held.button->isHighlighted() && held.cancels==1,"scroll cancellation policy cancels admitted custom-label button before taking pan ownership");
+        held.send(UITouchPhase::ended,{0,-50});expect(held.actions==0,"scrolling custom-label button never invokes action");
+        ++cases;TouchFixture fast(true,custom);fast.send(UITouchPhase::began);fast.send(UITouchPhase::moved,{0,-20});fast.send(UITouchPhase::moved,{0,-50});fast.send(UITouchPhase::ended,{0,-50});
+        expect(fast.scroll->contentOffset().y>0 && fast.actions==0 && fast.cancels==0,"fast scroll never admits or activates button content (offset="+std::to_string(fast.scroll->contentOffset().y)+", actions="+std::to_string(fast.actions)+", cancels="+std::to_string(fast.cancels)+")");
+    }
+}
+void routedPressedStyleMatrix() {
+    // Use real window routing, not authored isHighlighted alone: the latter
+    // intentionally does not drive a physical material interaction.
+    for(size_t style=0;style<factories.size();++style)for(const bool custom:{false,true})for(int state=0;state<3;++state){
+        ++cases;TouchFixture fixture(false,custom);auto configuration=factories[style]();configuration.setTitle("Activate");
+        const auto context=" [factory="+std::to_string(style)+", custom="+std::to_string(custom)+", state="+std::to_string(state)+"]";
+        if(custom)fixture.button->setContentProvider([label=fixture.label](const std::shared_ptr<UIButton>&){return label;});
+        fixture.button->setConfiguration(configuration);fixture.button->setSelected(state==1);fixture.button->setEnabled(state!=2);fixture.button->layoutIfNeeded();
+        const NXAffineTransform authored(.93f,.04f,-.03f,1.07f,5,-3);fixture.button->setTransform(authored);
+        const auto surface=fixture.button->subviews().front();const auto surfaceTransform=surface->transform();
+        std::vector<std::pair<std::shared_ptr<UIView>,NXAffineTransform>> childTransforms;
+        for(const auto& child:surface->subviews())childTransforms.emplace_back(child,child->transform());
+        const auto labelTransform=fixture.label?fixture.label->transform():fixture.button->titleLabel()->transform();
+        const auto stable=[&](const std::string& phase){
+            expect(fixture.button->transform()==authored,"press matrix preserves application button transform during "+phase+context);
+            expect(surface->transform()==surfaceTransform,"press matrix does not scale styled surface during "+phase+context);
+            for(const auto& [child,transform]:childTransforms)expect(child->transform()==transform,"press matrix does not apply a second deformation to fill/content during "+phase+context);
+            expect((fixture.label?fixture.label->transform():fixture.button->titleLabel()->transform())==labelTransform,"press matrix preserves configured/custom label transform during "+phase+context);
+        };
+        fixture.send(UITouchPhase::began);
+        if(state==2){ButtonTestHarness::advance(fixture.button,.25);stable("disabled contact");expect(!fixture.button->isTracking()&&!fixture.button->isHighlighted(),"disabled style rejects actual press");fixture.send(UITouchPhase::ended);expect(fixture.actions==0&&fixture.cancels==0,"disabled style sends no input events");continue;}
+        expect(fixture.button->isTracking()&&fixture.button->isHighlighted(),"enabled style begins immediate standalone tracking");
+        for(const double elapsed:{.016,.08,.3,.8}){ButtonTestHarness::advance(fixture.button,elapsed);stable("press/hold");}
+        fixture.send(UITouchPhase::moved,{20,0});ButtonTestHarness::advance(fixture.button,.1);stable("inside movement");
+        fixture.send(UITouchPhase::moved,{260,0});ButtonTestHarness::advance(fixture.button,.2);stable("outside movement");
+        expect(fixture.button->isTracking()&&!fixture.button->isTouchInside()&&!fixture.button->isHighlighted(),"moving outside retains tracking and removes highlight");
+        fixture.send(UITouchPhase::moved);ButtonTestHarness::advance(fixture.button,.1);stable("reentry");
+        expect(fixture.button->isTouchInside()&&fixture.button->isHighlighted(),"reentry restores enabled style highlight");
+        fixture.send(UITouchPhase::ended);ButtonTestHarness::settle(fixture.button);stable("release");
+        expect(fixture.actions==1&&!fixture.button->isTracking()&&!fixture.button->isHighlighted()&&fixture.button->isSelected()==(state==1),"release activates once without changing authored selection");
+        fixture.send(UITouchPhase::began);ButtonTestHarness::advance(fixture.button,.1);fixture.send(UITouchPhase::cancelled);ButtonTestHarness::settle(fixture.button);stable("cancellation");
+        expect(fixture.actions==1&&fixture.cancels==1&&!fixture.button->isTracking()&&!fixture.button->isHighlighted(),"cancellation retires style feedback without activation");
+    }
+}
+void sharedGlassAdmissionAndLifecycle() {
+    for(size_t style=8;style<factories.size();++style)for(const bool custom:{false,true}){
+        const auto configure=[&](TouchFixture& fixture){auto c=factories[style]();c.setTitle("Glass");fixture.button->setConfiguration(c);if(custom)fixture.button->setContentProvider([label=fixture.label](const std::shared_ptr<UIButton>&){return label;});fixture.button->layoutIfNeeded();
+            const auto surface=std::dynamic_pointer_cast<BackdropEffectView>(fixture.button->subviews().front());expect(surface&&surface->glassEffect()&&surface->glassEffect()->isInteractive(),"glass button uses the default shared interactive material");};
+        ++cases;TouchFixture fast(true,custom);configure(fast);fast.send(UITouchPhase::began);ButtonTestHarness::advance(fast.button,.08);
+        expect(!fast.button->isTracking()&&!GlassInteractionTestHarness::snapshot(fast.button).pressed,"scroll-delayed touch does not begin shared glass interaction early");
+        fast.send(UITouchPhase::moved,{0,-20});fast.send(UITouchPhase::moved,{0,-50});fast.send(UITouchPhase::ended,{0,-50});ButtonTestHarness::settle(fast.button);
+        expect(fast.actions==0&&!GlassInteractionTestHarness::snapshot(fast.button).pressed&&GlassInteractionTestHarness::snapshot(fast.button).atRest(),"fast scrolling never leaves shared glass feedback behind");
+        ++cases;TouchFixture admitted(true,custom);configure(admitted);admitted.send(UITouchPhase::began);admitted.admitHold();ButtonTestHarness::advance(admitted.button,.2);
+        expect(admitted.button->isTracking()&&GlassInteractionTestHarness::snapshot(admitted.button).pressed,"stationary scroll admission starts shared glass interaction");
+        admitted.send(UITouchPhase::moved,{0,-20});admitted.send(UITouchPhase::moved,{0,-50});ButtonTestHarness::settle(admitted.button);
+        expect(admitted.scroll->isDragging()&&admitted.cancels==1&&admitted.actions==0&&!GlassInteractionTestHarness::snapshot(admitted.button).pressed&&GlassInteractionTestHarness::snapshot(admitted.button).atRest(),"scroll takeover cancels admitted material interaction and fully retires it");
+        admitted.send(UITouchPhase::ended,{0,-50});
+        ++cases;TouchFixture keyboard(false,custom);configure(keyboard);auto press=UIGestureRecognizerTestHarness::selectPress(keyboard.window,keyboard.button);
+        UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::began);ButtonTestHarness::advance(keyboard.button,.25);
+        expect(keyboard.button->isHighlighted()&&GlassInteractionTestHarness::snapshot(keyboard.button).pressed,"keyboard/controller hold uses the same interactive glass material");
+        UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::ended);ButtonTestHarness::settle(keyboard.button);
+        expect(keyboard.actions==1&&!GlassInteractionTestHarness::snapshot(keyboard.button).pressed&&GlassInteractionTestHarness::snapshot(keyboard.button).atRest(),"keyboard/controller release activates once and retires shared glass");
+        press=UIGestureRecognizerTestHarness::selectPress(keyboard.window,keyboard.button);UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::began);ButtonTestHarness::advance(keyboard.button,.1);
+        UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::cancelled);ButtonTestHarness::settle(keyboard.button);
+        expect(keyboard.actions==1&&!GlassInteractionTestHarness::snapshot(keyboard.button).pressed&&GlassInteractionTestHarness::snapshot(keyboard.button).atRest(),"cancelled keyboard/controller press retires shared glass without activation");
+        for(int lifecycle=0;lifecycle<4;++lifecycle){
+            ++cases;TouchFixture fixture(false,custom);configure(fixture);fixture.send(UITouchPhase::began);ButtonTestHarness::advance(fixture.button,.2);
+            expect(GlassInteractionTestHarness::snapshot(fixture.button).pressed,"shared glass receives admitted standalone touch");
+            if(lifecycle==0)fixture.button->setEnabled(false);
+            else if(lifecycle==1)fixture.button->setHidden(true);
+            else if(lifecycle==2)fixture.button->removeFromSuperview();
+            else {auto parent=new_shared<UIView>();parent->setFrame(fixture.window->bounds());fixture.window->addSubview(parent);parent->addSubview(fixture.button);}
+            ButtonTestHarness::settle(fixture.button);const auto retired=GlassInteractionTestHarness::snapshot(fixture.button);
+            expect(!retired.pressed&&retired.atRest(),"disable/hide/remove/reparent retires shared material contact");
+            fixture.send(UITouchPhase::ended);expect(fixture.actions==0,"retired lifecycle contact cannot activate button");
+            fixture.button->setEnabled(true);fixture.button->setHidden(false);if(fixture.button->superview().expired())fixture.window->addSubview(fixture.button);
+            fixture.send(UITouchPhase::began);ButtonTestHarness::advance(fixture.button,.1);expect(GlassInteractionTestHarness::snapshot(fixture.button).pressed,"restored material accepts a new contact after lifecycle retirement");
+            fixture.send(UITouchPhase::ended);ButtonTestHarness::settle(fixture.button);expect(fixture.actions==1&&!GlassInteractionTestHarness::snapshot(fixture.button).pressed,"restored lifecycle button activates once and settles after release");
+        }
+    }
+}
+void nativePressedColorRules() {
+    // Independent native state audit found these rules were hidden by white
+    // default labels. Exercise real configured buttons with authored colors.
+    for(const size_t style:{size_t(2),size_t(5)})for(const bool background:{false,true}){
+        ++cases;const auto traits=GlassMaterialTestHarness::traits(true);auto window=new_shared<ImageWindow>(traits);
+        auto c=factories[style]();c.setTitle("Button");c.setBaseForegroundColor(UIColor::red);if(background)c.setBaseBackgroundColor(UIColor::green);
+        auto button=UIButton::buttonWithConfiguration(c);window->addSubview(button);button->setHighlighted(true);button->layoutIfNeeded();
+        const auto actual=button->currentTitleColor().resolvedColorWithTraitCollection(traits);
+        expect(actual.r()==255&&std::abs(int(actual.g())-26)<=1&&std::abs(int(actual.b())-26)<=1&&actual.a()==255,"dark gray/bordered highlighted custom foreground uses native ten-percent white overlay");
+    }
+    for(const bool dark:{false,true})for(const bool background:{false,true}){
+        ++cases;const auto traits=GlassMaterialTestHarness::traits(dark);auto window=new_shared<ImageWindow>(traits);
+        auto c=UIButtonConfiguration::glassButtonConfiguration();c.setTitle("Button");c.setBaseForegroundColor(UIColor::red);if(background)c.setBaseBackgroundColor(UIColor::green);
+        auto button=UIButton::buttonWithConfiguration(c);window->addSubview(button);button->setSelected(true);button->layoutIfNeeded();
+        expect(button->currentTitleColor().resolvedColorWithTraitCollection(traits)==UIColor::white.resolvedColorWithTraitCollection(traits),"selected regular glass replaces explicit foreground with native white in both appearances");
+    }
+}
+void routedTrackingAllowance() {
+    for(size_t style=0;style<factories.size();++style)for(const bool custom:{false,true}){
+        ++cases;TouchFixture fixture(false,custom);auto c=factories[style]();c.setTitle("Track");fixture.button->setConfiguration(c);fixture.button->layoutIfNeeded();
+        const auto outsideHit=fixture.button->convertToView({fixture.button->bounds().width()+1,40},fixture.window);
+        expect(fixture.window->hitTest(outsideHit,nullptr)!=fixture.button,"tracking allowance does not expand initial button hit testing");
+        std::vector<std::string> terminalOrder;
+        fixture.button->addAction(UIAction("Inside terminal",[&]{terminalOrder.push_back("inside");expect(!fixture.button->isTracking()&&fixture.button->isTouchInside(),"inside-up callback retains containment after tracking stops");}),UIControlEvent::touchUpInside);
+        fixture.button->addAction(UIAction("Primary terminal",[&]{terminalOrder.push_back("primary");expect(!fixture.button->isTracking()&&fixture.button->isTouchInside(),"primary callback retains terminal inside containment");}),UIControlEvent::primaryActionTriggered);
+        fixture.button->addAction(UIAction("Outside terminal",[&]{expect(!fixture.button->isTracking()&&!fixture.button->isTouchInside(),"outside-up callback retains terminal outside containment");}),UIControlEvent::touchUpOutside);
+        fixture.button->addAction(UIAction("Cancel terminal",[&]{expect(!fixture.button->isTracking()&&fixture.button->isTouchInside(),"inside cancellation/removal callback retains last containment");}),UIControlEvent::touchCancel);
+        int exit=0,enter=0,upOutside=0;fixture.button->addAction(UIAction("Exit",[&]{++exit;}),UIControlEvent::touchDragExit);
+        fixture.button->addAction(UIAction("Enter",[&]{++enter;}),UIControlEvent::touchDragEnter);fixture.button->addAction(UIAction("Outside",[&]{++upOutside;}),UIControlEvent::touchUpOutside);
+        const auto allowanceInside=NXKit::NXPoint(fixture.button->bounds().width()*.5f+69,0),allowanceOutside=NXKit::NXPoint(fixture.button->bounds().width()*.5f+71,0);
+        fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::moved,allowanceInside);ButtonTestHarness::advance(fixture.button,.1);
+        expect(fixture.button->isTracking()&&fixture.button->isTouchInside()&&fixture.button->isHighlighted()&&exit==0,"admitted contact stays highlighted inside native tracking allowance");
+        fixture.send(UITouchPhase::ended,allowanceInside);ButtonTestHarness::settle(fixture.button);expect(fixture.actions==1&&upOutside==0,"release inside tracking allowance sends inside-up activation");
+        expect(terminalOrder==std::vector<std::string>({"inside","primary"})&&fixture.button->isTouchInside(),"inside release dispatches up before primary and retains idle containment");
+        fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::moved,allowanceOutside);ButtonTestHarness::advance(fixture.button,.1);
+        expect(fixture.button->isTracking()&&!fixture.button->isTouchInside()&&!fixture.button->isHighlighted()&&exit==1,"contact beyond allowance sends drag-exit while retaining tracking");
+        if(style>=8)expect(GlassInteractionTestHarness::snapshot(fixture.button).pressed,"admitted glass contact remains interactive outside highlighted tracking area until terminal event");
+        fixture.send(UITouchPhase::moved,allowanceInside);expect(fixture.button->isTouchInside()&&fixture.button->isHighlighted()&&enter==1,"reentry through tracking allowance sends drag-enter");
+        fixture.send(UITouchPhase::ended,allowanceInside);ButtonTestHarness::settle(fixture.button);expect(fixture.actions==2,"reentered tracking contact activates once");
+        fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::moved,allowanceOutside);fixture.send(UITouchPhase::ended,allowanceOutside);ButtonTestHarness::settle(fixture.button);
+        expect(fixture.actions==2&&upOutside==1&&!fixture.button->isTracking(),"release beyond tracking allowance sends outside-up without activation");
+        if(style>=8)expect(!GlassInteractionTestHarness::snapshot(fixture.button).pressed&&GlassInteractionTestHarness::snapshot(fixture.button).atRest(),"terminal outside-up retires shared material interaction");
+        const auto half=fixture.button->bounds().size*.5f;
+        const std::array<std::pair<NXKit::NXPoint,bool>,6> boundaries={{{{-half.width-70,0},true},{{half.width+70,0},false},{{0,-half.height-70},true},{{0,half.height+70},false},{{-half.width-70,-half.height-70},true},{{half.width+70,half.height+70},false}}};
+        for(const auto& [delta,inside]:boundaries){
+            fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::moved,delta);
+            expect(fixture.button->isTracking()&&fixture.button->isTouchInside()==inside&&fixture.button->isHighlighted()==inside,"exact70-point rectangular tracking boundary is minimum-inclusive and maximum-exclusive");
+            const auto actions=fixture.actions;fixture.send(UITouchPhase::ended,delta);ButtonTestHarness::settle(fixture.button);
+            expect(fixture.actions==actions+(inside?1:0)&&fixture.button->isTouchInside()==inside,"terminal boundary event retains the native containment result");
+        }
+        fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::cancelled);ButtonTestHarness::settle(fixture.button);
+        expect(!fixture.button->isTracking()&&fixture.button->isTouchInside(),"idle inside cancellation retains containment");
+        fixture.send(UITouchPhase::began);fixture.button->removeFromSuperview();ButtonTestHarness::settle(fixture.button);
+        expect(!fixture.button->isTracking()&&fixture.button->isTouchInside(),"removed control retains terminal inside containment after cancelling contact");
+        fixture.send(UITouchPhase::ended);
+    }
+}
+void nativeCombinedStateOracle() {
+    for(const auto& row:nativeButtonStateOracle){
+        ++cases;const auto traits=GlassMaterialTestHarness::traits(row.mode==2);auto window=new_shared<ImageWindow>(traits);
+        auto c=factories[row.style]();c.setTitle("Button");c.setSubtitle("Subtitle");c.setImage(UIImage::systemImageNamed("star.fill",17));
+        if(row.authored)c.setBaseForegroundColor(UIColor::red);if(row.authored==2)c.setBaseBackgroundColor(UIColor::red);
+        const auto context=" [factory="+std::to_string(row.style)+", mode="+std::to_string(row.mode)+", flags="+std::to_string(row.flags)+", flipped="+std::to_string(row.flipped)+", authored="+std::to_string(row.authored)+"]";
+        expect(c.automaticallyUpdateForSelection()==row.defaultAutoSelection,"factory automatic-selection default matches native oracle"+context);
+        if(row.flipped)c.setAutomaticallyUpdateForSelection(row.autoSelection);
+        auto button=UIButton::buttonWithConfiguration(c);window->addSubview(button);
+        // Preserve the capture's assignment order, including disabled+highlighted.
+        button->setHighlighted(row.flags&1);button->setSelected(row.flags&2);button->setEnabled(!(row.flags&4));button->layoutIfNeeded();
+        expect(button->isHighlighted()==bool(row.flags&1)&&button->isSelected()==bool(row.flags&2)&&button->isEnabled()==!bool(row.flags&4)&&!button->isTracking()&&!button->isTouchInside(),"combined authored flags remain independent of physical tracking"+context);
+        const auto check=[&](const UIColor& value,const std::array<int,4>& expected,const char* channel){
+            const auto actual=value.resolvedColorWithTraitCollection(traits);const std::array<int,4> bytes={actual.r(),actual.g(),actual.b(),actual.a()};
+            const bool near=std::equal(bytes.begin(),bytes.end(),expected.begin(),[](int a,int b){return std::abs(a-b)<=1;});
+            const auto describe=[](const auto& components){return "["+std::to_string(components[0])+","+std::to_string(components[1])+","+std::to_string(components[2])+","+std::to_string(components[3])+"]";};
+            expect(near,std::string("native combined-state ")+channel+context+" actual="+describe(bytes)+" expected="+describe(expected));
+        };
+        check(button->currentTitleColor(),row.titleColor,"title");check(button->subtitleLabel()->textColor(),row.subtitleColor,"subtitle");
+        check(button->imageView()->tintColor(),row.imageTint,"image");
+        const auto updated=c.updatedConfigurationForButton(*button);check(updated.background().resolvedBackgroundColorForTintColor(button->tintColor()),row.fill,"fill");
+        expect(button->configuration()->automaticallyUpdateForSelection()==row.installedAutoSelection&&updated.automaticallyUpdateForSelection()==row.updatedAutoSelection,"installed and updated selection-policy values match native getters"+context);
+        if(row.checkUpdated){
+            expect(updated.baseForegroundColor().has_value()==row.updatedFG.has_value(),"updated public base foreground nullability matches native getter"+context);
+            if(updated.baseForegroundColor()&&row.updatedFG)check(*updated.baseForegroundColor(),*row.updatedFG,"updatedFG");
+            expect(updated.background().backgroundColor().has_value()==row.updatedBG.has_value(),"updated background nullability matches native getter"+context);
+            if(updated.background().backgroundColor()&&row.updatedBG)check(*updated.background().backgroundColor(),*row.updatedBG,"updatedBG");
+        }
+    }
+}
+void selectionAndContentOwnership() {
+    ++cases;TouchFixture fixture;fixture.button->setChangesSelectionAsPrimaryAction(true);
+    bool selectedDuringAction=false;fixture.button->addAction(UIAction("Observe","button.test.selection",[&](const UIAction&){selectedDuringAction=fixture.button->isSelected();}),UIControlEvent::primaryActionTriggered);
+    fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::ended);
+    expect(fixture.button->isSelected() && selectedDuringAction,"automatic selection changes before the primary action callback");
+    fixture.send(UITouchPhase::began);fixture.send(UITouchPhase::ended);expect(!fixture.button->isSelected() && fixture.actions==2,"second activation toggles selection back");
+    fixture.button->sendActions(UIControlEvent::primaryActionTriggered);expect(!fixture.button->isSelected(),"explicit event dispatch sends registered actions without input-driven selection mutation");
+    fixture.button->performPrimaryAction();expect(!fixture.button->isSelected(),"performPrimaryAction dispatches without toggling selection");
+    fixture.button->sendActions(UIControlEvent::touchUpInside);expect(fixture.button->isSelected(),"explicit touchUpInside follows UIKit button selection and primary dispatch semantics");
+    int primary=0,up=0,changed=0;auto programmatic=UIButton::buttonWithConfiguration(UIButtonConfiguration::plainButtonConfiguration());
+    programmatic->setChangesSelectionAsPrimaryAction(true);programmatic->setEnabled(false);
+    programmatic->addAction(UIAction("Primary",[&]{++primary;}),UIControlEvent::primaryActionTriggered);
+    programmatic->addAction(UIAction("Up",[&]{++up;expect(programmatic->isSelected(),"explicit touchUpInside handlers observe already-selected button");}),UIControlEvent::touchUpInside);
+    programmatic->addAction(UIAction("Value",[&]{++changed;}),UIControlEvent::valueChanged);
+    programmatic->sendActions(UIControlEvent::touchUpInside);expect(primary==1 && up==1 && changed==0,"explicit dispatch works while disabled and does not invent valueChanged");
+    programmatic->setSelected(false);programmatic->sendActions(UIControlEvent::touchUpInside|UIControlEvent::primaryActionTriggered);
+    expect(programmatic->isSelected() && up==2 && primary==3 && changed==0,"combined inside-up and primary masks preserve native double-primary dispatch with one selection change");
+    ++cases;auto first=fixture.label;auto replacement=new_shared<CustomLabel>();fixture.button->setContentView(replacement);fixture.button->layoutIfNeeded();
+    expect(first->superview().expired() && replacement->superview().lock()!=nullptr,"replacing arbitrary custom label releases old hierarchy ownership");
+    fixture.button->setContentView(nullptr);fixture.button->layoutIfNeeded();expect(replacement->superview().expired() && fixture.button->titleLabel()->text()=="Activate","removing custom label restores configuration content");
+    const auto size=fixture.button->sizeThatFits({500,500});expect(size.width>0 && size.height>0,"restoring configured content keeps usable fitting size");
+}
+void customContentProvider() {
+    ++cases;auto configuration=UIButtonConfiguration::filledButtonConfiguration();configuration.setTitle("Configured label");auto button=UIButton::buttonWithConfiguration(configuration);
+    auto retained=new_shared<CustomLabel>();unsigned calls=0;bool selectedInProvider=false;
+    button->setContentProvider([&](const std::shared_ptr<UIButton>& sender){++calls;selectedInProvider=sender->isSelected();return retained;});
+    button->sizeToFit();button->layoutIfNeeded();
+    expect(button->contentView()==retained && button->contentProvider() && button->configuration()->factoryStyle()==UIButtonConfiguration::FactoryStyle::filled,"arbitrary content provider preserves existing standard button style");
+    const auto before=calls;button->layoutIfNeeded();expect(calls==before,"reusing provider view does not create a self-invalidating layout loop");
+    button->setSelected(true);button->layoutIfNeeded();expect(calls==before+1 && selectedInProvider && button->contentView()==retained,"provider runs for new state while retaining its arbitrary label view");
+    for(const auto factory:factories){++cases;auto style=factory();style.setTitle("Configured label");button->setConfiguration(style);button->layoutIfNeeded();
+        expect(button->contentView()==retained && button->configuration()->factoryStyle()==style.factoryStyle(),"custom content provider composes with every standard style without replacing its configuration");}
+    button->setContentProvider(nullptr);button->layoutIfNeeded();expect(!button->contentProvider() && !button->contentView() && retained->superview().expired() && button->titleLabel()->text()=="Configured label","clearing provider restores standard configured label without changing style");
+    ++cases;std::weak_ptr<UIView> old;unsigned replacements=0;
+    button->setContentProvider([&](const std::shared_ptr<UIButton>&)->std::shared_ptr<UIView>{++replacements;auto label=new_shared<CustomLabel>();old=label;return label;});
+    button->layoutIfNeeded();const auto first=old;button->setHighlighted(true);button->layoutIfNeeded();
+    expect(replacements==2 && first.expired() && button->contentView()!=nullptr,"provider may replace label view on state update without leaking old hierarchy");
+    const auto count=replacements;button->layoutIfNeeded();expect(replacements==count,"new provider view does not recursively trigger another provider pass");
+    auto direct=new_shared<CustomLabel>();button->setContentView(direct);button->layoutIfNeeded();expect(!button->contentProvider() && button->contentView()==direct,"direct content view adapter replaces and clears previous provider");
+    ++cases;button->setContentProvider([](const std::shared_ptr<UIButton>& sender)->std::shared_ptr<UIView>{sender->setContentProvider(nullptr);return new_shared<CustomLabel>();});button->layoutIfNeeded();
+    expect(!button->contentProvider() && !button->contentView(),"provider clearing itself cannot install its stale returned view");
+    button->setContentProvider([direct](const std::shared_ptr<UIButton>& sender)->std::shared_ptr<UIView>{sender->setContentView(direct);return new_shared<CustomLabel>();});button->layoutIfNeeded();
+    expect(!button->contentProvider() && button->contentView()==direct,"direct view installed from provider callback wins over stale callback result");
+}
+std::shared_ptr<UIButton> descendantButton(const std::shared_ptr<UIView>& view,const std::string& title) {
+    if(const auto button=std::dynamic_pointer_cast<UIButton>(view);button&&button->currentTitle()==title)return button;
+    const auto children=view->subviews();for(auto child=children.rbegin();child!=children.rend();++child)if(const auto found=descendantButton(*child,title))return found;
+    return nullptr;
+}
+void menus() {
+    ++cases;TouchFixture fixture(false,false);int primary=0,opened=0,choices=0;bool heldDuringAction=false;std::string titleDuringAction;
+    fixture.button->setChangesSelectionAsPrimaryAction(true);fixture.button->setShowsMenuAsPrimaryAction(true);
+    auto choice=std::make_shared<UIAction>("Choice A","button.menu.choice",[&](const UIAction& action){++choices;heldDuringAction=fixture.button->isHeld();titleDuringAction=fixture.button->currentTitle();expect(action.sender()==fixture.button,"menu action sender is the owning button");});
+    auto disabled=std::make_shared<UIAction>("Disabled");disabled->setAttributes(UIMenuElementAttributes::disabled);
+    auto hidden=std::make_shared<UIAction>("Hidden");hidden->setAttributes(UIMenuElementAttributes::hidden);
+    fixture.button->setMenu(UIMenu::menuWithTitle("Actions",{choice,disabled,hidden}));
+    fixture.button->addAction(UIAction("Observe primary",[&]{++primary;}),UIControlEvent::primaryActionTriggered);
+    fixture.button->addAction(UIAction("Observe menu",[&]{++opened;}),UIControlEvent::menuActionTriggered);
+    fixture.button->performPrimaryAction();fixture.window->drawAndLayoutTreeIfNeeded();
+    expect(fixture.button->isHeld() && opened==1 && primary==0 && fixture.actions==0,"primary menu opens in held state and sends menuActionTriggered without primary action");
+    const auto visible=descendantButton(fixture.window,"Choice A"),blocked=descendantButton(fixture.window,"Disabled");
+    expect(visible && blocked && !blocked->isEnabled() && !descendantButton(fixture.window,"Hidden"),"menu presentation respects disabled and hidden action attributes");
+    if(visible){const auto point=visible->convertToView({visible->bounds().midX(),visible->bounds().midY()},fixture.window);auto touch=new_shared<UITouch>(30000,point,Timer());
+        UIGestureRecognizerTestHarness::send(fixture.window,touch,UITouchPhase::began,point);UIGestureRecognizerTestHarness::send(fixture.window,touch,UITouchPhase::ended,point);}
+    fixture.button->layoutIfNeeded();
+    expect(choices==1 && heldDuringAction && titleDuringAction=="Choice A","menu handler sees held state and initial first-action display before configuration update");
+    expect(!fixture.button->isHeld() && !fixture.button->isSelected() && fixture.button->currentTitle()=="Choice A","menu selection updates configured title and dismisses without toggling selected");
+    fixture.button->performPrimaryAction();expect(fixture.button->isHeld(),"menu can reopen after selection");fixture.button->removeFromSuperview();expect(!fixture.button->isHeld(),"removing button dismisses its menu overlay");
+    for(const bool selectionFirst:{false,true}) {
+        ++cases;TouchFixture selectedMenu(false,false);auto selectedAction=std::make_shared<UIAction>("Already selected");selectedAction->setState(UIMenuElementState::on);selectedAction->setImage(UIImage::systemImageNamed("checkmark"));
+        if(selectionFirst)selectedMenu.button->setChangesSelectionAsPrimaryAction(true);
+        selectedMenu.button->setMenu(UIMenu::menuWithTitle("Selections",{std::make_shared<UIAction>("Other"),selectedAction}));
+        if(!selectionFirst)selectedMenu.button->setChangesSelectionAsPrimaryAction(true);
+        selectedMenu.button->layoutIfNeeded();
+        expect(selectedMenu.button->currentTitle()=="Already selected" && selectedMenu.button->currentImage()==selectedAction->image() && !selectedMenu.button->isSelected(),"selection menu initializes content from existing on-state action in either setter order");
+    }
+    for(const bool primaryFirst:{false,true}){
+        ++cases;TouchFixture firstDisplay(false,false);firstDisplay.button->setChangesSelectionAsPrimaryAction(true);
+        auto first=std::make_shared<UIAction>("First action");first->setImage(UIImage::systemImageNamed("star.fill",17));
+        auto second=std::make_shared<UIAction>("Second action");if(primaryFirst)firstDisplay.button->setShowsMenuAsPrimaryAction(true);
+        const auto source=UIMenu::menuWithTitle("Initial",{first,second});firstDisplay.button->setMenu(source);if(!primaryFirst)firstDisplay.button->setShowsMenuAsPrimaryAction(true);
+        const auto installed=std::dynamic_pointer_cast<UIAction>(firstDisplay.button->menu()->children().front());
+        expect(firstDisplay.button->menu()!=source&&installed!=first&&first->state()==UIMenuElementState::off&&installed&&installed->state()==UIMenuElementState::on,"button copies source menu/action metadata and immediately marks its installed default selection");
+        expect(firstDisplay.button->currentTitle()=="First action"&&firstDisplay.button->currentImage()==first->image()&&firstDisplay.button->configuration()->title()==std::optional<std::string>{"Activate"},"current selection content is immediately inspectable before public configuration flushes");
+        firstDisplay.button->layoutIfNeeded();
+        expect(firstDisplay.button->currentTitle()=="First action"&&firstDisplay.button->currentImage()==first->image()&&!firstDisplay.button->isSelected(),"primary selection menu displays first action before choosing in either setter order");
+    }
+}
+void persistentMenuCallbacks() {
+    const auto tap=[](TouchFixture& fixture,const std::shared_ptr<UIButton>& row){
+        expect(row!=nullptr,"persistent menu exposes expected action row");if(!row)return;
+        fixture.window->drawAndLayoutTreeIfNeeded();const auto point=row->convertToView({row->bounds().midX(),row->bounds().midY()},fixture.window);
+        auto touch=new_shared<UITouch>(++TouchFixture::next,point,Timer());UIGestureRecognizerTestHarness::send(fixture.window,touch,UITouchPhase::began,point);UIGestureRecognizerTestHarness::send(fixture.window,touch,UITouchPhase::ended,point);
+        fixture.window->drawAndLayoutTreeIfNeeded();
+    };
+    ++cases;TouchFixture kept(false,false);auto glass=UIButtonConfiguration::glassButtonConfiguration();glass.setTitle("Activate");kept.button->setConfiguration(glass);int keptCalls=0,opened=0;std::shared_ptr<UIAction> keep;
+    keep=std::make_shared<UIAction>("Keep","button.menu.keep",[&](const UIAction&){++keptCalls;expect(kept.button->isHeld()&&kept.button->isHighlighted()&&!kept.button->isTracking(),"persistent action callback observes held/highlighted menu without touch tracking");if(const auto installed=std::dynamic_pointer_cast<UIAction>(kept.button->menu()->children().front()))installed->setState(keptCalls%2?UIMenuElementState::on:UIMenuElementState::off);});
+    keep->setAttributes(UIMenuElementAttributes::keepsMenuPresented);std::vector<std::shared_ptr<UIMenuElement>> elements={keep};
+    for(int index=0;index<18;++index)elements.push_back(std::make_shared<UIAction>("Additional menu item "+std::to_string(index)));
+    kept.button->setMenu(UIMenu::menuWithTitle("Persistent",std::move(elements)));kept.button->setShowsMenuAsPrimaryAction(true);
+    kept.button->addAction(UIAction("Opened",[&]{++opened;}),UIControlEvent::menuActionTriggered);kept.button->performPrimaryAction();kept.window->drawAndLayoutTreeIfNeeded();
+    const auto row=descendantButton(kept.window,"Keep");const auto scroll=row?std::dynamic_pointer_cast<UIScrollView>(row->superview().lock()):nullptr;const auto overlay=scroll?scroll->superview().lock():nullptr;
+    expect(row&&scroll&&overlay&&opened==1&&!row->currentImage(),"persistent menu begins with retained overlay/list/row and no off-state checkmark");
+    expect(kept.button->isHeld()&&kept.button->isHighlighted()&&!GlassInteractionTestHarness::snapshot(kept.button).pressed,"menu highlight does not synthesize physical glass inflation");
+    if(row&&scroll&&overlay){
+    if(scroll)scroll->setContentOffset({0,12},false);const auto offset=scroll?scroll->contentOffset():NXKit::NXPoint{};
+    tap(kept,row);expect(keptCalls==1&&kept.button->isHeld()&&kept.button->isHighlighted()&&opened==1&&kept.actions==0,"kept selection remains held/highlighted without another open/primary event");
+    expect(descendantButton(kept.window,"Keep")==row&&row&&row->superview().lock()==scroll&&scroll&&scroll->superview().lock()==overlay&&overlay->superview().lock()==kept.window,"kept selection refreshes existing overlay/list/action identities");
+    const auto installed=std::dynamic_pointer_cast<UIAction>(kept.button->menu()->children().front());
+    expect(row&&row->currentImage()&&installed&&installed!=keep&&installed->state()==UIMenuElementState::on&&keep->state()==UIMenuElementState::off&&scroll&&scroll->contentOffset()==offset,"kept selection refreshes installed checkmark independently of original action while retaining scroll position");
+    tap(kept,row);expect(keptCalls==2&&kept.button->isHeld()&&kept.button->isHighlighted()&&opened==1&&descendantButton(kept.window,"Keep")==row&&!row->currentImage()&&scroll->contentOffset()==offset,"second kept callback clears checkmark without rebuilding presentation");
+    kept.button->setMenu(nullptr);expect(!kept.button->isHeld()&&!kept.button->isHighlighted()&&overlay->superview().expired(),"application can dismiss persistent menu and clear its highlight after repeated kept selections");
+    }
+    ++cases;TouchFixture dismissed(false,false);int dismissedCalls=0,dismissedOpens=0;
+    auto dismiss=std::make_shared<UIAction>("Dismiss in callback","button.menu.dismiss",[&](const UIAction&){++dismissedCalls;expect(dismissed.button->isHeld()&&dismissed.button->isHighlighted()&&!dismissed.button->isTracking(),"dismissal callback begins in native held/highlighted state");dismissed.button->setMenu(nullptr);});dismiss->setAttributes(UIMenuElementAttributes::keepsMenuPresented);
+    dismissed.button->setMenu(UIMenu::menuWithTitle("Dismiss",{dismiss}));dismissed.button->setShowsMenuAsPrimaryAction(true);dismissed.button->addAction(UIAction("Opened",[&]{++dismissedOpens;}),UIControlEvent::menuActionTriggered);
+    dismissed.button->performPrimaryAction();dismissed.window->drawAndLayoutTreeIfNeeded();tap(dismissed,descendantButton(dismissed.window,"Dismiss in callback"));
+    expect(dismissedCalls==1&&dismissedOpens==1&&!dismissed.button->menu()&&!dismissed.button->isHeld()&&!dismissed.button->isHighlighted()&&!descendantButton(dismissed.window,"Dismiss in callback"),"kept action respects callback dismissal and cannot restore stale menu");
+    ++cases;TouchFixture replaced(false,false);int replacedCalls=0,replacedOpens=0;std::shared_ptr<UIView> callbackOverlay;
+    const auto replacement=UIMenu::menuWithTitle("Replacement",{std::make_shared<UIAction>("New item")});
+    auto replace=std::make_shared<UIAction>("Replace in callback","button.menu.replace",[&](const UIAction&){++replacedCalls;expect(replaced.button->isHeld()&&replaced.button->isHighlighted()&&!replaced.button->isTracking(),"replacement callback begins in native held/highlighted state");replaced.button->setMenu(replacement);replaced.button->performPrimaryAction();replaced.window->drawAndLayoutTreeIfNeeded();const auto next=descendantButton(replaced.window,"New item");if(next)callbackOverlay=next->superview().lock()->superview().lock();});replace->setAttributes(UIMenuElementAttributes::keepsMenuPresented);
+    replaced.button->setMenu(UIMenu::menuWithTitle("Original",{replace}));replaced.button->setShowsMenuAsPrimaryAction(true);replaced.button->addAction(UIAction("Opened",[&]{++replacedOpens;}),UIControlEvent::menuActionTriggered);
+    replaced.button->performPrimaryAction();replaced.window->drawAndLayoutTreeIfNeeded();tap(replaced,descendantButton(replaced.window,"Replace in callback"));const auto next=descendantButton(replaced.window,"New item");
+    expect(replacedCalls==1&&replacedOpens==2&&replaced.button->isHeld()&&replaced.button->isHighlighted()&&next&&callbackOverlay&&next->superview().lock()->superview().lock()==callbackOverlay&&callbackOverlay->superview().lock()==replaced.window,"kept action respects callback replacement/opening without another dismiss/reopen cycle");
+    replaced.button->setMenu(nullptr);
+}
+void routedPointer() {
+    ++cases;TouchFixture fixture;const auto point=fixture.point();
+    const auto sample=[&](NXKit::NXPoint p,bool present=true,bool buttons=false){fixture.window->sendEvent(std::make_shared<UIHoverEvent>(p,present,buttons));};
+    sample(point);expect(!fixture.button->isHovered(),"button pointer interaction is opt-in and disabled by default");
+    fixture.button->setPointerInteractionEnabled(true);sample(point);expect(fixture.button->isHovered() && !fixture.button->isHighlighted() && fixture.actions==0,"hover enters independently of touch tracking or activation");
+    sample(point,true,true);expect(fixture.button->isHovered(),"mouse button contact pauses existing hover without ending and beginning it");
+    sample({330,40});expect(!fixture.button->isHovered(),"pointer leaving button ends hover");
+    unsigned calls=0;fixture.button->setPointerStyleProvider([&](const std::shared_ptr<UIButton>& sender,const UIPointerEffect& effect,const UIPointerShape& shape)->std::optional<UIPointerStyle>{
+        ++calls;expect(sender==fixture.button && effect.preview().view()!=nullptr && shape.rect().width()>0,"pointer provider receives live button, preview and suggested geometry");
+        auto hover=UIPointerHoverEffect::effectWithPreview(effect.preview());hover.setPrefersShadow(true);return UIPointerStyle::styleWithEffect(hover,shape);
+    });
+    expect(fixture.button->isPointerInteractionEnabled(),"setting custom pointer provider enables interaction");sample(point);
+    const auto surface=fixture.button->subviews().front();
+    expect(fixture.button->isHovered() && calls>0 && surface->transform().m11>1 && surface->layer()->shadowOpacity()>0,"custom hover effect applies scale and shadow to button surface");
+    fixture.button->setPointerStyleProvider([](const std::shared_ptr<UIButton>&,const UIPointerEffect&,const UIPointerShape&)->std::optional<UIPointerStyle>{return std::nullopt;});
+    expect(surface->transform().isIdentity() && surface->layer()->shadowOpacity()==0,"provider restoring system pointer clears previous hover scale and shadow immediately");
+    fixture.button->setPointerInteractionEnabled(false);expect(!fixture.button->isHovered(),"disabling pointer interaction clears active hover");
+    fixture.button->setPointerInteractionEnabled(true);sample(point);fixture.button->setEnabled(false);expect(!fixture.button->isHovered() && surface->transform().isIdentity(),"disabled button retires hover visuals");
+    fixture.button->setEnabled(true);sample(point);expect(fixture.button->isHovered(),"re-enabled button accepts fresh pointer sample");
+    fixture.button->removeFromSuperview();expect(!fixture.button->isHovered() && surface->transform().isIdentity(),"removal clears pointer state and visuals");
+    sample(point,false);expect(fixture.actions==0,"pointer stream never synthesizes button activation");
+    ++cases;TouchFixture reentrant;reentrant.button->setPointerStyleProvider([](const std::shared_ptr<UIButton>& button,const UIPointerEffect& effect,const UIPointerShape& shape)->std::optional<UIPointerStyle>{button->setPointerInteractionEnabled(false);return UIPointerStyle::styleWithEffect(UIPointerLiftEffect::effectWithPreview(effect.preview()),shape);});
+    reentrant.window->sendEvent(std::make_shared<UIHoverEvent>(reentrant.point()));
+    const auto retired=reentrant.button->subviews().front();expect(!reentrant.button->isHovered() && !reentrant.button->isPointerInteractionEnabled() && retired->transform().isIdentity() && retired->layer()->shadowOpacity()==0,"provider disabling itself cannot apply stale pointer lift result");
+}
+void heldGlassAndKeyboard() {
+    ++cases;TouchFixture fixture;auto configuration=UIButtonConfiguration::glassButtonConfiguration();configuration.setTitle("Hold");fixture.button->setConfiguration(configuration);fixture.button->layoutIfNeeded();
+    fixture.send(UITouchPhase::began);ButtonTestHarness::settle(fixture.button);
+    auto held=GlassInteractionTestHarness::snapshot(fixture.button);
+    expect(fixture.button->isTracking() && held.pressed && held.inflation.value==1 && held.atRest(),"real glass contact settles into held feedback without continuous spring movement");
+    configuration.setTitle("Updated while held");fixture.button->setConfiguration(configuration);fixture.button->layoutIfNeeded();held=GlassInteractionTestHarness::snapshot(fixture.button);
+    expect(held.pressed && held.inflation.value==1,"configuration update after held animation retirement preserves active glass feedback");
+    fixture.send(UITouchPhase::moved,{28,0});ButtonTestHarness::advance(fixture.button,.15);held=GlassInteractionTestHarness::snapshot(fixture.button);
+    expect(held.pressed && held.dragX.value>0,"dragging after a settled hold resumes glass response");
+    fixture.send(UITouchPhase::ended,{28,0});ButtonTestHarness::settle(fixture.button);const auto resting=GlassInteractionTestHarness::snapshot(fixture.button);
+    expect(!resting.pressed && resting.inflation.value==0 && resting.dragX.value==0 && resting.atRest(),"glass touch feedback retires completely after release");
+    ++cases;TouchFixture keyboard;keyboard.button->setChangesSelectionAsPrimaryAction(true);
+    auto press=UIGestureRecognizerTestHarness::selectPress(keyboard.window,keyboard.button);UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::began);
+    expect(keyboard.button->isHighlighted() && !keyboard.button->isSelected() && keyboard.actions==0,"keyboard/controller select begins highlight without premature selection or activation");
+    UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::ended);
+    expect(keyboard.button->isSelected() && !keyboard.button->isHighlighted() && keyboard.actions==1,"keyboard/controller select release toggles once and dispatches exactly one primary action");
+    press=UIGestureRecognizerTestHarness::selectPress(keyboard.window,keyboard.button);UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::began);UIGestureRecognizerTestHarness::press(keyboard.window,press,UIPressPhase::cancelled);
+    expect(keyboard.button->isSelected() && !keyboard.button->isHighlighted() && keyboard.actions==1,"cancelled select press preserves selection and sends no action");
+}
+class GalleryRoot final:public UIWindow {
+public:explicit GalleryRoot(const std::shared_ptr<UITraitCollection>& traits){_traitCollection=traits;setFrame({0,0,440,956});setBackgroundColor(UIColor::systemBackground);}
+};
+void renderGallery(const std::filesystem::path& directory) {
+    std::filesystem::create_directories(directory);const auto previous=UITraitCollection::current();
+    const std::array styles={"plain","tinted","gray","filled","borderless","bordered","borderedTinted","borderedProminent","glass","prominentGlass","clearGlass","prominentClearGlass"};
+    for(const bool dark:{false,true}) {
+        const auto traits=GlassMaterialTestHarness::traits(dark);UITraitCollection::setCurrent(traits);auto root=new_shared<GalleryRoot>(traits);
+        const auto label=[&](std::string text,NXRect frame,UIColor color,bool centered=false){auto view=new_shared<UILabel>();view->setText(text);view->setFontSize(10);view->setTextColor(color);if(centered)view->setTextAlignment(NSTextAlignment::center);view->setFrame(frame);root->addSubview(view);};
+        constexpr NXFloat column=(440.f-32)/4,start=94;
+        const std::array states={"Normal","Highlighted","Selected","Disabled"};
+        for(size_t state=0;state<4;++state)label(states[state],{16+NXFloat(state)*column,start-24,column,20},UIColor::label,true);
+        std::vector<std::shared_ptr<UIButton>> buttons;
+        for(size_t row=0;row<factories.size();++row) {
+            const auto y=start+NXFloat(row)*58;label(styles[row],{16,y,408,14},UIColor::secondaryLabel);
+            for(size_t state=0;state<4;++state){auto configuration=factories[row]();configuration.setTitle("Button");auto button=UIButton::buttonWithConfiguration(configuration);
+                button->setFrame({16+NXFloat(state)*column+(column-84)*.5f,y+16,84,34.333333f});
+                if(state==1)button->setHighlighted(true);if(state==2)button->setSelected(true);if(state==3)button->setEnabled(false);root->addSubview(button);buttons.push_back(button);
+            }
+        }
+        root->drawAndLayoutTreeIfNeeded();for(const auto& button:buttons)ButtonTestHarness::settle(button);root->drawAndLayoutTreeIfNeeded();
+        auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1320,2868));auto canvas=surface->getCanvas();canvas->clear(dark?SK_ColorBLACK:SK_ColorWHITE);canvas->scale(3,3);root->layer()->skiaRender(canvas);
+        SkBitmap pixels;pixels.allocN32Pixels(1320,2868);surface->readPixels(pixels,0,0);SkFILEWStream stream((directory/(dark?"dark.png":"light.png")).c_str());
+        expect(SkPngEncoder::Encode(&stream,pixels.pixmap(),{}),"gallery PNG writes at native3x density");
+    }
+    UITraitCollection::setCurrent(previous);
+}
+}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();pointerValuesAndColorTransformers();updateHandler();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menus();persistentMenuCallbacks();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

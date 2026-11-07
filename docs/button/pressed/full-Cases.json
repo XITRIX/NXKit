@@ -1,0 +1,275 @@
+[
+  {
+    "id": "hold-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "staticAudit": true
+  },
+  {
+    "id": "drag_outside-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "drag_outside"
+  },
+  {
+    "id": "drag_reenter-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "drag_reenter"
+  },
+  {
+    "id": "cancel_remove-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "cancel_remove"
+  },
+  {
+    "id": "hold-selected-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "selected": true
+  },
+  {
+    "id": "hold-toggle-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "toggle": true
+  },
+  {
+    "id": "hold-disabled-light",
+    "mode": 1,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "disabled": true
+  },
+  {
+    "id": "hold-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold"
+  },
+  {
+    "id": "drag_outside-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "drag_outside"
+  },
+  {
+    "id": "drag_reenter-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "drag_reenter"
+  },
+  {
+    "id": "cancel_remove-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "cancel_remove"
+  },
+  {
+    "id": "hold-selected-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "selected": true
+  },
+  {
+    "id": "hold-toggle-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "toggle": true
+  },
+  {
+    "id": "hold-disabled-dark",
+    "mode": 2,
+    "styles": [
+      "plain",
+      "gray",
+      "tinted",
+      "filled",
+      "borderless",
+      "bordered",
+      "borderedTinted",
+      "borderedProminent",
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "hold",
+    "disabled": true
+  }
+]

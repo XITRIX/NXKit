@@ -93,7 +93,7 @@ void tracking() {
  send(UITouchPhase::began,{30,30});expect(c->isTracking()&&c->isTouchInside()&&c->isHighlighted(),"touch down starts tracking and highlight");
  send(UITouchPhase::moved,{180,30});expect(c->isTracking()&&!c->isTouchInside()&&!c->isHighlighted(),"drag outside preserves tracking, clears inside/highlight");
  send(UITouchPhase::moved,{30,30});send(UITouchPhase::ended,{30,30});
- expect(c->begins==1&&c->moves==2&&c->ends==1&&!c->isTracking()&&!c->isTouchInside()&&!c->isHighlighted(),"tracking hooks and terminal flags");
+ expect(c->begins==1&&c->moves==2&&c->ends==1&&!c->isTracking()&&c->isTouchInside()&&!c->isHighlighted(),"tracking ends while retaining the last native containment result");
  expect(events==std::vector<std::string>{"down","outside","exit","inside","enter","up"},"touch down/drag exit/enter/up event delivery");
  expect(primary==1,"primary action is delivered once");
  for(int variant=0;variant<5;++variant) {

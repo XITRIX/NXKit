@@ -1119,7 +1119,7 @@ void ControllerTestViewController::loadView() {
     titleLabel->setFontWeight(600);
     titleLabel->setAutolayoutEnabled(true);
 
-    auto detailLabel = new_shared<UILabel>();
+    auto detailLabel = new_shared<UILabel>();detailLabel->setNumberOfLines(0);detailLabel->setLineBreakMode(NSLineBreakMode::byWordWrapping);
     detailLabel->setText(
         "Inspect every controller button, both sticks, and analog trigger pressure."
     );

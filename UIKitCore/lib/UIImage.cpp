@@ -1,11 +1,12 @@
 #include <UIImage.h>
 #include <tools/SharedBase.hpp>
 #include <cmath>
+#include <algorithm>
 #include <stdexcept>
 
 #if defined(__APPLE__)
 namespace NXKit::Internal {
-std::shared_ptr<UIImage> appleSystemImage(const std::string&,NXFloat,NXFloat,NXFloat);
+std::shared_ptr<UIImage> appleSystemImage(const std::string&,NXFloat,NXFloat,NXFloat,int);
 }
 #endif
 
@@ -37,8 +38,72 @@ std::shared_ptr<UIImage> UIImage::systemImageNamed(const std::string& name,NXFlo
         throw std::invalid_argument("Symbol size, weight and scale must be finite; size and scale must be positive");
     if(name.empty()) return nullptr;
 #if defined(__APPLE__)
-    return Internal::appleSystemImage(name,pointSize,weight,scale);
+    auto result=Internal::appleSystemImage(name,pointSize,weight,scale,int(UIImageSymbolScale::medium));
+    if(result){
+        result->_symbolName=name;
+        result->_symbolConfiguration=UIImageSymbolConfiguration::configurationWithPointSize(pointSize,
+            static_cast<UIImageSymbolWeight>(int(std::round(std::clamp((weight-100)/100,0.f,8.f)))+1));
+    }
+    return result;
 #else
     return nullptr;
 #endif
+}
+
+std::shared_ptr<UIImage> UIImage::systemImageNamed(const std::string& name,
+    const UIImageSymbolConfiguration& configuration,NXFloat displayScale) {
+    if(!std::isfinite(displayScale)||displayScale<=0)throw std::invalid_argument("Symbol display scale");
+    if(name.empty())return nullptr;
+#if defined(__APPLE__)
+    const auto weight=configuration.weight().value_or(UIImageSymbolWeight::regular);
+    const auto numericWeight=weight==UIImageSymbolWeight::unspecified?400:NXFloat(int(weight)*100);
+    const auto scale=configuration.scale().value_or(UIImageSymbolScale::medium);
+    auto result=Internal::appleSystemImage(name,configuration.pointSize().value_or(17),numericWeight,displayScale,
+        int(scale)<=0?int(UIImageSymbolScale::medium):int(scale));
+    if(result){result->_symbolName=name;result->_symbolConfiguration=configuration;}
+    return result;
+#else
+    return nullptr;
+#endif
+}
+
+std::shared_ptr<UIImage> UIImage::imageByApplyingSymbolConfiguration(const UIImageSymbolConfiguration& configuration) const {
+    return applyingSymbolConfiguration(configuration,_scale,false);
+}
+
+std::shared_ptr<UIImage> UIImage::imageByApplyingSymbolConfiguration(const UIImageSymbolConfiguration& configuration,NXFloat displayScale) const {
+    return applyingSymbolConfiguration(configuration,displayScale,true);
+}
+
+std::shared_ptr<UIImage> UIImage::applyingSymbolConfiguration(const UIImageSymbolConfiguration& configuration,NXFloat displayScale,bool preserveLayout) const {
+    if(!std::isfinite(displayScale)||displayScale<=0)throw std::invalid_argument("Symbol display scale");
+    if(!isSymbolImage())return nullptr;
+    auto merged=_symbolConfiguration.value_or(UIImageSymbolConfiguration::unspecifiedConfiguration()).configurationByApplyingConfiguration(configuration);
+    auto result=systemImageNamed(_symbolName,merged,displayScale);
+    if(result){
+        result->_isTemplate=_isTemplate;
+        // Renderer pixel extents round differently at 1x/2x/3x. A density-only
+        // change must retain the original image's logical layout dimensions.
+        if(preserveLayout && _symbolConfiguration && merged==*_symbolConfiguration){
+            result->_size=size()*displayScale;
+            result->_alignmentRectInsets=_alignmentRectInsets;
+            result->_baselineOffset=_baselineOffset;
+        }
+    }
+    return result;
+}
+
+std::shared_ptr<UIImage> UIImage::imageWithAlignmentRectInsets(UIEdgeInsets insets) const {
+    for(auto edge:{insets.top,insets.left,insets.bottom,insets.right})
+        if(!std::isfinite(edge))throw std::invalid_argument("Image alignment insets must be finite");
+    auto result=std::make_shared<UIImage>(*this);result->_alignmentRectInsets=insets;return result;
+}
+
+std::shared_ptr<UIImage> UIImage::imageWithBaselineOffsetFromBottom(NXFloat offset) const {
+    if(!std::isfinite(offset))throw std::invalid_argument("Image baseline offset must be finite");
+    auto result=std::make_shared<UIImage>(*this);result->_baselineOffset=offset;return result;
+}
+
+std::shared_ptr<UIImage> UIImage::imageWithoutBaseline() const {
+    auto result=std::make_shared<UIImage>(*this);result->_baselineOffset.reset();return result;
 }

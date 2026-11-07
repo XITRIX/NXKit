@@ -1,0 +1,1 @@
+{"error":{"code":"cleanup_incomplete","category":"execution_failure","message":"Process capture could not complete. Run `rea doctor`, then review capture policy and try again.","retryable":false,"remediation":{"action":"Process capture could not complete. Run `rea doctor`, then review capture policy and try again."},"details":{"cleanup":"incomplete","resources":[]}}}

@@ -1,0 +1,25 @@
+[
+  {
+    "id": "drag-reenter-glass-light",
+    "mode": 1,
+    "styles": [
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "drag_reenter",
+    "staticAudit": true
+  },
+  {
+    "id": "drag-reenter-glass-dark",
+    "mode": 2,
+    "styles": [
+      "glass",
+      "prominentGlass",
+      "clearGlass",
+      "prominentClearGlass"
+    ],
+    "scenario": "drag_reenter"
+  }
+]

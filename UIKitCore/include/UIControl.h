@@ -94,8 +94,8 @@ public:
     virtual void sendAction(const UIAction& action);
     virtual void sendAction(const std::string& action, const std::shared_ptr<UIResponder>& to,
                             const std::shared_ptr<UIEvent>& forEvent = nullptr);
-    void sendActions(UIControlEvent forControlEvents);
-    void performPrimaryAction();
+    virtual void sendActions(UIControlEvent forControlEvents);
+    virtual void performPrimaryAction();
 
     virtual void willGainFocus();
     virtual void willLoseFocus();
@@ -113,6 +113,13 @@ public:
     std::optional<UIAction> primaryAction;
 protected:
     virtual void controlStateDidChange() {}
+    // Portable provider hook for continuation/release tolerance. Initial hit
+    // testing still uses UIView::point and is never expanded by this hook.
+    virtual bool trackingContainsPoint(NXPoint location, UIEvent* event) { return point(location,event); }
+    virtual bool hasPrimaryActionForPress() const;
+    virtual void performPrimaryActionFromPress() { performPrimaryAction(); }
+    // Component providers may update state before the handler snapshot is delivered.
+    virtual void willDispatchControlEvents(UIControlEvent, const std::shared_ptr<UIEvent>&) {}
     virtual bool requiresExclusiveTouchTracking() const { return false; }
     // Portable control-provider hooks. Actual tracking is delivered through the
     // responder path, including gesture-recognizer touch delays. A provider may

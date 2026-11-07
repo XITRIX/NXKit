@@ -1,0 +1,31 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "cases": [
+    {
+      "id": "tracking-plain-171x48",
+      "mode": 1,
+      "styles": [
+        "plain"
+      ],
+      "scenario": "tracking_boundary",
+      "centered": true,
+      "width": 171,
+      "height": 48,
+      "expectedContacts": 3
+    }
+  ],
+  "sourceSHA256": {
+    "PressedReference.m": "7cc97ce36fb1544ccaf293d0c5a9e98a8473ed399312bce0ec3de1ea948a2d3d",
+    "PressedUITests.m": "4822fad80b5d2c80971fb03f1ce61401a53a33821ac5b09d7bee920d144b748d"
+  },
+  "xcodebuildExit": 0,
+  "traces": [
+    {
+      "id": "tracking-plain-171x48",
+      "traceSHA256": "7d84e5564f3ad99ea7f75cf735fc9844da3dbd23cdd3c5bd0daf3621ed2f805e",
+      "frames": 327,
+      "events": 552,
+      "staticMatrix": 0
+    }
+  ]
+}

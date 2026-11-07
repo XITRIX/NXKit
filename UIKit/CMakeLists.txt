@@ -9,6 +9,13 @@ add_library(XITRIXUIKit
         include/UIKit.h
         include/UIKitRegistration.h
         include/UIButton.h
+        include/UIButtonConfiguration.h
+        include/UIBackgroundConfiguration.h
+        include/UIConfigurationColorTransformer.h
+        include/UISymbolContentTransition.h
+        include/UIPointerStyle.h
+        lib/UIButtonConfiguration.cpp
+        lib/UIBackgroundConfiguration.cpp
         include/UISlider.h
         include/UISwitch.h
         lib/UISwitch.cpp
@@ -23,6 +30,7 @@ add_library(XITRIXUIKit
         include/UIShadowProperties.h
         lib/UIShadowProperties.cpp
         lib/BackdropEffectView.cpp
+        lib/BackdropInteractionAccess.hpp
         include/private/UIBlurEffect.h
         lib/ProgressiveBlur.hpp
         lib/ProgressiveBlur.cpp
@@ -70,6 +78,9 @@ target_link_libraries(XITRIXUIKit PUBLIC UIKitCore)
 
 option(UIKIT_BUILD_TESTS "Build UIKit regression tests" OFF)
 if (UIKIT_BUILD_TESTS)
+    add_executable(NXKitButtonTests tests/UIButtonTests.cpp)
+    target_link_libraries(NXKitButtonTests PRIVATE Xitrix::UIKit)
+    add_test(NAME NXKitButtonTests COMMAND NXKitButtonTests)
     add_executable(NXKitControlScrollArbitrationTests tests/ControlScrollArbitrationTests.cpp)
     target_link_libraries(NXKitControlScrollArbitrationTests PRIVATE Xitrix::UIKit)
     add_test(NAME NXKitControlScrollArbitrationTests COMMAND NXKitControlScrollArbitrationTests)

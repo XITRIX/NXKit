@@ -97,7 +97,9 @@ bool UIControl::beginTracking(const std::shared_ptr<UITouch>&, const std::shared
 bool UIControl::continueTracking(const std::shared_ptr<UITouch>&, const std::shared_ptr<UIEvent>&) { return true; }
 void UIControl::endTracking(const std::shared_ptr<UITouch>&, const std::shared_ptr<UIEvent>&) {}
 void UIControl::clearTracking() {
-    ++_trackingGeneration; _tracking=false; _touchInside=false; _trackingTouch.reset(); _trackingEvent.reset(); setHighlighted(false);
+    // UIKit retains the last containment result after release/cancellation;
+    // isTracking alone describes whether a contact is still active.
+    ++_trackingGeneration; _tracking=false; _trackingTouch.reset(); _trackingEvent.reset(); setHighlighted(false);
 }
 void UIControl::cancelTracking(const std::shared_ptr<UIEvent>& event) {
     if (!_tracking) return;
@@ -119,7 +121,7 @@ void UIControl::moveTouch(const std::shared_ptr<UITouch>& touch, const std::shar
     if (!_tracking || _trackingTouch!=touch) return;
     if (!isActionDispatchAllowed()) { cancelTracking(event); return; }
     const bool wasInside=_touchInside;
-    _touchInside=point(touch->locationIn(shared_from_this()),event.get());
+    _touchInside=trackingContainsPoint(touch->locationIn(shared_from_this()),event.get());
     const auto generation=_trackingGeneration;
     const bool keepTracking=continueTracking(touch,event);
     if (_trackingGeneration!=generation || !_tracking) return;
@@ -133,7 +135,7 @@ void UIControl::moveTouch(const std::shared_ptr<UITouch>& touch, const std::shar
 void UIControl::endTouch(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIEvent>& event, bool allowDeferral) {
     if (!_tracking || _trackingTouch!=touch) return;
     if (!isActionDispatchAllowed()) { cancelTracking(event); return; }
-    _touchInside=point(touch->locationIn(shared_from_this()),event.get());
+    _touchInside=trackingContainsPoint(touch->locationIn(shared_from_this()),event.get());
     _trackingEvent=event;
     if (allowDeferral && deferEndTracking(touch,event)) return;
     if (!_tracking || _trackingTouch!=touch) return;
@@ -221,6 +223,7 @@ void UIControl::sendAction(const std::string& action, const std::shared_ptr<UIRe
 }
 void UIControl::dispatch(UIControlEvent events, const std::shared_ptr<UIEvent>& event) {
     const auto retained=shared_from_this();
+    willDispatchControlEvents(events,event);
     const auto handlers=_handlers;
     const auto legacy=primaryAction;
     for (const auto& h:handlers) if (contains(h.events,events)) {
@@ -230,6 +233,7 @@ void UIControl::dispatch(UIControlEvent events, const std::shared_ptr<UIEvent>& 
     if (legacy && contains(events,UIControlEvent::primaryActionTriggered)) sendAction(*legacy);
 }
 void UIControl::sendActions(UIControlEvent events) { dispatch(events,nullptr); }
+bool UIControl::hasPrimaryActionForPress() const { return contains(allControlEvents(),UIControlEvent::primaryActionTriggered); }
 void UIControl::performPrimaryAction() {
     // Explicit programmatic dispatch, like sendActions. Input paths check
     // enabled/interaction gates before calling it.
@@ -248,9 +252,9 @@ void UIControl::pressesEnded(std::set<std::shared_ptr<UIPress>> presses, std::sh
         if (press->type()!=UIPressType::select) continue;
         bool repeatable=primaryAction && primaryAction->repeatBehavior()==UIMenuElementRepeatBehavior::repeatable;
         for (const auto& h:_handlers) if (h.action && contains(h.events,UIControlEvent::primaryActionTriggered) && h.action->repeatBehavior()==UIMenuElementRepeatBehavior::repeatable) repeatable=true;
-        const bool perform=isEnabled() && isActionDispatchAllowed() && isHighlighted() && contains(allControlEvents(),UIControlEvent::primaryActionTriggered) && (!press->isRepeat() || repeatable);
+        const bool perform=isEnabled() && isActionDispatchAllowed() && isHighlighted() && hasPrimaryActionForPress() && (!press->isRepeat() || repeatable);
         if (!press->isRepeat()) { _selectPressActive=false; setHighlighted(false); }
-        if (perform) { press->_isHandled=true; unhandled.erase(press); performPrimaryAction(); }
+        if (perform) { press->_isHandled=true; unhandled.erase(press); performPrimaryActionFromPress(); }
     }
     if (!unhandled.empty()) UIView::pressesEnded(std::move(unhandled),std::move(event));
 }

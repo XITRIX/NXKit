@@ -29,7 +29,7 @@ public:
             auto row=new_shared<UIButton>();row->setText(names[i]);row->primaryAction=UIAction(names[i],[push,mode=modes[i]]{push(mode);});addSubview(row);
             registerSelectableRow(row);
         }
-        for(size_t i=0;i<24;++i){auto label=new_shared<UILabel>();label->setText(i==0?"Scroll slowly and release halfway to test settling.":"Content row "+std::to_string(i));label->setTextColor(UIColor::secondaryLabel);addSubview(label);}
+        for(size_t i=0;i<24;++i){auto label=new_shared<UILabel>();if(i==0){label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);}label->setText(i==0?"Scroll slowly and release halfway to test settling.":"Content row "+std::to_string(i));label->setTextColor(UIColor::secondaryLabel);addSubview(label);}
     }
     void layoutSubviews()override {
         NXFloat y=8;for(const auto& row:subviews()){row->setFrame({16,y,std::max(0.f,bounds().width()-32),48});y+=52;}
@@ -68,7 +68,7 @@ private:
         const auto column=std::min(680.f,std::max(0.f,bounds().width()-safeAreaInsets().left-safeAreaInsets().right-32));
         const auto x=(bounds().width()-column)*.5f;NXFloat y=8;
         auto text=[&](const std::string& value,GlassScreenTypography::Style style,UIColor color=UIColor::label) {
-            auto label=new_shared<UILabel>();label->setText(value);GlassScreenTypography::apply(label,style);label->setTextColor(color);label->setUserInteractionEnabled(false);
+            auto label=new_shared<UILabel>();label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);label->setText(value);GlassScreenTypography::apply(label,style);label->setTextColor(color);label->setUserInteractionEnabled(false);
             const auto height=std::max(24.f,label->sizeThatFits({std::max(1.f,column-32),1000}).height);
             label->setFrame({x+16,y,std::max(0.f,column-32),height});_content->addSubview(label);y+=height+12;
         };

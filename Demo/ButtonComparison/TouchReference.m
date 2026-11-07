@@ -1,0 +1,19 @@
+// Native UIButton action oracle using real XCUITest-delivered OS taps.
+#import <UIKit/UIKit.h>
+@interface ButtonTouchController:UIViewController
+@property NSMutableArray *events;
+@end
+@implementation ButtonTouchController
+- (void)record:(NSString *)kind button:(UIButton *)button{[self.events addObject:@{@"id":button.accessibilityIdentifier,@"kind":kind,@"selected":@(button.selected),@"enabled":@(button.enabled),@"highlighted":@(button.highlighted),@"held":@(button.held),@"title":button.configuration.title?:@"nil"}];NSString *p=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"button-touch.json"];[[NSJSONSerialization dataWithJSONObject:self.events options:0 error:nil]writeToFile:p atomically:YES];}
+- (void)viewDidLoad{[super viewDidLoad];self.events=[NSMutableArray new];self.view.backgroundColor=UIColor.systemBackgroundColor;for(NSInteger action=0;action<2;action++)for(NSInteger toggle=0;toggle<2;toggle++){
+ NSString *identifier=[NSString stringWithFormat:@"action%ld-toggle%ld",(long)action,(long)toggle];UIButtonConfiguration *config=UIButtonConfiguration.filledButtonConfiguration;config.title=identifier;UIAction *primary=action?[UIAction actionWithTitle:@"Action title" image:nil identifier:nil handler:^(__kindof UIAction *a){[self record:@"factoryAction" button:(UIButton *)a.sender];}]:nil;UIButton *b=[UIButton buttonWithConfiguration:config primaryAction:primary];b.changesSelectionAsPrimaryAction=toggle;b.frame=CGRectMake(40,110+(action*2+toggle)*65,300,50);b.accessibilityIdentifier=identifier;[b addAction:[UIAction actionWithHandler:^(__kindof UIAction *a){[self record:@"touchUpInside" button:(UIButton *)a.sender];}]forControlEvents:UIControlEventTouchUpInside];[b addAction:[UIAction actionWithHandler:^(__kindof UIAction *a){[self record:@"primary" button:(UIButton *)a.sender];}]forControlEvents:UIControlEventPrimaryActionTriggered];[b addAction:[UIAction actionWithHandler:^(__kindof UIAction *a){[self record:@"valueChanged" button:(UIButton *)a.sender];}]forControlEvents:UIControlEventValueChanged];[self.view addSubview:b];
+ }
+ UIButtonConfiguration *c=UIButtonConfiguration.filledButtonConfiguration;c.title=@"menu";UIButton *b=[UIButton buttonWithConfiguration:c primaryAction:nil];b.frame=CGRectMake(40,400,300,50);b.accessibilityIdentifier=@"menu";b.showsMenuAsPrimaryAction=YES;b.changesSelectionAsPrimaryAction=YES;UIAction *one=[UIAction actionWithTitle:@"One" image:nil identifier:@"one" handler:^(__kindof UIAction *a){[self record:@"menuOne" button:b];}];one.state=UIMenuElementStateOn;UIAction *two=[UIAction actionWithTitle:@"Two" image:nil identifier:@"two" handler:^(__kindof UIAction *a){[self record:@"menuTwo" button:b];}];b.menu=[UIMenu menuWithTitle:@"Choices" children:@[one,two]];[b addAction:[UIAction actionWithHandler:^(__kindof UIAction *a){[self record:@"menuPrimary" button:b];}]forControlEvents:UIControlEventPrimaryActionTriggered];[self.view addSubview:b];
+}
+@end
+@interface ButtonTouchApp:UIResponder<UIApplicationDelegate,UIWindowSceneDelegate>@property(nonatomic,strong) UIWindow *window;@end
+@implementation ButtonTouchApp
+- (UISceneConfiguration *)application:(UIApplication *)a configurationForConnectingSceneSession:(UISceneSession *)s options:(UISceneConnectionOptions *)o{UISceneConfiguration *c=[[UISceneConfiguration alloc]initWithName:@"Button touches" sessionRole:s.role];c.delegateClass=ButtonTouchApp.class;return c;}
+- (void)scene:(UIScene *)s willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)o{self.window=[[UIWindow alloc]initWithWindowScene:(id)s];self.window.rootViewController=[ButtonTouchController new];[self.window makeKeyAndVisible];}
+@end
+int main(int argc,char **argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(ButtonTouchApp.class));}}

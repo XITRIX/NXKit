@@ -242,6 +242,7 @@ void UIGestureRecognizer::setEnabled(bool enabled) {
 }
 
 void UIGestureRecognizer::cancelForUnavailableView() {
+    didBecomeUnavailable();
     if (_allTouches.empty() && _allPresses.empty() && !_pendingRecognition) return;
     _attemptCancelled = true;
     if (_state == UIGestureRecognizerState::began || _state == UIGestureRecognizerState::changed)

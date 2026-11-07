@@ -1,0 +1,10 @@
+[
+  {
+    "id": "menu-keep-light",
+    "mode": 1,
+    "styles": [
+      "glass"
+    ],
+    "scenario": "menu_keep"
+  }
+]

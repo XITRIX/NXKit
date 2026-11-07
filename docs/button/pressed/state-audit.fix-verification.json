@@ -1,0 +1,220 @@
+{
+  "scope": "Bounded source-rule verification of the eight prior failing native color cases; no NXKit binary, raster or animation execution",
+  "capturedAtUTC": "2026-11-07T16:05:13.899815+00:00",
+  "source": "UIKit/lib/UIButton.cpp",
+  "sourceSHA256": "7124145a910e0c6f2cc998a3949954bc4ffc34d097f34adaa25f494cd9688e2d",
+  "currentResolverSHA256": "2f76107f40a7108dd8adb6fb48a170032595c1d6acccaf970a3d8ab76417bda4",
+  "frozenBaselineReport": "docs/button/pressed/state-audit.json",
+  "frozenBaselineReportSHA256": "7fc92e845234ab012519ad138ba640acba9a73d39138b9a8af127597b1e8509d",
+  "nativeInput": "docs/button/native/configuration.json.gz",
+  "nativeInputSHA256": "5a9e31e55996f7e2c1d302138fc1dc7af03f4f3153ff66d572339e50e63686b0",
+  "checkedSourceExpressions": {
+    "selectedRegularGlassForcesWhiteRegardlessOfBaseForeground": "if((kind==Factory::prominentGlass&&!c.baseForegroundColor())||(kind==Factory::glass&&isSelected()))fg=UIColor::white;",
+    "darkGrayCustomForegroundUsesPointOneWhiteOverlay": "kind==Factory::gray&&c.baseForegroundColor()?.1f:.2f"
+  },
+  "componentTolerance": 0.00393156862745098,
+  "checkedComparisonCount": 8,
+  "matchingComparisonCount": 8,
+  "remainingFailureCount": 0,
+  "cases": [
+    {
+      "case": {
+        "style": "glass",
+        "mode": 1,
+        "field": 0,
+        "state": 2
+      },
+      "nativeJSONPointer": "/custom/162/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 0,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "glass",
+        "mode": 1,
+        "field": 2,
+        "state": 2
+      },
+      "nativeJSONPointer": "/custom/170/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 0,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "gray",
+        "mode": 2,
+        "field": 0,
+        "state": 1
+      },
+      "nativeJSONPointer": "/custom/281/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1.0,
+        0.10196078431372549,
+        0.10196078431372549,
+        1.0
+      ],
+      "maxComponentDelta": 0.0019607843137254832,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "gray",
+        "mode": 2,
+        "field": 2,
+        "state": 1
+      },
+      "nativeJSONPointer": "/custom/289/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1.0,
+        0.10196078431372549,
+        0.10196078431372549,
+        1.0
+      ],
+      "maxComponentDelta": 0.0019607843137254832,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "bordered",
+        "mode": 2,
+        "field": 0,
+        "state": 1
+      },
+      "nativeJSONPointer": "/custom/341/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1.0,
+        0.10196078431372549,
+        0.10196078431372549,
+        1.0
+      ],
+      "maxComponentDelta": 0.0019607843137254832,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "bordered",
+        "mode": 2,
+        "field": 2,
+        "state": 1
+      },
+      "nativeJSONPointer": "/custom/349/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1.0,
+        0.10196078431372549,
+        0.10196078431372549,
+        1.0
+      ],
+      "maxComponentDelta": 0.0019607843137254832,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "glass",
+        "mode": 2,
+        "field": 0,
+        "state": 2
+      },
+      "nativeJSONPointer": "/custom/402/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 0,
+      "matches": true
+    },
+    {
+      "case": {
+        "style": "glass",
+        "mode": 2,
+        "field": 2,
+        "state": 2
+      },
+      "nativeJSONPointer": "/custom/410/metrics/titleColor",
+      "nativeRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "currentSourceRuleRGBA": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 0,
+      "matches": true
+    }
+  ],
+  "remainingFollowUps": [
+    {
+      "area": "UIImage metadata copy behavior",
+      "evidence": "docs/button/native/image-geometry-v2.json.gz /metricCopies/0 and /metricCopies/1",
+      "status": "Separate from color fixes: retained native evidence shows custom baseline preservation after symbol reconfiguration and nonnull raster reconfiguration; requires implementation/regression follow-up."
+    },
+    {
+      "area": "keepsMenuPresented",
+      "status": "Retain existing overlay/scroll/focus and avoid redispatching menuActionTriggered; exact continued-presentation ordering needs a native probe."
+    },
+    {
+      "area": "Additional state channels",
+      "status": "Native subtitle/activity/indicator colors, arbitrary combined classic states and selection-update overrides remain outside this bounded color verification."
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "tracking-plain-48x48",
+    "mode": 1,
+    "styles": [
+      "plain"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 48,
+    "height": 48,
+    "expectedContacts": 3
+  },
+  {
+    "id": "tracking-glass-48x48",
+    "mode": 1,
+    "styles": [
+      "glass"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 48,
+    "height": 48,
+    "expectedContacts": 3
+  },
+  {
+    "id": "tracking-plain-171x48",
+    "mode": 1,
+    "styles": [
+      "plain"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 171,
+    "height": 48,
+    "expectedContacts": 3
+  },
+  {
+    "id": "tracking-glass-171x48",
+    "mode": 1,
+    "styles": [
+      "glass"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 171,
+    "height": 48,
+    "expectedContacts": 3
+  },
+  {
+    "id": "tracking-plain-200x80",
+    "mode": 1,
+    "styles": [
+      "plain"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 200,
+    "height": 80,
+    "expectedContacts": 3
+  },
+  {
+    "id": "tracking-glass-200x80",
+    "mode": 1,
+    "styles": [
+      "glass"
+    ],
+    "scenario": "tracking_boundary",
+    "centered": true,
+    "width": 200,
+    "height": 80,
+    "expectedContacts": 3
+  },
+  {
+    "id": "menu-keep-light",
+    "mode": 1,
+    "styles": [
+      "glass"
+    ],
+    "scenario": "menu_keep"
+  }
+]

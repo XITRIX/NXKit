@@ -1,0 +1,278 @@
+{
+  "scope": "Read-only source-policy analysis, not an executed NXKit state/raster/animation comparison",
+  "source": "UIKit/lib/UIButton.cpp",
+  "sourceSHA256AtAnalysis": "dd60179f71941319cd2181bce1052283e0f8e9dee5cacc085b07bf1bfad395d6",
+  "modeledResolverSnapshot": "docs/button/pressed/state-audit.resolver.cpp",
+  "modeledResolverSHA256": "a9123881956a0ce56d8622f08f1113a15e67c19e6546565c8e5c27b76182a469",
+  "sourceSnapshotMatchesCurrentResolver": true,
+  "nativeInputs": {
+    "configuration.json.gz": "5a9e31e55996f7e2c1d302138fc1dc7af03f4f3153ff66d572339e50e63686b0",
+    "glass-state-summary.json": "827318dd514e3d6487b9860adb1f0790f97ec0a488438706a602b46df441c1a8",
+    "glass-state-extras.json": "40fb9c01fbef1eeeace6af35752a92569077eb1c806064e7fc335dc6617a1fa9",
+    "semantics.json": "280ed16ca17a499364c545e112f4c9c425fd201c3dcee4b12e734f6f2067ee7a"
+  },
+  "componentTolerance": 0.00393156862745098,
+  "comparisonCount": 3232,
+  "mismatchCount": 8,
+  "mismatchGroups": [
+    {
+      "style": "glass",
+      "mode": 1,
+      "state": 2,
+      "field": 0,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "glass",
+      "mode": 1,
+      "state": 2,
+      "field": 2,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "gray",
+      "mode": 2,
+      "state": 1,
+      "field": 0,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "gray",
+      "mode": 2,
+      "state": 1,
+      "field": 2,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "bordered",
+      "mode": 2,
+      "state": 1,
+      "field": 0,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "bordered",
+      "mode": 2,
+      "state": 1,
+      "field": 2,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "glass",
+      "mode": 2,
+      "state": 2,
+      "field": 0,
+      "channel": "titleColor",
+      "count": 1
+    },
+    {
+      "style": "glass",
+      "mode": 2,
+      "state": 2,
+      "field": 2,
+      "channel": "titleColor",
+      "count": 1
+    }
+  ],
+  "mismatches": [
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "glass",
+        "mode": 1,
+        "field": 0,
+        "state": 2
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "native": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "glass",
+        "mode": 1,
+        "field": 2,
+        "state": 2
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "native": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "gray",
+        "mode": 2,
+        "field": 0,
+        "state": 1
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1.0,
+        0.2,
+        0.2,
+        1.0
+      ],
+      "native": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "maxComponentDelta": 0.1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "gray",
+        "mode": 2,
+        "field": 2,
+        "state": 1
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1.0,
+        0.2,
+        0.2,
+        1.0
+      ],
+      "native": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "maxComponentDelta": 0.1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "bordered",
+        "mode": 2,
+        "field": 0,
+        "state": 1
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1.0,
+        0.2,
+        0.2,
+        1.0
+      ],
+      "native": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "maxComponentDelta": 0.1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "bordered",
+        "mode": 2,
+        "field": 2,
+        "state": 1
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1.0,
+        0.2,
+        0.2,
+        1.0
+      ],
+      "native": [
+        1,
+        0.1,
+        0.1,
+        1
+      ],
+      "maxComponentDelta": 0.1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "glass",
+        "mode": 2,
+        "field": 0,
+        "state": 2
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "native": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 1
+    },
+    {
+      "section": "configuration.custom",
+      "case": {
+        "style": "glass",
+        "mode": 2,
+        "field": 2,
+        "state": 2
+      },
+      "channel": "titleColor",
+      "modeledProduction": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "native": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxComponentDelta": 1
+    }
+  ],
+  "excludedAbsentProperties": "titleColor without title; imageTint without image. Native leaves inactive properties at unrelated defaults.",
+  "unmeasured": [
+    "subtitle foreground",
+    "activity/indicator foreground",
+    "arbitrary combined classic state flags",
+    "selection-update overrides",
+    "physical press motion",
+    "runtime rendering after callback reentrancy"
+  ]
+}

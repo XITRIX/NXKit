@@ -1,0 +1,8 @@
+{
+  "test": "-[ButtonUITests testButtons]",
+  "result": "passed",
+  "failures": 0,
+  "durationSeconds": 22.754,
+  "retainedLogSHA256": "af68183ea94ba8be370f37c00cc2efe75e41dabed68a21adaff5c874d637e794",
+  "rea": "cleanup_incomplete; no successful evidence receipt"
+}

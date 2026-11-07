@@ -58,7 +58,7 @@ UIColor UIColor::placeholderText = UIColorThemed(UIColor(0x3c3c434c), UIColor(0x
 // Fill
 UIColor UIColor::systemFill = UIColorThemed(UIColor(0x33787880), UIColor(0x5c787880), "systemFill");
 UIColor UIColor::secondarySystemFill = UIColorThemed(UIColor(0x29787880), UIColor(0x52787880), "secondarySystemFill");
-UIColor UIColor::tertiarySystemFill = UIColorThemed(UIColor(0x1f767680), UIColor(0x3d767680), "tertiarySystemFill");
+UIColor UIColor::tertiarySystemFill = UIColorThemed(UIColor(0x1f787880), UIColor(0x3d787880), "tertiarySystemFill");
 UIColor UIColor::quaternarySystemFill = UIColorThemed(UIColor(0x14747480), UIColor(0x2e767680), "quaternarySystemFill");
 
 // Standard content background

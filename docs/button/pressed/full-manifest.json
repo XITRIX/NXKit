@@ -1,0 +1,383 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "cases": [
+    {
+      "id": "hold-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "staticAudit": true
+    },
+    {
+      "id": "drag_outside-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "drag_outside"
+    },
+    {
+      "id": "drag_reenter-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "drag_reenter"
+    },
+    {
+      "id": "cancel_remove-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "cancel_remove"
+    },
+    {
+      "id": "hold-selected-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "selected": true
+    },
+    {
+      "id": "hold-toggle-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "toggle": true
+    },
+    {
+      "id": "hold-disabled-light",
+      "mode": 1,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "disabled": true
+    },
+    {
+      "id": "hold-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold"
+    },
+    {
+      "id": "drag_outside-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "drag_outside"
+    },
+    {
+      "id": "drag_reenter-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "drag_reenter"
+    },
+    {
+      "id": "cancel_remove-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "cancel_remove"
+    },
+    {
+      "id": "hold-selected-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "selected": true
+    },
+    {
+      "id": "hold-toggle-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "toggle": true
+    },
+    {
+      "id": "hold-disabled-dark",
+      "mode": 2,
+      "styles": [
+        "plain",
+        "gray",
+        "tinted",
+        "filled",
+        "borderless",
+        "bordered",
+        "borderedTinted",
+        "borderedProminent",
+        "glass",
+        "prominentGlass",
+        "clearGlass",
+        "prominentClearGlass"
+      ],
+      "scenario": "hold",
+      "disabled": true
+    }
+  ],
+  "sourceSHA256": {
+    "PressedReference.m": "67e07ba9a9c61c2375ef06831850bf2698df47f0230dc1955d5e72f5e2f914a2",
+    "PressedUITests.m": "41556ecde84bb57054896ca710c00993999899834d589ad1406ded3cb8ba07e4"
+  },
+  "xcodebuildExit": 0,
+  "traces": [
+    {
+      "id": "hold-light",
+      "traceSHA256": "3c2e2aa1c35083e7d2b892664bb00c713c40dbb85c3b81c04069304d4230ae0c",
+      "frames": 664,
+      "events": 84,
+      "staticMatrix": 384
+    },
+    {
+      "id": "drag_outside-light",
+      "traceSHA256": "c2e9e2b96b84ddd33fbf0d5d4795879bb5ae0fcf0dd0ea1fb4b23b5d047356e2",
+      "frames": 664,
+      "events": 933,
+      "staticMatrix": 0
+    },
+    {
+      "id": "drag_reenter-light",
+      "traceSHA256": "34edd285426407d556b540b837cb3b21a63ff9d366768e2e5c262071e69925c6",
+      "frames": 679,
+      "events": 1506,
+      "staticMatrix": 0
+    },
+    {
+      "id": "cancel_remove-light",
+      "traceSHA256": "5109c4cf7651fcca38ccc3e713ae07b413f727a92cfca6796e94d07716730bfc",
+      "frames": 587,
+      "events": 63,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-selected-light",
+      "traceSHA256": "6e1e6aefb298fe58eb62dfe9c3e5cbdef4baad7b60d9847d724835683100fe7b",
+      "frames": 668,
+      "events": 84,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-toggle-light",
+      "traceSHA256": "f97311c58603353e9b5c3925d0104cafac30543d50e960183bca387de614892e",
+      "frames": 666,
+      "events": 84,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-disabled-light",
+      "traceSHA256": "e1f361bfb4b7fd714e62f1858d2ac1742b50d03e67dbc92dc7ee2c0efaba8a1d",
+      "frames": 634,
+      "events": 51,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-dark",
+      "traceSHA256": "31333406bbb4ab391bce8c4b60e56f857a43bf3748eeffbf5da4bda42ea2f82d",
+      "frames": 668,
+      "events": 84,
+      "staticMatrix": 0
+    },
+    {
+      "id": "drag_outside-dark",
+      "traceSHA256": "fb07440ec99772ea3b9691794a681f8888e887ca21bb796dc96dfb90bee83e3d",
+      "frames": 677,
+      "events": 948,
+      "staticMatrix": 0
+    },
+    {
+      "id": "drag_reenter-dark",
+      "traceSHA256": "d411e29ffdf152ddfd9a589e7b0e40c57136f6d3d2d47514b7cb1d9dd7653bf5",
+      "frames": 680,
+      "events": 1512,
+      "staticMatrix": 0
+    },
+    {
+      "id": "cancel_remove-dark",
+      "traceSHA256": "113342176ed6668591604140545e8f5c6dc23b55e5e50b3fada9181571d66de9",
+      "frames": 620,
+      "events": 63,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-selected-dark",
+      "traceSHA256": "34f8f1641a34fa93914df5ad5354df8dcbee84e77cd03c9a013af42a0a21d6c0",
+      "frames": 669,
+      "events": 84,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-toggle-dark",
+      "traceSHA256": "3838c83bce4315b0bdc75159e6806e4c353e88aafd413e0cb9d77233c61921b5",
+      "frames": 661,
+      "events": 84,
+      "staticMatrix": 0
+    },
+    {
+      "id": "hold-disabled-dark",
+      "traceSHA256": "61f5870e1ca16c93434f34623ca45bfb1d41f68cd23f519fdc2496af938083a3",
+      "frames": 643,
+      "events": 51,
+      "staticMatrix": 0
+    }
+  ]
+}

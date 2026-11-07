@@ -6,6 +6,8 @@
 #include <UIPress.h>
 #include <UIPressesEvent.h>
 #include <UIScrollView.h>
+#include <UIHoverGestureRecognizer.h>
+#include <UIEvent.h>
 #include <SkiaCtx.h>
 
 #include <algorithm>
@@ -189,7 +191,8 @@ std::vector<std::weak_ptr<UIGestureRecognizer>> getRecognizerHierachyFromView(st
     std::vector<std::weak_ptr<UIGestureRecognizer>> recognizers;
     while (view) {
         for (const auto& recognizer : *view->gestureRecognizers())
-            recognizers.push_back(recognizer);
+            if (!std::dynamic_pointer_cast<UIHoverGestureRecognizer>(recognizer))
+                recognizers.push_back(recognizer);
         view = view->superview().lock();
     }
 
@@ -264,12 +267,48 @@ std::shared_ptr<UIView> UIWindow::focusRootView() {
 }
 
 void UIWindow::sendEvent(const std::shared_ptr<UIEvent>& event) {
+    if (!event) return;
+    if (const auto hover = std::dynamic_pointer_cast<UIHoverEvent>(event)) {
+        sendHoverEvent(hover);
+        return;
+    }
     focusSystem()->sendEvent(event);
 
     if (auto pevent = std::dynamic_pointer_cast<UIPressesEvent>(event)) {
         sendPressEvent(pevent);
     } else {
         sendTouchEvent(event);
+    }
+}
+
+void UIWindow::sendHoverEvent(const std::shared_ptr<UIHoverEvent>& event) {
+    // UIKit pauses hover during a mouse-button contact; it does not turn the
+    // pointer into a touch, nor end/rebegin every active hover for a click.
+    if (event->areButtonsPressed()) return;
+    const auto owner = shared_from_base<UIWindow>();
+    std::vector<std::shared_ptr<UIHoverGestureRecognizer>> next;
+    auto hit = event->isPointerPresent() ? hitTest(event->location(), event.get()) : nullptr;
+    for (auto candidate = hit; candidate; candidate = candidate->superview().lock()) {
+        const auto recognizers = *candidate->gestureRecognizers();
+        for (const auto& recognizer: recognizers)
+            if (const auto hover = std::dynamic_pointer_cast<UIHoverGestureRecognizer>(recognizer);
+                hover && hover->isEnabled()) next.push_back(hover);
+    }
+    const auto previous = _hoverRecognizers;
+    _hoverRecognizers.clear();
+    for (const auto& hover: next) _hoverRecognizers.push_back(hover);
+    for (const auto& weak: previous)
+        if (const auto hover = weak.lock(); hover
+            && std::find(next.begin(), next.end(), hover) == next.end())
+            hover->updateHover(false, event->location(), owner, event);
+    for (const auto& hover: next) {
+        const auto attached = hover->view().lock();
+        // Earlier callbacks may remove/reparent/hide this recognizer's view.
+        bool available = attached && attached->window() == owner && hover->isEnabled();
+        for (auto ancestor = attached; available && ancestor; ancestor = ancestor->superview().lock())
+            available = !ancestor->isHidden() && ancestor->alpha() >= .01f
+                && ancestor->isUserInteractionEnabled();
+        if (available) hover->updateHover(true, event->location(), owner, event);
     }
 }
 

@@ -6,6 +6,8 @@
 
 namespace NXKit {
 
+namespace Internal { class BackdropInteractionAccess; }
+
 enum class UITouchPhase;
 class CABackdropEffectLayer;
 class UIBlurEffect;
@@ -49,6 +51,8 @@ public:
 
 private:
     friend class GlassInteractionTestHarness;
+    friend class Internal::BackdropInteractionAccess;
+    void interactionDidBecomeUnavailable() override;
     std::shared_ptr<UITraitCollection> traitsForSubviews() const override;
     void _configureAppearance(bool propagateTraits = true);
     void _updateAppearance(std::optional<NXFloat> luminance, bool propagateTraits = true);
@@ -56,6 +60,8 @@ private:
     std::optional<NXFloat> _backdropLuminance;
     struct InteractionState;
     void _configureInteraction();
+    void _setControlManagedInteraction(bool managed);
+    void _setInteractionPressed(bool pressed);
     void _handleGlassTouch(UITouchPhase phase, const std::shared_ptr<UITouch>& touch);
     void _advanceInteraction(double seconds);
     void _wakeInteraction();

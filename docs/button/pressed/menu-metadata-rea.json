@@ -1,0 +1,1027 @@
+{
+  "result": {
+    "manifest": {
+      "rea_version": "4.0.1",
+      "provider_version": "3",
+      "platform": "darwin",
+      "architecture": "arm64",
+      "pty_backend": "node-pty",
+      "started_at": "2026-11-07T16:32:35.491Z",
+      "completed_at": "2026-11-07T16:32:51.977Z",
+      "scenario": {
+        "executable": "/usr/bin/python3",
+        "arguments": [
+          "/Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/capture-menu-metadata.py",
+          "3F494163-D29F-446D-9379-20EBA1E70C53",
+          "/private/tmp/nxkit-button-menu-metadata"
+        ],
+        "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+        "environment": {},
+        "filesystem_observation_paths": [],
+        "terminal": {
+          "columns": 80,
+          "rows": 24,
+          "scrollback": 1000
+        },
+        "events": [],
+        "timeout_ms": 120000,
+        "idle_timeout_ms": 90000,
+        "settle_ms": 100,
+        "limits": {
+          "output_bytes": 4000,
+          "files": 10,
+          "file_bytes": 6000,
+          "processes": 32,
+          "filesystem_depth": 1
+        },
+        "normalization": {
+          "paths": false,
+          "pids": true,
+          "ports": true,
+          "time_bucket_ms": 10,
+          "patterns": []
+        },
+        "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2"
+      },
+      "comparison_contract": {
+        "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+        "environment": {},
+        "ambient_environment": "unknown",
+        "filesystem_observation_paths": [],
+        "terminal": {
+          "columns": 80,
+          "rows": 24,
+          "scrollback": 1000
+        },
+        "events": [],
+        "timeout_ms": 120000,
+        "idle_timeout_ms": 90000,
+        "settle_ms": 100,
+        "limits": {
+          "output_bytes": 4000,
+          "files": 10,
+          "file_bytes": 6000,
+          "processes": 32,
+          "filesystem_depth": 1
+        },
+        "normalization": {
+          "paths": false,
+          "pids": true,
+          "ports": true,
+          "time_bucket_ms": 10,
+          "patterns": []
+        }
+      },
+      "full_scenario_sha256": "1ef9290a5437e85c6c72d75e5ed035994d670dd8973e244d2ac79d3e05fcdb1f",
+      "comparison_contract_sha256": "3db8a79066f8256de39e2b9d1f9e47eec4d01fabb00f0b407953443f99086777",
+      "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2",
+      "normalization_sha256": "5c58aa1aa890197f15f9c59ef755d01120e6e07f356fa1ef2f20787e63b6fa87"
+    },
+    "normalization": {
+      "paths": false,
+      "pids": true,
+      "ports": true,
+      "time_bucket_ms": 10,
+      "patterns": []
+    },
+    "frames": [
+      {
+        "sequence": 0,
+        "at_ms": 6150,
+        "data": "/private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app: replacing existing signature\r\n"
+      },
+      {
+        "sequence": 1,
+        "at_ms": 12680,
+        "data": "org.nxkit.ButtonMenuMetadata: 7762\r\n"
+      },
+      {
+        "sequence": 2,
+        "at_ms": 16190,
+        "data": "{\"device\": \"3F494163-D29F-446D-9379-20EBA1E70C53\", \"sourceSHA256\": \"88aec6efb6e988cff830315ef0735942be7c48e08e7f1787e8dfe160f3114b96\", \"traceSHA256\": \"d8439c24d1e697f411092584a59c24d0726a49f01aee0ce2633472f04275a509\", \"os\": \"Version 27.0 (Build 24A434)\", \"rows\": 8}\r\n"
+      }
+    ],
+    "rendered_frames": [
+      {
+        "sequence": 0,
+        "at_ms": 6150,
+        "columns": 80,
+        "rows": 24,
+        "cursor_x": 0,
+        "cursor_y": 2,
+        "active_buffer": "normal",
+        "lines": [
+          "/private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app: replacing existi",
+          "ng signature                                                                    ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                ",
+          "                                                                                "
+        ],
+        "serialized_state": "/private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app: replacing existing signature\u001b[1B\u001b[12D"
+      }
+    ],
+    "interaction_events": [],
+    "exit": {
+      "code": 0,
+      "signal": 0,
+      "reason": "exited"
+    },
+    "settlement": {
+      "state": "alive_at_deadline",
+      "elapsed_ms": 260,
+      "cleanup_outcome": "cleaned"
+    },
+    "process_samples": [
+      {
+        "at_ms": 880,
+        "pid": 1,
+        "parent_pid": 2,
+        "command": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python /Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/capture-menu-metadata.py 3F494163-D29F-446D-9379-20EBA1E70C53 /private/tmp/nxkit-button-menu-metadata",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 990,
+        "pid": 3,
+        "parent_pid": 1,
+        "command": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -target arm64-apple-ios26.0-simulator -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -fobjc-arc -framework UIKit -framework QuartzCore -framework Foundation /private/tmp/nxkit-button-menu-metadata/MenuMetadataReference.m -o /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app/ButtonMenuMetadata",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 1090,
+        "pid": 4,
+        "parent_pid": 3,
+        "command": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-ios26.0.0-simulator -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=deprecated-objc-isa-usage -Werror=implicit-function-declaration -emit-obj -dumpdir /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app/ButtonMenuMetadata- -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name MenuMetadataReference.m -mrelocation-model pic -pic-level 2 -mframe-pointer=non-leaf -fno-strict-return -ffp-contract=on -fno-rounding-math -funwind-tables=1 -fobjc-msgsend-selector-stubs -fno-sized-deallocation -target-sdk-version=<port>.1 -fdepfile-entry=/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/SDKSettings.json -fvisibility-inlines-hidden-static-local-var -fno-modulemap-allow-subdirectory-search -fdefine-target-os-macros -fno-assume-unique-vtables -fno-modulemap-allow-subdirectory-search -enable-tlsdesc -target-cpu apple-m1 -target-feature +v8.5a -target-feature +aes -target-feature +altnzcv -target-feature +ccdp -target-feature +ccpp -target-feature +complxnum -target-feature +crc -target-feature +dotprod -target-feature +flagm -target-feature +fp-armv8 -target-feature +fp16fml -target-feature +fptoint -target-feature +fullfp16 -target-feature +jsconv -target-feature +lse -target-feature +neon -target-feature +pauth -target-feature +perfmon -target-feature +predres -target-feature +ras -target-feature +rcpc -target-feature +rdm -target-feature +sb -target-feature +sha2 -target-feature +sha3 -target-feature +specrestrict -target-feature +ssbs -target-abi darwinpcs -debugger-tuning=lldb -fdebug-compilation-dir=/Users/daniilvinogradov/Documents/Dev/NXKit -target-linker-version 1166.2 -fcoverage-compilation-dir=/Users/daniilvinogradov/Documents/Dev/NXKit -resource-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -I/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/usr/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/SubFrameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/Library/Frameworks -Wno-elaborated-enum-base -ferror-limit 19 -fmessage-length=<port> -stack-protector 1 -mdarwin-stkchk-strong-link -fblocks -fencode-extended-block-signature -fregister-global-dtors-with-atexit -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fobjc-runtime=ios-26.0.0 -fobjc-arc -fobjc-exceptions -fexceptions -fmax-type-align=<port> -fcommon -fcolor-diagnostics -clang-vendor-feature=+disableNonDependentMemberExprInCurrentInstantiation -fno-odr-hash-protocols -clang-vendor-feature=+enableAggressiveVLAFolding -clang-vendor-feature=+revert09abecef7bbf -clang-vendor-feature=+thisNoAlignAttr -clang-vendor-feature=+thisNoNullAttr -clang-vendor-feature=+disableAtImportPrivateFrameworkInImplementationError -Wno-error=allocator-wrappers -fdwarf2-cfi-asm -o /var/folders/r1/skwv4t4111v9z2q9lgk81mpj076blc/T/MenuMetadataReference-aa664d.o -x objective-c /private/tmp/nxkit-button-menu-metadata/MenuMetadataReference.m",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 4720,
+        "pid": 5,
+        "parent_pid": 3,
+        "command": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -no_deduplicate -dynamic -arch arm64 -platform_version ios-simulator 26.0.0 27.1 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -mllvm -enable-linkonceodr-outlining -o /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app/ButtonMenuMetadata -L/usr/local/lib -framework UIKit -framework QuartzCore -framework Foundation /var/folders/r1/skwv4t4111v9z2q9lgk81mpj076blc/T/MenuMetadataReference-aa664d.o -framework Foundation -lobjc -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.iossim.a",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 6010,
+        "pid": 6,
+        "parent_pid": 1,
+        "command": "codesign --force --sign - /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 6160,
+        "pid": 6,
+        "parent_pid": 1,
+        "command": "(codesign)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 6310,
+        "pid": 7,
+        "parent_pid": 1,
+        "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl install 3F494163-D29F-446D-9379-20EBA1E70C53 /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10000,
+        "pid": 7,
+        "parent_pid": 1,
+        "command": "(simctl)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10150,
+        "pid": 8,
+        "parent_pid": 1,
+        "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl get_app_container 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata data",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10150,
+        "pid": 9,
+        "parent_pid": 8,
+        "command": "(bash)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10720,
+        "pid": 8,
+        "parent_pid": 1,
+        "command": "(simctl)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10820,
+        "pid": 10,
+        "parent_pid": 1,
+        "command": "/bin/bash /Applications/Xcode.app/Contents/Developer/usr/bin/simctl launch --terminate-running-process 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10920,
+        "pid": 10,
+        "parent_pid": 1,
+        "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl launch --terminate-running-process 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10920,
+        "pid": 11,
+        "parent_pid": 10,
+        "command": "(bash)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 10920,
+        "pid": 12,
+        "parent_pid": 11,
+        "command": "(PlistBuddy)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 12610,
+        "pid": 10,
+        "parent_pid": 1,
+        "command": "(simctl)",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 13950,
+        "pid": 13,
+        "parent_pid": 1,
+        "command": "/bin/bash /Applications/Xcode.app/Contents/Developer/usr/bin/simctl terminate 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 14110,
+        "pid": 13,
+        "parent_pid": 1,
+        "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl terminate 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+        "process_group_id": 1,
+        "session_id": null
+      },
+      {
+        "at_ms": 14110,
+        "pid": 14,
+        "parent_pid": 13,
+        "command": "(bash)",
+        "process_group_id": 1,
+        "session_id": null
+      }
+    ],
+    "filesystem_checkpoints": [
+      {
+        "name": "before",
+        "at_ms": 0,
+        "files": [],
+        "effects": [],
+        "truncated": false
+      },
+      {
+        "name": "after_settlement",
+        "at_ms": 16486,
+        "files": [],
+        "effects": [],
+        "truncated": false
+      }
+    ],
+    "event_journal": [
+      {
+        "capture_order": 0,
+        "collection": "filesystem_checkpoints",
+        "index": 0
+      },
+      {
+        "capture_order": 1,
+        "collection": "process_samples",
+        "index": 0
+      },
+      {
+        "capture_order": 2,
+        "collection": "process_samples",
+        "index": 1
+      },
+      {
+        "capture_order": 3,
+        "collection": "process_samples",
+        "index": 2
+      },
+      {
+        "capture_order": 4,
+        "collection": "process_samples",
+        "index": 3
+      },
+      {
+        "capture_order": 5,
+        "collection": "process_samples",
+        "index": 4
+      },
+      {
+        "capture_order": 6,
+        "collection": "frames",
+        "index": 0
+      },
+      {
+        "capture_order": 7,
+        "collection": "rendered_frames",
+        "index": 0
+      },
+      {
+        "capture_order": 8,
+        "collection": "process_samples",
+        "index": 5
+      },
+      {
+        "capture_order": 9,
+        "collection": "process_samples",
+        "index": 6
+      },
+      {
+        "capture_order": 10,
+        "collection": "process_samples",
+        "index": 7
+      },
+      {
+        "capture_order": 11,
+        "collection": "process_samples",
+        "index": 8
+      },
+      {
+        "capture_order": 12,
+        "collection": "process_samples",
+        "index": 9
+      },
+      {
+        "capture_order": 13,
+        "collection": "process_samples",
+        "index": 10
+      },
+      {
+        "capture_order": 14,
+        "collection": "process_samples",
+        "index": 11
+      },
+      {
+        "capture_order": 15,
+        "collection": "process_samples",
+        "index": 12
+      },
+      {
+        "capture_order": 16,
+        "collection": "process_samples",
+        "index": 13
+      },
+      {
+        "capture_order": 17,
+        "collection": "process_samples",
+        "index": 14
+      },
+      {
+        "capture_order": 18,
+        "collection": "frames",
+        "index": 1
+      },
+      {
+        "capture_order": 19,
+        "collection": "process_samples",
+        "index": 15
+      },
+      {
+        "capture_order": 20,
+        "collection": "process_samples",
+        "index": 16
+      },
+      {
+        "capture_order": 21,
+        "collection": "process_samples",
+        "index": 17
+      },
+      {
+        "capture_order": 22,
+        "collection": "process_samples",
+        "index": 18
+      },
+      {
+        "capture_order": 23,
+        "collection": "frames",
+        "index": 2
+      },
+      {
+        "capture_order": 24,
+        "collection": "lifecycle",
+        "index": 0
+      },
+      {
+        "capture_order": 25,
+        "collection": "lifecycle",
+        "index": 1
+      },
+      {
+        "capture_order": 26,
+        "collection": "filesystem_checkpoints",
+        "index": 1
+      }
+    ],
+    "files_before": [],
+    "files_after": [],
+    "filesystem_effects": [],
+    "truncated": true,
+    "limitations": [
+      "Process trees are sampled and may omit short-lived descendants.",
+      "Filesystem observations are before/after snapshots, not syscall traces.",
+      "Inherited host environment variables are not recorded and may affect results.",
+      "No filesystem observation paths were selected; filesystem effects remain unknown."
+    ],
+    "residual_unknowns": [
+      {
+        "scope": "process",
+        "reason": "Process trees are sampled and may omit short-lived descendants."
+      },
+      {
+        "scope": "environment",
+        "reason": "Inherited host environment variables are not recorded."
+      },
+      {
+        "scope": "network",
+        "reason": "Network activity is not observed by this capture."
+      },
+      {
+        "scope": "filesystem",
+        "reason": "No filesystem observation paths were selected; filesystem effects remain unknown."
+      }
+    ],
+    "cleanup": {
+      "owned_process_group": "verified",
+      "temporary_root": "removed"
+    }
+  },
+  "evidence_id": "ev_d438c648435c9d622151df94caf8d5032c9ebe1fc35a211c0e56430bde5f68c3",
+  "evidence": {
+    "evidence_id": "ev_d438c648435c9d622151df94caf8d5032c9ebe1fc35a211c0e56430bde5f68c3",
+    "subject": null,
+    "provider": {
+      "id": "rea-process",
+      "name": "REA process capture",
+      "version": "3"
+    },
+    "predicate_type": "rea.process-capture",
+    "operation": "capture_process_scenario",
+    "parameters": {
+      "executable_name": "python3",
+      "argument_count": 3,
+      "event_count": 0,
+      "filesystem_observation_path_count": 0,
+      "normalization": {
+        "paths": false,
+        "pids": true,
+        "ports": true,
+        "time_bucket_ms": 10,
+        "patterns": []
+      }
+    },
+    "raw_result": null,
+    "normalized_result": {
+      "manifest": {
+        "rea_version": "4.0.1",
+        "provider_version": "3",
+        "platform": "darwin",
+        "architecture": "arm64",
+        "pty_backend": "node-pty",
+        "started_at": "2026-11-07T16:32:35.491Z",
+        "completed_at": "2026-11-07T16:32:51.977Z",
+        "scenario": {
+          "executable": "/usr/bin/python3",
+          "arguments": [
+            "/Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/capture-menu-metadata.py",
+            "3F494163-D29F-446D-9379-20EBA1E70C53",
+            "/private/tmp/nxkit-button-menu-metadata"
+          ],
+          "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+          "environment": {},
+          "filesystem_observation_paths": [],
+          "terminal": {
+            "columns": 80,
+            "rows": 24,
+            "scrollback": 1000
+          },
+          "events": [],
+          "timeout_ms": 120000,
+          "idle_timeout_ms": 90000,
+          "settle_ms": 100,
+          "limits": {
+            "output_bytes": 4000,
+            "files": 10,
+            "file_bytes": 6000,
+            "processes": 32,
+            "filesystem_depth": 1
+          },
+          "normalization": {
+            "paths": false,
+            "pids": true,
+            "ports": true,
+            "time_bucket_ms": 10,
+            "patterns": []
+          },
+          "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2"
+        },
+        "comparison_contract": {
+          "working_directory": "/Users/daniilvinogradov/Documents/Dev/NXKit",
+          "environment": {},
+          "ambient_environment": "unknown",
+          "filesystem_observation_paths": [],
+          "terminal": {
+            "columns": 80,
+            "rows": 24,
+            "scrollback": 1000
+          },
+          "events": [],
+          "timeout_ms": 120000,
+          "idle_timeout_ms": 90000,
+          "settle_ms": 100,
+          "limits": {
+            "output_bytes": 4000,
+            "files": 10,
+            "file_bytes": 6000,
+            "processes": 32,
+            "filesystem_depth": 1
+          },
+          "normalization": {
+            "paths": false,
+            "pids": true,
+            "ports": true,
+            "time_bucket_ms": 10,
+            "patterns": []
+          }
+        },
+        "full_scenario_sha256": "1ef9290a5437e85c6c72d75e5ed035994d670dd8973e244d2ac79d3e05fcdb1f",
+        "comparison_contract_sha256": "3db8a79066f8256de39e2b9d1f9e47eec4d01fabb00f0b407953443f99086777",
+        "executable_sha256": "34129c71a01a74f7f3b2443521519b2e5447553fa187f5fcafaaf8c42cc192e2",
+        "normalization_sha256": "5c58aa1aa890197f15f9c59ef755d01120e6e07f356fa1ef2f20787e63b6fa87"
+      },
+      "normalization": {
+        "paths": false,
+        "pids": true,
+        "ports": true,
+        "time_bucket_ms": 10,
+        "patterns": []
+      },
+      "frames": [
+        {
+          "sequence": 0,
+          "at_ms": 6150,
+          "data": "/private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app: replacing existing signature\r\n"
+        },
+        {
+          "sequence": 1,
+          "at_ms": 12680,
+          "data": "org.nxkit.ButtonMenuMetadata: 7762\r\n"
+        },
+        {
+          "sequence": 2,
+          "at_ms": 16190,
+          "data": "{\"device\": \"3F494163-D29F-446D-9379-20EBA1E70C53\", \"sourceSHA256\": \"88aec6efb6e988cff830315ef0735942be7c48e08e7f1787e8dfe160f3114b96\", \"traceSHA256\": \"d8439c24d1e697f411092584a59c24d0726a49f01aee0ce2633472f04275a509\", \"os\": \"Version 27.0 (Build 24A434)\", \"rows\": 8}\r\n"
+        }
+      ],
+      "rendered_frames": [
+        {
+          "sequence": 0,
+          "at_ms": 6150,
+          "columns": 80,
+          "rows": 24,
+          "cursor_x": 0,
+          "cursor_y": 2,
+          "active_buffer": "normal",
+          "lines": [
+            "/private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app: replacing existi",
+            "ng signature                                                                    ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                ",
+            "                                                                                "
+          ],
+          "serialized_state": "/private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app: replacing existing signature\u001b[1B\u001b[12D"
+        }
+      ],
+      "interaction_events": [],
+      "exit": {
+        "code": 0,
+        "signal": 0,
+        "reason": "exited"
+      },
+      "settlement": {
+        "state": "alive_at_deadline",
+        "elapsed_ms": 260,
+        "cleanup_outcome": "cleaned"
+      },
+      "process_samples": [
+        {
+          "at_ms": 880,
+          "pid": 1,
+          "parent_pid": 2,
+          "command": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python /Users/daniilvinogradov/Documents/Dev/NXKit/Demo/ButtonComparison/capture-menu-metadata.py 3F494163-D29F-446D-9379-20EBA1E70C53 /private/tmp/nxkit-button-menu-metadata",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 990,
+          "pid": 3,
+          "parent_pid": 1,
+          "command": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -target arm64-apple-ios26.0-simulator -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -fobjc-arc -framework UIKit -framework QuartzCore -framework Foundation /private/tmp/nxkit-button-menu-metadata/MenuMetadataReference.m -o /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app/ButtonMenuMetadata",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 1090,
+          "pid": 4,
+          "parent_pid": 3,
+          "command": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-ios26.0.0-simulator -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=deprecated-objc-isa-usage -Werror=implicit-function-declaration -emit-obj -dumpdir /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app/ButtonMenuMetadata- -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name MenuMetadataReference.m -mrelocation-model pic -pic-level 2 -mframe-pointer=non-leaf -fno-strict-return -ffp-contract=on -fno-rounding-math -funwind-tables=1 -fobjc-msgsend-selector-stubs -fno-sized-deallocation -target-sdk-version=<port>.1 -fdepfile-entry=/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/SDKSettings.json -fvisibility-inlines-hidden-static-local-var -fno-modulemap-allow-subdirectory-search -fdefine-target-os-macros -fno-assume-unique-vtables -fno-modulemap-allow-subdirectory-search -enable-tlsdesc -target-cpu apple-m1 -target-feature +v8.5a -target-feature +aes -target-feature +altnzcv -target-feature +ccdp -target-feature +ccpp -target-feature +complxnum -target-feature +crc -target-feature +dotprod -target-feature +flagm -target-feature +fp-armv8 -target-feature +fp16fml -target-feature +fptoint -target-feature +fullfp16 -target-feature +jsconv -target-feature +lse -target-feature +neon -target-feature +pauth -target-feature +perfmon -target-feature +predres -target-feature +ras -target-feature +rcpc -target-feature +rdm -target-feature +sb -target-feature +sha2 -target-feature +sha3 -target-feature +specrestrict -target-feature +ssbs -target-abi darwinpcs -debugger-tuning=lldb -fdebug-compilation-dir=/Users/daniilvinogradov/Documents/Dev/NXKit -target-linker-version 1166.2 -fcoverage-compilation-dir=/Users/daniilvinogradov/Documents/Dev/NXKit -resource-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -I/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/usr/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/SubFrameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/Library/Frameworks -Wno-elaborated-enum-base -ferror-limit 19 -fmessage-length=<port> -stack-protector 1 -mdarwin-stkchk-strong-link -fblocks -fencode-extended-block-signature -fregister-global-dtors-with-atexit -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fobjc-runtime=ios-26.0.0 -fobjc-arc -fobjc-exceptions -fexceptions -fmax-type-align=<port> -fcommon -fcolor-diagnostics -clang-vendor-feature=+disableNonDependentMemberExprInCurrentInstantiation -fno-odr-hash-protocols -clang-vendor-feature=+enableAggressiveVLAFolding -clang-vendor-feature=+revert09abecef7bbf -clang-vendor-feature=+thisNoAlignAttr -clang-vendor-feature=+thisNoNullAttr -clang-vendor-feature=+disableAtImportPrivateFrameworkInImplementationError -Wno-error=allocator-wrappers -fdwarf2-cfi-asm -o /var/folders/r1/skwv4t4111v9z2q9lgk81mpj076blc/T/MenuMetadataReference-aa664d.o -x objective-c /private/tmp/nxkit-button-menu-metadata/MenuMetadataReference.m",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 4720,
+          "pid": 5,
+          "parent_pid": 3,
+          "command": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -no_deduplicate -dynamic -arch arm64 -platform_version ios-simulator 26.0.0 27.1 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -mllvm -enable-linkonceodr-outlining -o /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app/ButtonMenuMetadata -L/usr/local/lib -framework UIKit -framework QuartzCore -framework Foundation /var/folders/r1/skwv4t4111v9z2q9lgk81mpj076blc/T/MenuMetadataReference-aa664d.o -framework Foundation -lobjc -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.iossim.a",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 6010,
+          "pid": 6,
+          "parent_pid": 1,
+          "command": "codesign --force --sign - /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 6160,
+          "pid": 6,
+          "parent_pid": 1,
+          "command": "(codesign)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 6310,
+          "pid": 7,
+          "parent_pid": 1,
+          "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl install 3F494163-D29F-446D-9379-20EBA1E70C53 /private/tmp/nxkit-button-menu-metadata/ButtonMenuMetadata.app",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10000,
+          "pid": 7,
+          "parent_pid": 1,
+          "command": "(simctl)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10150,
+          "pid": 8,
+          "parent_pid": 1,
+          "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl get_app_container 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata data",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10150,
+          "pid": 9,
+          "parent_pid": 8,
+          "command": "(bash)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10720,
+          "pid": 8,
+          "parent_pid": 1,
+          "command": "(simctl)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10820,
+          "pid": 10,
+          "parent_pid": 1,
+          "command": "/bin/bash /Applications/Xcode.app/Contents/Developer/usr/bin/simctl launch --terminate-running-process 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10920,
+          "pid": 10,
+          "parent_pid": 1,
+          "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl launch --terminate-running-process 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10920,
+          "pid": 11,
+          "parent_pid": 10,
+          "command": "(bash)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 10920,
+          "pid": 12,
+          "parent_pid": 11,
+          "command": "(PlistBuddy)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 12610,
+          "pid": 10,
+          "parent_pid": 1,
+          "command": "(simctl)",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 13950,
+          "pid": 13,
+          "parent_pid": 1,
+          "command": "/bin/bash /Applications/Xcode.app/Contents/Developer/usr/bin/simctl terminate 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 14110,
+          "pid": 13,
+          "parent_pid": 1,
+          "command": "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl terminate 3F494163-D29F-446D-9379-20EBA1E70C53 org.nxkit.ButtonMenuMetadata",
+          "process_group_id": 1,
+          "session_id": null
+        },
+        {
+          "at_ms": 14110,
+          "pid": 14,
+          "parent_pid": 13,
+          "command": "(bash)",
+          "process_group_id": 1,
+          "session_id": null
+        }
+      ],
+      "filesystem_checkpoints": [
+        {
+          "name": "before",
+          "at_ms": 0,
+          "files": [],
+          "effects": [],
+          "truncated": false
+        },
+        {
+          "name": "after_settlement",
+          "at_ms": 16486,
+          "files": [],
+          "effects": [],
+          "truncated": false
+        }
+      ],
+      "event_journal": [
+        {
+          "capture_order": 0,
+          "collection": "filesystem_checkpoints",
+          "index": 0
+        },
+        {
+          "capture_order": 1,
+          "collection": "process_samples",
+          "index": 0
+        },
+        {
+          "capture_order": 2,
+          "collection": "process_samples",
+          "index": 1
+        },
+        {
+          "capture_order": 3,
+          "collection": "process_samples",
+          "index": 2
+        },
+        {
+          "capture_order": 4,
+          "collection": "process_samples",
+          "index": 3
+        },
+        {
+          "capture_order": 5,
+          "collection": "process_samples",
+          "index": 4
+        },
+        {
+          "capture_order": 6,
+          "collection": "frames",
+          "index": 0
+        },
+        {
+          "capture_order": 7,
+          "collection": "rendered_frames",
+          "index": 0
+        },
+        {
+          "capture_order": 8,
+          "collection": "process_samples",
+          "index": 5
+        },
+        {
+          "capture_order": 9,
+          "collection": "process_samples",
+          "index": 6
+        },
+        {
+          "capture_order": 10,
+          "collection": "process_samples",
+          "index": 7
+        },
+        {
+          "capture_order": 11,
+          "collection": "process_samples",
+          "index": 8
+        },
+        {
+          "capture_order": 12,
+          "collection": "process_samples",
+          "index": 9
+        },
+        {
+          "capture_order": 13,
+          "collection": "process_samples",
+          "index": 10
+        },
+        {
+          "capture_order": 14,
+          "collection": "process_samples",
+          "index": 11
+        },
+        {
+          "capture_order": 15,
+          "collection": "process_samples",
+          "index": 12
+        },
+        {
+          "capture_order": 16,
+          "collection": "process_samples",
+          "index": 13
+        },
+        {
+          "capture_order": 17,
+          "collection": "process_samples",
+          "index": 14
+        },
+        {
+          "capture_order": 18,
+          "collection": "frames",
+          "index": 1
+        },
+        {
+          "capture_order": 19,
+          "collection": "process_samples",
+          "index": 15
+        },
+        {
+          "capture_order": 20,
+          "collection": "process_samples",
+          "index": 16
+        },
+        {
+          "capture_order": 21,
+          "collection": "process_samples",
+          "index": 17
+        },
+        {
+          "capture_order": 22,
+          "collection": "process_samples",
+          "index": 18
+        },
+        {
+          "capture_order": 23,
+          "collection": "frames",
+          "index": 2
+        },
+        {
+          "capture_order": 24,
+          "collection": "lifecycle",
+          "index": 0
+        },
+        {
+          "capture_order": 25,
+          "collection": "lifecycle",
+          "index": 1
+        },
+        {
+          "capture_order": 26,
+          "collection": "filesystem_checkpoints",
+          "index": 1
+        }
+      ],
+      "files_before": [],
+      "files_after": [],
+      "filesystem_effects": [],
+      "truncated": true,
+      "limitations": [
+        "Process trees are sampled and may omit short-lived descendants.",
+        "Filesystem observations are before/after snapshots, not syscall traces.",
+        "Inherited host environment variables are not recorded and may affect results.",
+        "No filesystem observation paths were selected; filesystem effects remain unknown."
+      ],
+      "residual_unknowns": [
+        {
+          "scope": "process",
+          "reason": "Process trees are sampled and may omit short-lived descendants."
+        },
+        {
+          "scope": "environment",
+          "reason": "Inherited host environment variables are not recorded."
+        },
+        {
+          "scope": "network",
+          "reason": "Network activity is not observed by this capture."
+        },
+        {
+          "scope": "filesystem",
+          "reason": "No filesystem observation paths were selected; filesystem effects remain unknown."
+        }
+      ],
+      "cleanup": {
+        "owned_process_group": "verified",
+        "temporary_root": "removed"
+      }
+    },
+    "confidence": "observed",
+    "authority": "controlled-replay",
+    "environment": {
+      "id": "darwin-arm64",
+      "platform": "darwin",
+      "architecture": "arm64",
+      "isolation": "process"
+    },
+    "limitations": [
+      "Artifact identity is unavailable for this observation.",
+      "Process trees are sampled and may omit short-lived descendants.",
+      "Filesystem observations are before/after snapshots, not syscall traces.",
+      "Inherited host environment variables are not recorded and may affect results.",
+      "No filesystem observation paths were selected; filesystem effects remain unknown."
+    ],
+    "locations": [],
+    "evidence_links": []
+  }
+}

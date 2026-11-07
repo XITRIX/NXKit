@@ -241,15 +241,15 @@ void nativeMaterialInputs() {
  // Independent native material trace: release+.24643158s. The inner lane
  // has a small independently measured initial-velocity difference; keep its
  // bounded approximation explicit rather than asserting exact pixel parity.
- const auto effect=Internal::lensMaterial(false,.1194254967f,false,{37.2756f,24.1762f},false,NXSize{57.333333f,37},false);
+ const auto effect=Internal::lensMaterial(false,.1194254967f,false,{37.2756f,24.1762f},false,NXKit::NXSize{57.333333f,37},false);
  const auto value=[&](const char* key,std::size_t index=0){return effect.uniform(key)->at(index);};
  expect(std::abs(value("nativeFaceOpacity")-.1194254967f)<.000001f,"native material face opacity retires with its critical spring");
  expect(std::abs(value("nativeRingShadow",3)-.0179138252f)<.000001f&&std::abs(value("nativeRingShadowOffset")-.955403974f)<.000001f,"native ring opacity and offset return with the resting fill");
  expect(std::abs(value("nativeRefraction")-(-1.26676458f))<.065f,"native inner refraction retires instead of remaining fully lifted");
  expect(value("nativeShadowShape",3)==0,"native material's secondary shadow retires immediately on release");
- const auto rest=Internal::lensMaterial(false,0,false,{37,24},false,NXSize{57.333333f,37},false);
+ const auto rest=Internal::lensMaterial(false,0,false,{37,24},false,NXKit::NXSize{57.333333f,37},false);
  expect(rest.uniform("nativeRefraction")->front()==0&&rest.uniform("nativeRingShadow")->at(3)==0&&rest.uniform("nativeFaceOpacity")->front()==0,"retired shader has no residual refraction or elevated shadow");
- const auto overshoot=Internal::lensMaterial(false,1.12f,false,{58,38},false,NXSize{57.333333f,37},true);
+ const auto overshoot=Internal::lensMaterial(false,1.12f,false,{58,38},false,NXKit::NXSize{57.333333f,37},true);
  expect(overshoot.uniform("nativeFaceOpacity")->front()>1.1f,"material keeps measured spring overshoot while fill opacity remains clamped");
 }
 void nativeTouchReplay() {

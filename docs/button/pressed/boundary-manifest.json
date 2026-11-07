@@ -1,0 +1,53 @@
+{
+  "device": "3F494163-D29F-446D-9379-20EBA1E70C53",
+  "scope": "Six recorded native tracking scenarios (five complete; plain171 captured threshold crossings but not its last terminal event), not an aggregate passing XCTest suite. The subsequent first menu scenario failed on an ambiguous accessibility query, later corrected in the independently passing menu-only run. Failed xcodebuild cleanup remained running and was terminated after the menu-only run.",
+  "sourceSnapshotNote": "The native app source is unchanged. The boundary test source is reconstructed by reverting the later one-line menu selector disambiguation; source snapshots were copied after the isolated menu rerun.",
+  "sourceSHA256": {
+    "PressedReference.m": "d662fd3d63034c23e493623ff16603fca3c17dad7b1f7272384052915bdf5d09",
+    "PressedUITests.m": "b83cd6583a93c2dcaff4396f5bcd532dea4f1bdb4e46bc899325ee699edf489b"
+  },
+  "traces": [
+    {
+      "id": "tracking-glass-200x80",
+      "sha256": "3ecd41ade34fb6bbbe99be42601dc678a54394ab7cac747104363cb66afa0676",
+      "completedContacts": 3,
+      "frames": 350,
+      "events": 555
+    },
+    {
+      "id": "tracking-plain-171x48",
+      "sha256": "9decc18c68531b9a969cc4198efe4ae620083478053647438a97cb2961d21ed8",
+      "completedContacts": 2,
+      "frames": 224,
+      "events": 404
+    },
+    {
+      "id": "tracking-plain-48x48",
+      "sha256": "e8c223ab22b98d42b78c2a5c463f355e4cf4a9bb065afab89c58b027ff318427",
+      "completedContacts": 3,
+      "frames": 324,
+      "events": 570
+    },
+    {
+      "id": "tracking-glass-48x48",
+      "sha256": "74712c20f620eb0914b5322e942eac70afa0701641b4660250f1d5deee19c005",
+      "completedContacts": 3,
+      "frames": 305,
+      "events": 432
+    },
+    {
+      "id": "tracking-glass-171x48",
+      "sha256": "40f9b50615ac00550ebc196917bd9bf24a1e8bcf8005ea54f5e3b59713a79555",
+      "completedContacts": 3,
+      "frames": 169,
+      "events": 207
+    },
+    {
+      "id": "tracking-plain-200x80",
+      "sha256": "3b06b78eeb444c1d16f0cd8d77e8de157f6b21b4d9146268b409043d0b900752",
+      "completedContacts": 3,
+      "frames": 325,
+      "events": 570
+    }
+  ]
+}

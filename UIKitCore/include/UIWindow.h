@@ -13,6 +13,8 @@ enum class UIWindowInputType {
 };
 
 class UIViewController;
+class UIHoverGestureRecognizer;
+class UIHoverEvent;
 class UIWindow: public UIView {
 public:
     UIWindow();
@@ -57,6 +59,8 @@ private:
     void removePresentedViewController(const std::shared_ptr<UIViewController>& controller);
 
     void sendTouchEvent(std::shared_ptr<UIEvent> event);
+    void sendHoverEvent(const std::shared_ptr<UIHoverEvent>& event);
+    std::vector<std::weak_ptr<UIHoverGestureRecognizer>> _hoverRecognizers;
     struct ResponderTouchDelivery;
     std::vector<std::shared_ptr<ResponderTouchDelivery>> _responderTouchDeliveries;
     unsigned _touchDispatchDepth = 0;
