@@ -1,3 +1,4 @@
+#include "RuntimeEffectFactory.hpp"
 #include "ProgressiveBlur.hpp"
 #include <private/UIBlurEffect.h>
 #include <UIImage.h>
@@ -16,7 +17,7 @@ UIBlurEffect UIBlurEffect::effectWithVariableBlurRadius(NXFloat radius,const std
 namespace {
 sk_sp<SkRuntimeEffect> edgeKernelShader() {
     static const auto effect=[] {
-        auto result=SkRuntimeEffect::MakeForShader(SkString(R"(
+        auto result=NXKit::Internal::makeRuntimeShader(SkString(R"(
 uniform shader content;
 uniform shader mask;
 uniform float2 axis;
@@ -42,7 +43,7 @@ half4 main(float2 p) {
 }
 sk_sp<SkRuntimeEffect> edgeResolutionShader() {
     static const auto effect=[] {
-        auto result=SkRuntimeEffect::MakeForShader(SkString(R"(
+        auto result=NXKit::Internal::makeRuntimeShader(SkString(R"(
 uniform shader small;
 uniform shader large;
 uniform shader mask;
@@ -74,7 +75,7 @@ half4 main(float2 p) {
 }
 sk_sp<SkRuntimeEffect> blurShader() {
     static const auto effect=[] {
-        auto result=SkRuntimeEffect::MakeForShader(SkString(R"(
+        auto result=NXKit::Internal::makeRuntimeShader(SkString(R"(
 uniform shader content;
 uniform shader mask;
 uniform float2 axis;
@@ -95,7 +96,7 @@ half4 main(float2 p) {
 }
 sk_sp<SkRuntimeEffect> pyramidShader() {
     static const auto effect=[] {
-        auto result=SkRuntimeEffect::MakeForShader(SkString(R"(
+        auto result=NXKit::Internal::makeRuntimeShader(SkString(R"(
 uniform shader sharp;
 uniform shader blur1;
 uniform shader blur2;

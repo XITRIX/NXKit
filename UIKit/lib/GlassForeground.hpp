@@ -1,4 +1,5 @@
 #pragma once
+#include "RuntimeEffectFactory.hpp"
 #include "GlassVibrancy.hpp"
 #include "include/effects/SkRuntimeEffect.h"
 #include <stdexcept>
@@ -16,7 +17,7 @@ half4 main(half4 source,half4 backdrop) {
     half3 ink=mix(source.rgb,color*source.a,backdrop.a);
     return half4(ink+backdrop.rgb*(1-source.a),source.a+backdrop.a*(1-source.a));
 })sksl";
-        auto result=SkRuntimeEffect::MakeForBlender(SkString(code));
+        auto result=NXKit::Internal::makeRuntimeBlender(SkString(code));
         if(!result.effect)throw std::runtime_error(result.errorText.c_str());
         return result.effect;
     }();

@@ -6,6 +6,8 @@
 #include <functional>
 #include <thread>
 #include <mutex>
+#include <memory>
+#include <pthread.h>
 
 #ifdef main
 #undef main
@@ -37,7 +39,7 @@ private:
     std::queue<DispatchQueueTask> _queue;
     std::string _tag;
 
-    pthread_t _task_loop_thread = nullptr;
+    pthread_t _task_loop_thread{};
     std::mutex _m_async_mutex;
     volatile bool _task_loop_active = true;
     static void* task_loop(void* a);

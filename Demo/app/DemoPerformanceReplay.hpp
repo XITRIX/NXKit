@@ -78,12 +78,22 @@ inline void start(const std::shared_ptr<GlassScreenViewController>& demo) {
     const auto noGlass=enabled("NXKIT_IOS_DEMO_NO_GLASS"), noPockets=enabled("NXKIT_IOS_DEMO_NO_POCKETS");
     const auto durationValue=std::getenv("NXKIT_IOS_DEMO_SCROLL_SECONDS");
     const auto scrollSeconds=durationValue?std::clamp(std::atof(durationValue),12.0,600.0):12.0;
+    const auto snapshot=enabled("NXKIT_IOS_DEMO_SNAPSHOT");
     const auto idleResume=enabled("NXKIT_IOS_DEMO_IDLE_RESUME");
-    replay()=new_shared<CADisplayLink>([weak=std::weak_ptr<GlassScreenViewController>(demo),start,noGlass,noPockets,scrollSeconds,idleResume,step=-1]()mutable {
+    replay()=new_shared<CADisplayLink>([weak=std::weak_ptr<GlassScreenViewController>(demo),start,noGlass,noPockets,scrollSeconds,idleResume,snapshot,step=-1]()mutable {
         const auto screen=weak.lock();if(!screen){replay().reset();return;}
         if(noGlass||noPockets)isolate(screen->view(),noGlass,noPockets);
         const auto seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
         if(seconds<2){Internal::RenderPerformance::phase="warmup";return;}
+        if(snapshot) {
+            Internal::RenderPerformance::phase="snapshot";
+            if(const auto list=screen->selectedList()) {
+                const auto scroll=list->scrollView();const auto insets=scroll->adjustedContentInset();
+                const auto distance=std::max(0.f,scroll->contentSize().height-scroll->bounds().height()+insets.top+insets.bottom);
+                list->setScrollPosition(distance*.35f);
+            }
+            replay().reset();return;
+        }
         // Slow startup or shader capture can skip a one-second navigation
         // step. Always restore the content root before measuring scrolling;
         // otherwise the replay can report an idle navigation screen as a scroll.

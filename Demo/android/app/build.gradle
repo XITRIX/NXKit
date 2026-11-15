@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'org.nxkit.demo'
+    compileSdk 35
+    ndkVersion '29.0.14206865'
+
+    defaultConfig {
+        applicationId 'org.nxkit.demo'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.0.1'
+        manifestPlaceholders = [nxkitFrameMetrics: project.findProperty('nxkitFrameMetrics') ?: '0']
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                arguments '-DPLATFORM_ANDROID=ON', '-DANDROID_STL=c++_shared'
+                targets 'ThorVGApp', 'SDL3-shared'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+    sourceSets {
+        // Keep SDL's Java implementation in sync with the native submodule.
+        main.java.srcDir '../../../Submodules/SDL/android-project/app/src/main/java'
+    }
+    buildTypes {
+        debug { jniDebuggable true }
+        release { minifyEnabled false }
+    }
+}

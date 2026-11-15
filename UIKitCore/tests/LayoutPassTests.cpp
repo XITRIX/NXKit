@@ -102,6 +102,10 @@ void firstPaintAndResize(const std::shared_ptr<Context>& context){
     const auto initial=probe->painted;renderApplicationFrame();expect(probe->painted==initial,"second frame does not repair startup paint geometry");
     SkBitmap nextPixels;nextPixels.allocN32Pixels(context->surface->width(),context->surface->height());context->surface->readPixels(nextPixels,0,0);
     expect(std::memcmp(firstPixels.getPixels(),nextPixels.getPixels(),firstPixels.computeByteSize())==0,"first and second presented framebuffers are pixel-identical without an intervening mutation");
+    context->safe={24,0,18,0};
+    renderApplicationFrame();
+    expect(window->safeAreaInsets()==context->safe,"safe-area-only changes reach an otherwise clean window without a resize or trait change");
+    expect(controller->view()->safeAreaInsets()==context->safe,"safe-area-only changes propagate to the root view before drawing");
     auto animation=new_shared<CABasicAnimation>("opacity");animation->duration=30;animation->fromValue=1.f;animation->toValue=.9f;controller->host->layer()->add(animation,"opacity");
     for(int i=0;i<24;++i){
         context->size={320+i*7.25f,480-i*6.5f};context->safe={20-i*.5f,i*.125f,10+i*.25f,0};

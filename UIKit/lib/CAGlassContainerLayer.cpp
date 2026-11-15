@@ -1,3 +1,4 @@
+#include "RuntimeEffectFactory.hpp"
 #include <UIGlassEffect.h>
 #include "CAGlassContainerLayer.hpp"
 #include "CABackdropEffectLayer.hpp"
@@ -264,7 +265,7 @@ sk_sp<SkRuntimeEffect> groupProgram(size_t count,size_t first,size_t last,bool c
     static thread_local std::map<Key,sk_sp<SkRuntimeEffect>> programs;
     const Key key{count,first,last,composite};
     if(auto it=programs.find(key);it!=programs.end()) return it->second;
-    auto compiled=SkRuntimeEffect::MakeForShader(SkString(shaderSource(count,first,last,composite)));
+    auto compiled=NXKit::Internal::makeRuntimeShader(SkString(shaderSource(count,first,last,composite)));
     if(!compiled.effect) throw std::runtime_error("Glass container shader: "+std::string(compiled.errorText.c_str()));
     if(programs.size()>=64) programs.erase(programs.begin());
     programs.emplace(key,compiled.effect);

@@ -155,6 +155,14 @@ if (APPLE)
                 lib/platforms/apple/ios/IOSFrameDiagnostics.mm
         )
     endif ()
+elseif (ANDROID)
+    target_sources(UIKitCore PRIVATE
+            lib/platforms/SkiaCtx_sdlBase.cpp
+            lib/platforms/android/SkiaCtx_android.cpp
+            lib/platforms/android/AndroidPipelineCache.cpp
+            lib/platforms/android/RuntimeEffectFactory.cpp
+    )
+    target_compile_definitions(UIKitCore PUBLIC PLATFORM_ANDROID)
 elseif (PLATFORM_SWITCH)
     target_sources(UIKitCore PRIVATE
             lib/platforms/switch/SkiaCtx_switch.cpp
@@ -175,6 +183,20 @@ if (UIKITCORE_BUILD_TESTS)
     target_link_libraries(UIKitCoreLabelConfigurationTests PRIVATE Xitrix::UIKitCore)
     add_test(NAME UIKitCoreLabelConfigurationTests COMMAND UIKitCoreLabelConfigurationTests)
     enable_testing()
+    add_executable(NXKitRuntimeEffectFactoryTests tests/RuntimeEffectFactoryTests.cpp
+        lib/platforms/android/RuntimeEffectFactory.cpp)
+    target_compile_definitions(NXKitRuntimeEffectFactoryTests PRIVATE PLATFORM_ANDROID)
+    target_include_directories(NXKitRuntimeEffectFactoryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+    target_link_libraries(NXKitRuntimeEffectFactoryTests PRIVATE UIKitCore)
+    add_test(NAME NXKitRuntimeEffectFactoryTests COMMAND NXKitRuntimeEffectFactoryTests)
+    add_executable(NXKitAndroidCacheFormatTests tests/AndroidCacheFormatTests.cpp)
+    target_include_directories(NXKitAndroidCacheFormatTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+    target_link_libraries(NXKitAndroidCacheFormatTests PRIVATE UIKitCore)
+    add_test(NAME NXKitAndroidCacheFormatTests COMMAND NXKitAndroidCacheFormatTests)
+    add_executable(NXKitAndroidWindowGeometryTests tests/AndroidWindowGeometryTests.cpp)
+    target_include_directories(NXKitAndroidWindowGeometryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+    target_link_libraries(NXKitAndroidWindowGeometryTests PRIVATE UIKitCore)
+    add_test(NAME NXKitAndroidWindowGeometryTests COMMAND NXKitAndroidWindowGeometryTests)
     add_executable(NXKitTouchDeliveryTests tests/TouchDeliveryTests.cpp)
     target_link_libraries(NXKitTouchDeliveryTests PRIVATE UIKitCore)
     add_test(NAME NXKitTouchDeliveryTests COMMAND NXKitTouchDeliveryTests)

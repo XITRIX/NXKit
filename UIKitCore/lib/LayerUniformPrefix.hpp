@@ -1,4 +1,5 @@
 #pragma once
+#include "RuntimeEffectFactory.hpp"
 #include "include/core/SkColorSpace.h"
 #include "include/effects/SkRuntimeEffect.h"
 #include "src/core/SkConvertPixels.h"
@@ -36,7 +37,7 @@ inline sk_sp<SkShader> uniformLayerPrefix(SkDevice* device) {
     if(!SkConvertPixels(stored,pixel.data(),stored.minRowBytes(),floats,color.data(),sizeof(color))
        ||!SkConvertPixels(floats,color.data(),sizeof(color),stored,pixel.data(),stored.minRowBytes())
        ||!std::all_of(color.begin(),color.end(),[](float v){return std::isfinite(v);}))return nullptr;
-    static const auto effect=SkRuntimeEffect::MakeForShader(SkString(
+    static const auto effect=NXKit::Internal::makeRuntimeShader(SkString(
         "uniform float4 storedColor;half4 main(float2 p){return half4(storedColor);}")).effect;
     if(!effect)return nullptr;
     // Raw premultiplied device values: no unpremultiply or color-space round trip.

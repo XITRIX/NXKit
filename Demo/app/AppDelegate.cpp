@@ -14,18 +14,59 @@
 #include <romfs/romfs.hpp>
 #include <cstdlib>
 #include "SwitchShaderBake.hpp"
+#include "DemoRootControllers.hpp"
 #include "GlassAppearanceSettings.hpp"
 #include "DemoPerformanceReplay.hpp"
 
 namespace NXKit {
+
+DemoRootControllers makeDemoRootControllers() {
+    auto vc = new_shared<IBTestController>();
+    auto vc1 = new_shared<TestViewController>();
+    auto vc2 = new_shared<YogaTestViewController>();
+    auto vc3 = new_shared<TestScrollController>();
+    auto navigationTestController = new_shared<NavigationTestViewController>();
+    auto glassDemoController = new_shared<GlassDemoViewController>();
+    auto controllerTestController = new_shared<ControllerTestViewController>();
+//    auto vc4 = new_shared<TextViewController>();
+    std::vector<std::shared_ptr<UIViewController>> vcs1 = {
+        vc,
+        vc1,
+        glassDemoController,
+        new_shared<TabBarDemoController>()
+    };
+    std::vector<std::shared_ptr<UIViewController>> vcs2 = { vc2, vc3 };
+    std::vector<std::shared_ptr<UIViewController>> navigationTests = {
+        navigationTestController
+    };
+    std::vector<std::shared_ptr<UIViewController>> controllerTests = {
+        controllerTestController
+    };
+    std::vector<std::vector<std::shared_ptr<UIViewController>>> vcs;
+
+    vcs.push_back(vcs1);
+    vcs.push_back(vcs2);
+    vcs.push_back(navigationTests);
+    vcs.push_back(controllerTests);
+
+    auto tbvc = new_shared<NXTabBarController>(vcs);
+    tbvc->setTitle("NXKit Demo");
+    auto nvc = new_shared<NXNavigationController>(tbvc);
+    nvc->navigationItemFor(tbvc)->setIcon(UIImage::fromRes("img/moonlight_96.png", 3));
+    return {nvc, tbvc};
+}
 
 bool UIApplicationDelegate::applicationDidFinishLaunchingWithOptions(UIApplication* application, std::map<std::string, std::any> launchOptions) {
     registerUIKitViews();
     DemoGlassSettings::restore();
     DEFAULT_ROMFS_REGISTRATION
     window = new_shared<UIWindow>();
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(PLATFORM_ANDROID)
     if (switchShaderBakeRequested()) {
+#ifdef PLATFORM_ANDROID
+        window->setBackgroundColor(UIColor::secondarySystemBackground);
+        window->setTintColor(UIColorThemed(UIColor::systemBlue, UIColor::systemTeal, "_tint"));
+#endif
         window->setRootViewController(makeSwitchShaderBakeController());
         window->makeKeyAndVisible();
         return true;
@@ -62,38 +103,7 @@ bool UIApplicationDelegate::applicationDidFinishLaunchingWithOptions(UIApplicati
         return true;
     }
 
-    auto vc = new_shared<IBTestController>();
-    auto vc1 = new_shared<TestViewController>();
-    auto vc2 = new_shared<YogaTestViewController>();
-    auto vc3 = new_shared<TestScrollController>();
-    auto navigationTestController = new_shared<NavigationTestViewController>();
-    auto glassDemoController = new_shared<GlassDemoViewController>();
-    auto controllerTestController = new_shared<ControllerTestViewController>();
-//    auto vc4 = new_shared<TextViewController>();
-    std::vector<std::shared_ptr<UIViewController>> vcs1 = {
-        vc,
-        vc1,
-        glassDemoController,
-        new_shared<TabBarDemoController>()
-    };
-    std::vector<std::shared_ptr<UIViewController>> vcs2 = { vc2, vc3 };
-    std::vector<std::shared_ptr<UIViewController>> navigationTests = {
-        navigationTestController
-    };
-    std::vector<std::shared_ptr<UIViewController>> controllerTests = {
-        controllerTestController
-    };
-    std::vector<std::vector<std::shared_ptr<UIViewController>>> vcs;
-
-    vcs.push_back(vcs1);
-    vcs.push_back(vcs2);
-    vcs.push_back(navigationTests);
-    vcs.push_back(controllerTests);
-
-    auto tbvc = new_shared<NXTabBarController>(vcs);
-    tbvc->setTitle("NXKit Demo");
-    auto nvc = new_shared<NXNavigationController>(tbvc);
-    nvc->navigationItemFor(tbvc)->setIcon(UIImage::fromRes("img/moonlight_96.png", 3));
+    auto [nvc, tbvc] = makeDemoRootControllers();
     window->setRootViewController(nvc);
     window->makeKeyAndVisible();
 //    window->setBackgroundColor(UIColor::systemBackground);

@@ -1,6 +1,6 @@
 #include "SwitchShaderBake.hpp"
 
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(PLATFORM_ANDROID)
 #include <UIKit.h>
 #include <CADisplayLink.h>
 #include <UIApplication.h>
@@ -10,6 +10,12 @@
 #include "Screens/GlassDemoViewController/LensTabBarView.hpp"
 #include "Screens/TabBarDemoController/TabBarDemoController.hpp"
 #include "Screens/IBTestController/IBTestController.h"
+#ifdef PLATFORM_ANDROID
+#include <NXKit.h>
+#include "DemoRootControllers.hpp"
+#include "Screens/GlassDemoViewController/GlassScreenViewController.hpp"
+#include "Screens/GlassDemoViewController/SystemControlsDemoViewController.hpp"
+#endif
 #include <cstdio>
 
 namespace NXKit {
@@ -39,11 +45,16 @@ public:
     void viewDidLayoutSubviews() override {
         UIViewController::viewDidLayoutSubviews();
         if (content) content->setFrame(view()->bounds());
-        if (bar) bar->setFrame({120, 300, 720, 80});
+        if (bar) bar->setFrame({view()->bounds().width() * .1f, view()->bounds().height() * .4f,
+                              view()->bounds().width() * .8f, view()->bounds().height() * .1f});
     }
 private:
     static constexpr int framesPerStage = 16;
-    static constexpr int stageCount = GlassDemoCount + 8 + 3;
+    static constexpr int stageCount = GlassDemoCount + 8 + 3
+#ifdef PLATFORM_ANDROID
+        + 8
+#endif
+        ;
     int stage = 0, frame = 0;
     std::unique_ptr<CADisplayLink> pulse;
     std::shared_ptr<UIImage> artwork;
@@ -51,6 +62,11 @@ private:
     std::shared_ptr<GlassDemoScene> glass;
     std::shared_ptr<LensTabBarView> bar;
     std::shared_ptr<UIViewController> child;
+#ifdef PLATFORM_ANDROID
+    std::shared_ptr<NXTabBarController> menuTabs;
+    std::shared_ptr<NXNavigationController> menuNavigation;
+    std::shared_ptr<GlassScreenViewController> menuScreen;
+#endif
 
     void showStage() {
         if (child) {
@@ -61,6 +77,9 @@ private:
         }
         if (content) content->removeFromSuperview();
         content.reset(); glass.reset(); bar.reset();
+#ifdef PLATFORM_ANDROID
+        menuTabs.reset(); menuNavigation.reset(); menuScreen.reset();
+#endif
         if (stage < GlassDemoCount) {
             glass = new_shared<GlassDemoScene>(static_cast<GlassDemoID>(stage), artwork);
             content = glass;
@@ -69,7 +88,8 @@ private:
             content = new_shared<UIView>();
             content->setBackgroundColor(variant & 1 ? UIColor::white : UIColor::black);
             bar = new_shared<LensTabBarView>((variant & 2) != 0, (variant & 4) ? 4 : 3);
-            bar->setFrame({120, 300, 720, 80});
+            bar->setFrame({view()->bounds().width() * .1f, view()->bounds().height() * .4f,
+                           view()->bounds().width() * .8f, view()->bounds().height() * .1f});
             bar->lens()->setContentVibrancyEnabled((variant & 1) != 0);
             content->addSubview(bar);
         } else if (stage == GlassDemoCount + 8) {
@@ -78,6 +98,23 @@ private:
             child = stage == GlassDemoCount + 9
                 ? std::static_pointer_cast<UIViewController>(new_shared<TabBarDemoController>())
                 : std::static_pointer_cast<UIViewController>(new_shared<IBTestController>());
+#ifdef PLATFORM_ANDROID
+            if (stage == GlassDemoCount + 11) child = new_shared<GlassScreenViewController>();
+            if (stage == GlassDemoCount + 12) child = new_shared<SystemControlsDemoViewController>();
+            if (stage == GlassDemoCount + 13) child = new_shared<SystemControlsDemoViewController>(SystemControlsDemoViewController::Page::slider);
+            if (stage == GlassDemoCount + 14) child = new_shared<SystemControlsDemoViewController>(SystemControlsDemoViewController::Page::switchControl);
+            if (stage == GlassDemoCount + 15) child = new_shared<SystemControlsDemoViewController>(SystemControlsDemoViewController::Page::button);
+            if (stage == GlassDemoCount + 16) child = new_shared<GlassNavigationDemoViewController>(0);
+            if (stage == GlassDemoCount + 17) child = new_shared<GlassNavigationDemoViewController>(7);
+            if (stage == GlassDemoCount + 18) {
+                // Cover the ordinary Demo shell and its animated navigation,
+                // which introduces pipelines absent from isolated materials.
+                auto root = makeDemoRootControllers();
+                menuTabs = std::move(root.tabs);
+                menuNavigation = std::move(root.navigation);
+                child = menuNavigation;
+            }
+#endif
             addChild(child);
             content = child->view();
             child->didMoveToParent(shared_from_base<UIViewController>());
@@ -85,6 +122,9 @@ private:
         content->setFrame(view()->bounds());
         view()->addSubview(content);
         std::printf("NXKIT_SHADER_BAKE_STAGE %d/%d\n", stage + 1, stageCount);
+#ifdef PLATFORM_ANDROID
+        SDL_Log("NXKIT_SHADER_BAKE_STAGE %d/%d", stage + 1, stageCount);
+#endif
         std::fflush(stdout);
     }
     void advance() {
@@ -99,12 +139,41 @@ private:
             bar->setLifted(frame >= framesPerStage / 2, false);
             bar->setSelectionPosition(static_cast<float>(frame) / (framesPerStage - 1) * 2);
         }
-        if (++frame < framesPerStage) return;
+#ifdef PLATFORM_ANDROID
+        if (menuNavigation) {
+            if (frame == 30) menuTabs->setSelectedIndex(2);
+            if (frame == 60) {
+                menuScreen = new_shared<GlassScreenViewController>();
+                menuNavigation->pushViewController(menuScreen, true);
+            }
+            if (menuScreen && frame >= 100 && frame < 160)
+                menuScreen->selectedList()->setScrollPosition(float(frame - 100) * 8);
+            if (frame == 180) menuNavigation->popViewController(true);
+        }
+        if (stage == GlassDemoCount + 11 && (frame == 2 || frame == 8 || frame == 14)) {
+            if (const auto screen = std::dynamic_pointer_cast<GlassScreenViewController>(child))
+                screen->selectedList()->setScrollPosition(float(frame * 12));
+        }
+        if (const auto controls = std::dynamic_pointer_cast<SystemControlsDemoViewController>(child)) {
+            if (auto slider = controls->slider()) slider->setValue(float(frame) / (framesPerStage - 1), false);
+            if (auto toggle = controls->switchControl()) toggle->setOn((frame & 4) != 0, false);
+            if (auto button = controls->button()) button->setHighlighted((frame & 4) != 0);
+        }
+#endif
+        const int stageFrames =
+#ifdef PLATFORM_ANDROID
+            menuNavigation ? 240 :
+#endif
+            framesPerStage;
+        if (++frame < stageFrames) return;
         frame = 0;
         if (++stage < stageCount) { showStage(); return; }
         // The previous stage has already presented. Exit through normal
         // teardown, which drains work and saves the native cache and keys.
         std::puts("NXKIT_SHADER_BAKE_COMPLETE");
+#ifdef PLATFORM_ANDROID
+        SDL_Log("NXKIT_SHADER_BAKE_COMPLETE");
+#endif
         std::fflush(stdout);
         UIApplication::shared->handleSDLQuit();
     }
@@ -112,7 +181,7 @@ private:
 } // namespace
 
 bool switchShaderBakeRequested() { return requested; }
-void requestSwitchShaderBake() { requested = true; }
+void requestSwitchShaderBake(bool value) { requested = value; }
 void requestSwitchExitTest() { exitTestRequested = true; }
 void installSwitchExitTest(std::function<void(size_t)> selectScreen) {
     if (!exitTestRequested) return;

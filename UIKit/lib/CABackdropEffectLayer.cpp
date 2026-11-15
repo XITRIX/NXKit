@@ -1,3 +1,4 @@
+#include "RuntimeEffectFactory.hpp"
 #include "RenderPerformance.hpp"
 #include "BackdropShader.hpp"
 #include "ProgressiveBlur.hpp"
@@ -462,7 +463,7 @@ half4 main(float2 pixelXY) {
     half3 loss=min(half3(density)*outside.a,outside.rgb);
     return half4(max(original.rgb-loss,half3(0)),original.a);
 })SKSL";
-            auto compiled=SkRuntimeEffect::MakeForShader(SkString(source));
+            auto compiled=NXKit::Internal::makeRuntimeShader(SkString(source));
             if(!compiled.effect) throw std::runtime_error("Glass contour shader: "+std::string(compiled.errorText.c_str()));
             return compiled.effect;
         }();
@@ -499,7 +500,7 @@ half4 main(float2 pixelXY) {
             auto source=std::string("uniform float2 shadowSize; uniform float cornerRadius, cornerCurve, shadowSigma, shadowOpacity; uniform float2 shadowOffset;\n")
                 +Internal::layerCornerShaderUniforms+Internal::glassShadowGeometrySource()+Internal::glassShadowCDF
                 +"half4 main(float2 xy) { float2 halfDim=shadowSize*0.5; float d=boxRoundedSDF(xy-shadowOffset-halfDim,halfDim,min(cornerRadius,min(halfDim.x,halfDim.y))); return half4(0,0,0,half(shadowOpacity*glassShadowTail(d/shadowSigma))); }";
-            auto compiled=SkRuntimeEffect::MakeForShader(SkString(source));
+            auto compiled=NXKit::Internal::makeRuntimeShader(SkString(source));
             if(!compiled.effect) throw std::runtime_error("Glass shadow shader: "+std::string(compiled.errorText.c_str()));
             return compiled.effect;
         }();

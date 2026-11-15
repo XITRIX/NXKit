@@ -1,3 +1,4 @@
+#include "RuntimeEffectFactory.hpp"
 #include "LensMaterial.hpp"
 #include "NativeLensProfile.hpp"
 #include "NativeLensShader.hpp"
@@ -225,7 +226,7 @@ void LensLayer::drawSource(SkCanvas* canvas,bool isolateForeground,bool cropSour
   static const auto sourceEffects = [] {
     std::array<sk_sp<SkRuntimeEffect>,2> effects;
     for(int variant=0;variant<2;++variant) {
-    auto compiled = SkRuntimeEffect::MakeForShader(SkString(std::string(variant?"const bool vibrantSource=true;\n":"const bool vibrantSource=false;\n") + "uniform float cornerCurve;\n" + layerCornerShaderUniforms + layerCornerShaderSource() + "uniform float contentScale;\n" + std::string(nativeLensShaderFunctions()) + glassVibrancySource + R"sksl(
+    auto compiled = NXKit::Internal::makeRuntimeShader(SkString(std::string(variant?"const bool vibrantSource=true;\n":"const bool vibrantSource=false;\n") + "uniform float cornerCurve;\n" + layerCornerShaderUniforms + layerCornerShaderSource() + "uniform float contentScale;\n" + std::string(nativeLensShaderFunctions()) + glassVibrancySource + R"sksl(
 uniform shader selected;
 uniform shader opticalSelected;
 uniform float bufferedOptics;
@@ -299,8 +300,10 @@ half4 main(float2 coordinate) {
     half3 spectralInk=base.rgb,spectralCoverage=base.aaa;
     half edge=0;
     if(foregroundAberration.x!=0 || foregroundRefraction.x!=0) {
-      spectralSource(p,spectralInk,spectralCoverage);
       edge=half(lensEdgeOpacity(lensShape(p,size).x,foregroundEdge));
+      // At zero edge coverage both mixes below select base exactly.
+      // Avoid seven displaced spectral samples across the lens interior.
+      if(edge>0)spectralSource(p,spectralInk,spectralCoverage);
     }
     // UIKit filters the already composed opaque surface. Our selected ink is
     // retained separately: carry each spectral channel's coverage so its
@@ -332,12 +335,12 @@ half4 main(float2 coordinate) {
   // The common capsule AA multiplies attenuation and addition once each;
   // it does not apply source-over occlusion twice. Alpha remains premultiplied.
   static const auto attenuate = [] {
-    auto compiled=SkRuntimeEffect::MakeForBlender(SkString("half4 main(half4 src, half4 dst) { return half4(dst.rgb*(half3(1)-src.rgb),dst.a); }"));
+    auto compiled=NXKit::Internal::makeRuntimeBlender(SkString("half4 main(half4 src, half4 dst) { return half4(dst.rgb*(half3(1)-src.rgb),dst.a); }"));
     if (!compiled.effect) throw std::runtime_error(compiled.errorText.c_str());
     return SkRuntimeBlendBuilder(compiled.effect).makeBlender();
   }();
   static const auto add = [] {
-    auto compiled=SkRuntimeEffect::MakeForBlender(SkString("half4 main(half4 src, half4 dst) { return half4(src.rgb+dst.rgb,src.a+dst.a*(1-src.a)); }"));
+    auto compiled=NXKit::Internal::makeRuntimeBlender(SkString("half4 main(half4 src, half4 dst) { return half4(src.rgb+dst.rgb,src.a+dst.a*(1-src.a)); }"));
     if (!compiled.effect) throw std::runtime_error(compiled.errorText.c_str());
     return SkRuntimeBlendBuilder(compiled.effect).makeBlender();
   }();
@@ -351,7 +354,7 @@ half4 main(float2 coordinate) {
   sk_sp<SkShader> opticalShader;
   if(_progress>0) {
     static const auto opticalEffect=[] {
-      auto compiled=SkRuntimeEffect::MakeForShader(SkString(std::string("uniform float cornerCurve;\n")+
+      auto compiled=NXKit::Internal::makeRuntimeShader(SkString(std::string("uniform float cornerCurve;\n")+
           layerCornerShaderUniforms+layerCornerShaderSource()+"uniform float contentScale;\n"+
           std::string(nativeLensShaderFunctions())+R"sksl(
 uniform shader source;

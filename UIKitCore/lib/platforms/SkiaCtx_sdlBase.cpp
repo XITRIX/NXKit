@@ -17,6 +17,12 @@ SkiaCtx_sdlBase::SkiaCtx_sdlBase()
 
 #if defined(PLATFORM_MAC) || defined(PLATFORM_IOS)
     flags |= SDL_WINDOW_METAL;
+#elif defined(PLATFORM_ANDROID)
+    flags |= SDL_WINDOW_VULKAN;
+    // Android delivers real touch events; synthesized mouse events would
+    // otherwise deliver every tap twice through UIApplication.
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 #elif defined(USE_GLES)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -42,7 +48,7 @@ SkiaCtx_sdlBase::SkiaCtx_sdlBase()
 
 #if defined(PLATFORM_MAC) || defined(PLATFORM_IOS)
     metalView = SDL_Metal_CreateView(window);
-#else
+#elif defined(USE_GLES)
     glContext = SDL_GL_CreateContext(window);
     SDL_GL_MakeCurrent(window, glContext);
 #endif

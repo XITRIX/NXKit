@@ -434,6 +434,9 @@ void UIWindow::sendPressEvent(const std::shared_ptr<UIPressesEvent>& event) {
 void UIWindow::updateTraitsFromPlatform() {
     const auto context = SkiaCtx::main();
     if (!context) return;
+    // Insets may change without a bounds/trait change (Android system bars,
+    // cutouts, or a resized keyboard). Poll before the trait fast path.
+    setSafeAreaInsets(context->deviceSafeAreaInsets());
     const auto [horizontal, vertical] = context->getSizeClasses();
     const auto style = context->getThemeMode();
     const auto glassTintAmount = UIApplication::shared

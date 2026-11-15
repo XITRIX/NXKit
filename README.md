@@ -10,6 +10,7 @@ Main goal is to create a UI framework that tries to mimic [Apple's UIKit](https:
 - Platforms supported:
   - iOS
   - macOS
+  - Android 10+ / arm64 / Vulkan 1.1 (initial backend; tested on Xiaomi Pad 8 Pro)
   - Nintendo Switch ([LibNX](https://github.com/switchbrew/libnx))
 - Core implementation:
   - CALayer (rendering hierarchy)
@@ -58,8 +59,31 @@ git submodule update --init --recursive
 ```
 
 Skia must first be compiled with Graphite. Apple platforms use Graphite's native
-Metal backend; Nintendo Switch uses Graphite's native Vulkan backend and the
-statically linked Horizon NVK driver. Dawn is not part of the Switch renderer.
+Metal backend; Android uses native Vulkan through SDL's surface. Nintendo Switch
+uses native Vulkan and the statically linked Horizon NVK driver. Dawn is not part
+of these renderers.
+
+### Android:
+
+See [Android setup and verification](docs/android/README.md) for SDK/NDK
+prerequisites and the device test checklist. From the repository root:
+
+```sh
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+scripts/android/build_skia.sh
+cd Demo/android
+./gradlew :app:assembleDebug
+```
+
+The APK is `Demo/android/app/build/outputs/apk/debug/app-debug.apk`.
+The initial backend targets Android 10+, arm64, and Skia Graphite native Vulkan.
+Launch, touch/scrolling, rotation, theme changes and resume have been checked on
+the Xiaomi Pad 8 Pro. High-refresh presentation works; heavy glass scenes still
+miss frames. See the linked verification notes for measurements and limitations.
+Compile and bundle the Demo's material pipelines on an authorized Android device
+with `python3 scripts/android/bake_shaders.py --serial DEVICE_SERIAL --both-themes`. The helper
+captures custom effects and native pipelines, then verifies bundled-only replay.
 
 ### Switch:
 ```shell

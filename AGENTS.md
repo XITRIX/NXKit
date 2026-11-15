@@ -12,9 +12,12 @@ Current supported platforms are:
 
 - macOS
 - iOS
+- Android 10+ / arm64 / Vulkan 1.1 (initial backend)
 - Nintendo Switch through devkitPro/libnx
 
-Android, Windows, and Linux are desired future targets but are not implemented.
+Android has a Demo APK project and physical Xiaomi Pad 8 Pro smoke-test coverage
+(see `docs/android/README.md` for verified behavior and remaining gaps).
+Windows and Linux are desired future targets but are not implemented.
 
 ## Repository structure
 
@@ -31,6 +34,7 @@ The CMake targets are `UIKitCore`, `XITRIXUIKit` (the UIKit module), and `NXKit`
 
 - SDL 3 owns window creation, lifecycle events, touch/mouse/gamepad input, and the platform surface.
 - Skia Graphite owns GPU rendering. Apple platforms use Graphite's native Metal backend; Switch uses Graphite's native Vulkan backend through a statically linked Horizon NVK driver. SDL still owns Switch lifecycle, input, and logical window sizing; Vulkan presentation uses libnx's NWindow surface directly.
+- Android uses Graphite's native Vulkan backend with an SDL-created Vulkan surface; SDL window pixels are converted to density-independent UI points.
 - SkParagraph plus ICU-backed SkUnicode handles text shaping and layout.
 - `CALayer` is the retained rendering and animation tree.
 - `UIView` owns a backing layer and participates in layout, responder, gesture, trait, and focus systems.

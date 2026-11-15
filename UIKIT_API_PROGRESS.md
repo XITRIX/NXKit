@@ -55,6 +55,74 @@ catalog passes 2,338 cold bundled-only press/release frames with zero runtime
 shader-source or per-frame pipeline compilation; the Simulator app and macOS
 module build pass. Coverage/results and remaining platform/optical limits: `docs/button/pressed/README.md`.
 
+Android backend follow-up (2026-11-07): **Partial**. Added an Android 10+
+(API 29), arm64-v8a SDL 3 launcher, Gradle APK project and Graphite native Vulkan
+backend. Core remains independent of both component kits. The backend includes
+Android/FreeType system fonts, density-independent geometry, system theme, live
+safe areas, normalized mouse input, acquire/present synchronization and surface
+recreation after resume/loss. Presentation uses sampleable/transfer-capable
+swapchain images directly, with an intermediate Graphite texture fallback when
+the native surface lacks those usage flags.
+`UIWindow` now refreshes safe areas before its unchanged-traits fast path.
+Android logging now includes its platform declaration and pthread handles use
+portable value initialization. Geometry and safe-area-only layout regressions
+accompany the implementation. The Android APK builds and passes 16 KB ZIP/ELF
+alignment checks; five focused geometry/layout/touch/press/dispatch host regressions
+pass. Physical Xiaomi Pad 8 Pro checks cover launch, touch, scrolling, theme/system
+bars, rotation and background/resume. Swapchain sizing retries asynchronous
+orientation changes; usable SUBOPTIMAL presentation no longer rebuilds every frame.
+API 30+ native frame-rate requests follow animation demand while API 29 retains
+the system-selected mode. A menu gesture presents consecutive 8.33ms frames;
+full-screen glass still misses refresh deadlines. Cold pipeline stalls observed
+in that baseline are addressed by the shader follow-up below for captured paths.
+The Demo's Debug C++ code is optimized while retaining symbols. Build results,
+reproducible presentation measurements and device coverage are recorded in
+`docs/android/README.md`; broader device/API conformance remains unverified. Back
+key releases forward to the system Activity action; navigation routing, IME/editing, accessibility,
+native symbols and rounded-display corners remain absent.
+
+Android shader follow-up (2026-11-07): **Partial**. Added driver-validated native
+Vulkan cache persistence, an ABI-checked runtime-effect catalog and startup
+Graphite pipeline-key replay. Core and UIKit runtime-effect creation share a
+private Android capture factory; other backends retain their existing creation
+path. Controls reuse startup-compiled SkSL objects; live catalog indices survive
+same-process context recreation/cache eviction. A Demo bake command exercises real
+glass/control pipelines and ordinary menu navigation, embeds the result and
+verifies bundled-only replay in a fresh process. Atomic checkpoints run at idle,
+orderly shutdown and observed background transitions; SDL pause can defer the
+background work. The shared cache envelope is
+also reused by Switch without changing its format. Host regression checks cover
+integrity, shader ABI, native GPU/driver identity, malformed records and stable
+catalog ordering; all four focused host suites pass. On the Xiaomi Pad 8 Pro,
+fresh bundled-only dark/light processes restore 23 effects, prewarm 137 keys in
+107.8/100.5 ms with the coverage-AA renderer and complete all 36 stages per theme
+with zero runtime graphics pipeline creation and zero unkeyed pipelines. Fresh
+bundled-only full-screen/navigation and lens replays also report zero runtime
+and zero unkeyed pipelines in both themes after cache extension. Physical touch navigation,
+scrolling and same-process background/resume render correctly; the verified APK
+is installed. Other GPUs/drivers and uncaptured combinations retain startup or
+runtime compilation fallbacks. See `docs/android/README.md` for evidence,
+the workflow and remaining coverage limits.
+
+Android rendering performance follow-up (2026-11-07): **Partial**. Direct
+swapchain rendering removes a full-screen snapshot/composite where supported;
+coverage AA avoids internal MSAA load/resolve costs at the original pixel
+resolution. Material appearance, variable blur kernels, text density and scroll effects
+remain unchanged. The original presentation/AA paths are retained as diagnostic
+controls. Opt-in CPU/GPU/pass attribution and a finite full-screen replay distinguish
+execution time from SurfaceFlinger presentation FPS. The clean Pad 8 Pro A/B/A
+comparison presents
+36.38/25.39/36.12 fps (optimized/original/optimized); sustained 120 fps remains
+unmet. Rejected gradient, blur-loop and corner-power experiments were removed. A measured shared lens
+foreground optimization skips seven spectral samples only where their final
+edge blend weight is zero; complete paired raster images match exactly for both
+styles/themes and both focused lens suites pass. Warm Pad 8 Pro lens-drag GPU
+median falls from 91.60 to 65.74 ms, still far above a 120 Hz budget. Device evidence, image comparisons, final
+bundled-cache
+verification and remaining limitations are recorded in
+`docs/performance-android-20261107/README.md`. No physical iOS performance gain is
+claimed; the changed shared shader needs a fresh Apple/Switch archive capture. Other Android GPUs remain unverified.
+
 Selectable-list and short-tap follow-up (2026-11-07): Demo list rows explicitly
 opt into scroll cancellation without changing UIScrollView's ordinary UIControl
 protection. Row selection and scroll pan remain possible while held; available-axis
@@ -713,7 +781,7 @@ Safe areas, keyboard/gamepad focus, mouse input, multiple windows, accessibility
 4. Add accessibility semantics and a first platform bridge.
 5. Implement standard navigation/tab containers and reusable table/list infrastructure.
 6. Add gradients, paths/shapes, common controls, alerts, and localization/dynamic type.
-7. Add Android, Windows, or Linux backends only with shared conformance tests so platform expansion does not fork behavior.
+7. Expand Android's initial physical-device smoke coverage with shared conformance tests, more devices and glass performance work; add Windows or Linux only with the same shared coverage so platform expansion does not fork behavior.
 
 ## Scroll behavior audit — 2026-10-31
 

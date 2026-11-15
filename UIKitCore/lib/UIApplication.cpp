@@ -478,6 +478,34 @@ bool SDLCALL UIApplication::handleSDLLifecycleEvent(void* userdata, SDL_Event* e
 }
 
 void UIApplication::handleSDLEvent(SDL_Event e) {
+#ifdef PLATFORM_ANDROID
+    // SDL consumes hardware Back as AC_BACK. Until navigation routing exists,
+    // forward its release to Android so hardware and gesture Back agree.
+    if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) &&
+        e.key.scancode == SDL_SCANCODE_AC_BACK) {
+        if (e.type == SDL_EVENT_KEY_UP) SDL_SendAndroidBackButton();
+        return;
+    }
+    // SDL Android mouse coordinates use window pixels; hover and synthesized
+    // touch delivery must share NXKit's density-independent point coordinates.
+    if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+        const auto id = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.windowID : e.button.windowID;
+        int width = 0, height = 0;
+        if (auto window = SDL_GetWindowFromID(id)) SDL_GetWindowSize(window, &width, &height);
+        if (width <= 0 || height <= 0 || !SkiaCtx::main()) return;
+        const auto size = SkiaCtx::main()->getSize();
+        if (e.type == SDL_EVENT_MOUSE_MOTION) {
+            e.motion.x *= size.width / width;
+            e.motion.y *= size.height / height;
+            e.motion.xrel *= size.width / width;
+            e.motion.yrel *= size.height / height;
+        } else {
+            e.button.x *= size.width / width;
+            e.button.y *= size.height / height;
+        }
+    }
+#endif
     switch (e.type) {
         case SDL_EVENT_QUIT: {
             handleSDLQuit();

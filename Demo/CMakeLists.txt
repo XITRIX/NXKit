@@ -17,9 +17,25 @@ set(PROJECT_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/resources)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if (ANDROID)
+    option(NXKIT_ANDROID_OPTIMIZED_DEBUG "Optimize the Android Demo's native Debug code" ON)
+    if (NXKIT_ANDROID_OPTIMIZED_DEBUG)
+        # Retain debug symbols while measuring representative rendering costs.
+        add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:-O2>")
+    endif ()
+endif ()
+
 add_libromfs(${PROJECT_NAME} ${PROJECT_RESOURCES})
 
-add_executable(${PROJECT_NAME}
+if (ANDROID)
+    # SDLActivity invokes SDL_main from the packaged libmain.so.
+    add_library(${PROJECT_NAME} SHARED)
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME main)
+else ()
+    add_executable(${PROJECT_NAME})
+endif ()
+
+target_sources(${PROJECT_NAME} PRIVATE
         app/main.cpp
         app/SwitchShaderBake.cpp
         app/AppDelegate.cpp

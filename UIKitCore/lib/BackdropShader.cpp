@@ -1,3 +1,4 @@
+#include "RuntimeEffectFactory.hpp"
 #include "BackdropShader.hpp"
 #include "LayerCornerGeometry.hpp"
 #include "include/effects/SkImageFilters.h"
@@ -63,7 +64,7 @@ bool isFloatUniform(UniformType type) {
 }
 
 sk_sp<SkRuntimeEffect> BackdropShader::compile(const BackdropEffect& effect) {
-    auto result = SkRuntimeEffect::MakeForShader(SkString(effect._shaderSource.c_str()));
+    auto result = NXKit::Internal::makeRuntimeShader(SkString(effect._shaderSource.c_str()));
     if (!result.effect) {
         throw std::invalid_argument(
             "BackdropEffect SkSL failed to compile: " + std::string(result.errorText.c_str())
@@ -170,7 +171,7 @@ sk_sp<SkImageFilter> BackdropShader::capture(NXFloat scale) {
                     return mix(top,bottom,f.y);
                 }
             )sksl";
-            auto result=SkRuntimeEffect::MakeForShader(SkString(source));
+            auto result=NXKit::Internal::makeRuntimeShader(SkString(source));
             if (!result.effect) throw std::runtime_error(result.errorText.c_str());
             effects[taps-1]=std::move(result.effect);
         }
@@ -229,7 +230,7 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
     static thread_local std::map<size_t,sk_sp<SkRuntimeEffect>> runtimes;
     const auto program=[&](size_t count) {
         if(const auto found=runtimes.find(count);found!=runtimes.end())return found->second;
-        auto compiled=SkRuntimeEffect::MakeForShader(SkString((
+        auto compiled=NXKit::Internal::makeRuntimeShader(SkString((
             "const int tapCount="+std::to_string(count)+";\n"+R"sksl(
             uniform shader previous;
             uniform float4 pyramidTaps[tapCount];
