@@ -15,6 +15,7 @@
 namespace NXKit {
 
 class UIPresentationController;
+class UISheetPresentationController;
 class UIScrollView;
 namespace Internal { class ViewControllerContainerAccess; class ViewControllerContentScrollAccess; }
 
@@ -72,6 +73,8 @@ public:
     void setTabBarItem(const std::shared_ptr<UITabBarItem>& item);
 
     void addChild(const std::shared_ptr<UIViewController>& child);
+    void setOverrideTraitCollection(std::shared_ptr<UITraitCollection>,const std::shared_ptr<UIViewController>& child);
+    std::shared_ptr<UITraitCollection> overrideTraitCollectionForChild(const std::shared_ptr<UIViewController>& child)const;
     virtual void willMoveToParent(const std::shared_ptr<UIViewController>& parent);
     virtual void didMoveToParent(std::shared_ptr<UIViewController> parent);
     void removeFromParent();
@@ -96,6 +99,8 @@ public:
     void setModalPresentationStyle(UIModalPresentationStyle presentationStyle) {
         _modalPresentationStyle = presentationStyle;
     }
+    virtual bool isModalInPresentation() const {return _modalInPresentation;}
+    void setModalInPresentation(bool value) {_modalInPresentation=value;}
 
     [[nodiscard]] UIModalTransitionStyle modalTransitionStyle() const {
         return _modalTransitionStyle;
@@ -115,6 +120,7 @@ public:
     }
 
     [[nodiscard]] std::shared_ptr<UIPresentationController> presentationController();
+    [[nodiscard]] std::shared_ptr<UISheetPresentationController> sheetPresentationController();
     [[nodiscard]] bool isBeingPresented();
     [[nodiscard]] bool isBeingDismissed();
 
@@ -129,7 +135,13 @@ public:
     // Focus
     std::shared_ptr<UIFocusEnvironment> parentFocusEnvironment() override;
 
+protected:
+    std::shared_ptr<UIResponder> responderSharedOwner() override {return shared_from_this();}
 private:
+    friend class UIPresentationController;
+    struct ChildTraitOverride{std::weak_ptr<UIViewController> child;std::shared_ptr<UITraitCollection> traits;};
+    std::vector<ChildTraitOverride> _childTraitOverrides;
+    std::shared_ptr<UITraitCollection> traitsForChild(const std::shared_ptr<UIViewController>&)const;
     friend class UIView;
     friend class Internal::ViewControllerContainerAccess;
     friend class Internal::ViewControllerContentScrollAccess;
@@ -169,8 +181,10 @@ private:
     std::weak_ptr<UIViewController> _presentingViewController;
     std::weak_ptr<UIViewControllerTransitioningDelegate> _transitioningDelegate;
     std::shared_ptr<UIPresentationController> _presentationController;
+    std::shared_ptr<UISheetPresentationController> _configuredSheetPresentationController;
     std::shared_ptr<UIViewControllerContextTransitioning> _activeTransitionContext;
-    UIModalPresentationStyle _modalPresentationStyle = UIModalPresentationStyle::fullScreen;
+    UIModalPresentationStyle _modalPresentationStyle = UIModalPresentationStyle::automatic;
+    bool _modalInPresentation = false;
     UIModalTransitionStyle _modalTransitionStyle = UIModalTransitionStyle::coverVertical;
     bool _isBeingPresented = false;
     bool _isBeingDismissed = false;

@@ -42,6 +42,13 @@ class UIResponder {
 public:
     virtual ~UIResponder() = default;
     virtual std::shared_ptr<UIResponder> next() = 0;
+    virtual bool canBecomeFirstResponder() const {return false;}
+    virtual bool canResignFirstResponder() const {return true;}
+    virtual bool becomeFirstResponder();
+    virtual bool resignFirstResponder();
+    bool isFirstResponder() const;
+    // Portable bridge used by SDL text input; does not retain the responder.
+    static std::shared_ptr<UIResponder> currentFirstResponder();
 
     virtual void touchesBegan(std::set<std::shared_ptr<UITouch>> touches, std::shared_ptr<UIEvent> event);
     virtual void touchesMoved(std::set<std::shared_ptr<UITouch>> touches, std::shared_ptr<UIEvent> event);
@@ -74,12 +81,14 @@ public:
     [[nodiscard]] bool isActionDispatchAllowed();
 
 protected:
+    virtual std::shared_ptr<UIResponder> responderSharedOwner() {return nullptr;}
     // Returns true for both enabled and disabled matches. A disabled local
     // action still owns the input and prevents parent fallback.
     bool performRegisteredAction(const std::shared_ptr<UIPress>& press);
 
 private:
     std::vector<UIResponderAction> _registeredActions;
+    static std::weak_ptr<UIResponder> _firstResponder;
 };
 
 }

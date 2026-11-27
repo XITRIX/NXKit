@@ -2,6 +2,29 @@ set_source_files_properties(lib/platforms/apple/ios/IOSWindowGeometry.mm PROPERT
 set_source_files_properties(lib/platforms/apple/ios/IOSFrameDiagnostics.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 
 add_library(UIKitCore
+        include/UILayoutGuide.h
+        lib/UILayoutGuide.cpp
+        include/UIBezierPath.h
+        include/CAShapeLayer.h
+        lib/CAShapeLayer.cpp
+        include/CAGradientLayer.h
+        lib/CAGradientLayer.cpp
+        lib/UITextField.cpp
+        include/UITextField.h
+        include/UIKeyInput.h
+        include/UIPinchGestureRecognizer.h
+        lib/UIPinchGestureRecognizer.cpp
+        include/UIBarPosition.h
+        include/UIFont.h
+        include/NSLineBreakStrategy.h
+        include/UISearchControllerInterface.h
+        lib/UICollectionView.cpp
+        include/UICollectionView.h
+        include/UICollectionViewCell.h
+        include/UICollectionViewLayout.h
+        include/UICollectionViewFlowLayout.h
+        include/UICollectionViewDiffableDataSource.h
+        include/NSDiffableDataSourceSectionSnapshot.h
         lib/tools/Logger.cpp
         lib/tools/IBTools.cpp
         lib/tools/Fatal.cpp
@@ -58,6 +81,7 @@ add_library(UIKitCore
         lib/LayerContentMask.hpp
         lib/YGLayout.cpp
         include/UIBarButtonItem.h
+        include/UIBarButtonItemGroup.h
         lib/UIBarButtonItem.cpp
         include/UINavigationItem.h
         lib/UINavigationItem.cpp
@@ -117,6 +141,10 @@ add_library(UIKitCore
         lib/UIViewControllerScroll.cpp
         lib/ViewControllerContentScrollAccess.hpp
         lib/UIPresentationController.cpp
+        lib/PresentationControllerFactory.hpp
+        lib/PresentationViewAccess.hpp
+        include/UISheetPresentationController.h
+        lib/UISheetPresentationController.cpp
         lib/UIWindow.cpp
         lib/NXAffineTransform.cpp
         lib/NXTransform3D.cpp
@@ -176,6 +204,15 @@ endif ()
 
 option(UIKITCORE_BUILD_TESTS "Build UIKitCore regression tests" OFF)
 if (UIKITCORE_BUILD_TESTS)
+    add_executable(UIKitCoreSheetPresentationTests tests/SheetPresentationTests.cpp)
+    target_link_libraries(UIKitCoreSheetPresentationTests PRIVATE Xitrix::UIKitCore)
+    add_test(NAME UIKitCoreSheetPresentationTests COMMAND UIKitCoreSheetPresentationTests)
+    add_executable(UIKitCoreShapeGradientTests tests/ShapeGradientTests.cpp)
+    target_link_libraries(UIKitCoreShapeGradientTests PRIVATE Xitrix::UIKitCore)
+    add_test(NAME UIKitCoreShapeGradientTests COMMAND UIKitCoreShapeGradientTests)
+    add_executable(UIKitCoreCollectionTests tests/CollectionViewTests.cpp)
+    target_link_libraries(UIKitCoreCollectionTests PRIVATE Xitrix::UIKitCore)
+    add_test(NAME UIKitCoreCollectionTests COMMAND UIKitCoreCollectionTests)
     add_executable(UIKitCoreHoverTests tests/UIHoverGestureRecognizerTests.cpp)
     target_link_libraries(UIKitCoreHoverTests PRIVATE Xitrix::UIKitCore)
     add_test(NAME UIKitCoreHoverTests COMMAND UIKitCoreHoverTests)

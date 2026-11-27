@@ -57,6 +57,13 @@ public:
     [[nodiscard]] std::shared_ptr<UILabel> titleLabel() const;
     [[nodiscard]] std::shared_ptr<UILabel> subtitleLabel() const;
     [[nodiscard]] std::shared_ptr<UIImageView> imageView() const;
+    /** Minimum legacy plain-title path. A missing state title falls back to
+        normal; nullopt removes an override. Preserves a nil configuration.
+        Formatting follows titleLabel's font while configuration is nil.
+        Per-state images/colors/attributed titles and legacy edge-inset APIs
+        remain unsupported. An installed configuration owns rendered content. */
+    void setTitle(std::optional<std::string>, UIControlState state=UIControlState::normal);
+    [[nodiscard]] std::optional<std::string> titleForState(UIControlState state=UIControlState::normal) const;
     [[nodiscard]] std::string currentTitle() const;
     [[nodiscard]] std::shared_ptr<UIImage> currentImage() const;
     [[nodiscard]] UIColor currentTitleColor() const;
@@ -131,6 +138,7 @@ private:
     void initialize(std::optional<UIAction>);
     void installContentView(const std::shared_ptr<UIView>&);
     void flushConfiguration();
+    UIButtonConfiguration contentConfiguration() const;
     void applyConfiguration();
     void updateFeedback();
     void updatePointerAppearance();

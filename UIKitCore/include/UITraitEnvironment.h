@@ -3,6 +3,7 @@
 #include <UITraitCollection.h>
 
 namespace NXKit {
+namespace Internal {class ViewTraitAccess;}
 
 class UITraitEnvironment {
 public:
@@ -11,6 +12,7 @@ public:
     virtual void traitCollectionDidChange(std::shared_ptr<UITraitCollection> previousTraitCollection);
 
 protected:
+    friend class Internal::ViewTraitAccess;
     friend bool applicationRunLoop();
     friend class UIWindow;
     friend class UIViewController;

@@ -305,9 +305,13 @@ void UIGestureRecognizer::commitState(UIGestureRecognizerState state) {
     notifyStateChanged();
 }
 
+std::uint64_t UIGestureRecognizer::addTarget(const std::shared_ptr<void>& owner,std::function<void(std::shared_ptr<UIGestureRecognizer>)> action){if(!owner||!action)throw std::invalid_argument("Gesture target needs owner and callback");auto token=++_nextTarget;_targets.emplace(token,Target{owner,std::move(action)});return token;}
+void UIGestureRecognizer::removeTarget(std::uint64_t token){_targets.erase(token);}
 void UIGestureRecognizer::notifyStateChanged() {
     didChangeState();
     if (onStateChanged) onStateChanged(shared_from_this());
+    std::erase_if(_targets,[](const auto& pair){return pair.second.owner.expired();});
+    const auto targets=_targets;for(const auto& [token,target]:targets)if(_targets.contains(token)&&!target.owner.expired()&&target.action)target.action(shared_from_this());
 }
 
 bool UIGestureRecognizer::canPrevent(const std::shared_ptr<UIGestureRecognizer>&) const { return true; }

@@ -35,9 +35,10 @@ public:
 };
 
 enum class UIScrollViewContentInsetAdjustmentBehavior {
-    scrollableAxes,
-    never,
-    always
+    automatic=0,
+    scrollableAxes=1,
+    never=2,
+    always=3
 };
 
 enum class UIScrollViewIndicatorStyle {
@@ -110,6 +111,10 @@ public:
     bool bounceHorizontally() const { return _bounceHorizontally; }
     void setBounceHorizontally(bool bounceHorizontally);
 
+    bool alwaysBounceVertical() const {return _bounceVertically;}
+    void setAlwaysBounceVertical(bool value){setBounceVertically(value);}
+    bool alwaysBounceHorizontal() const {return _bounceHorizontally;}
+    void setAlwaysBounceHorizontal(bool value){setBounceHorizontally(value);}
     bool bounceVertically() const { return _bounceVertically; }
     void setBounceVertically(bool bounceVertically);
 
@@ -223,7 +228,7 @@ private:
     bool shouldBounceHorizontally() const;
     bool shouldBounceVertically() const;
 
-    UIScrollViewContentInsetAdjustmentBehavior _contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes;
+    UIScrollViewContentInsetAdjustmentBehavior _contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior::automatic;
 
     std::shared_ptr<TimerAnimation> _timerAnimation;
     std::unique_ptr<Internal::ScrollMotion> _scrollMotion;

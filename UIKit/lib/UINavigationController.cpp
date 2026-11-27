@@ -1,3 +1,4 @@
+#include <UISheetPresentationController.h>
 #include <UINavigationController.h>
 #include <UIWindow.h>
 #include <UIPress.h>
@@ -254,13 +255,17 @@ void UINavigationController::layout(bool scrolling) {
     _scrollLayout->layingOut=true;
     struct Restore {bool& flag;~Restore(){flag=false;}} restore{_scrollLayout->layingOut};
     const auto bounds=view()->bounds();const auto safe=view()->safeAreaInsets();
+    const auto sheet=std::dynamic_pointer_cast<UISheetPresentationController>(presentationController());
+    const NXFloat grabberInset=sheet&&sheet->presentedViewController().get()==this&&sheet->containerView()&&sheet->prefersGrabberVisible()?16.f:0.f;
     if(_interactive&&_interactive->width!=bounds.width())endInteractivePop(false,0,false);
     if(_interactive)return;
     _content->setFrame(bounds);
     if(_displayedHost)_displayedHost->setFrame(_content->bounds());
     if(_outgoingHost)_outgoingHost->setFrame(_content->bounds());
     const auto selected=_displayed;
-    auto scroll=selected&&!_barHidden&&Internal::NavigationBarAccess::expandedAccessoryHeight(*_bar,selected->navigationItem())>0?Internal::ViewControllerContentScrollAccess::resolvedContentScrollView(*selected,NSDirectionalRectEdge::top):nullptr;
+    // Container association reserves safe areas even when a short scroll view
+    // has no collapsible bar accessory, or the navigation bar is hidden.
+    auto scroll=selected?Internal::ViewControllerContentScrollAccess::resolvedContentScrollView(*selected,NSDirectionalRectEdge::top):nullptr;
     if(const auto old=_scrollLayout->observed.lock();old!=scroll) {
         if(old)Internal::ScrollViewContainerAccess::remove(*old,shared_from_this());
         _scrollLayout->observed=scroll;
@@ -270,6 +275,7 @@ void UINavigationController::layout(bool scrolling) {
                 [weak](NXPoint velocity,NXPoint& target,NXPoint& settlingRate) {
                     const auto self=weak.lock();if(!self||self->_barHidden||self->_interactive||!self->_displayed)return;
                     auto& screen=self->_scrollLayout->screen(self->_displayed);
+                    if(!screen.ready||screen.range<=0)return;
                     const auto proposed=target.y;
                     target.y=Internal::NavigationBarAccess::state(*self->_bar).accessories.snap(target.y+screen.referenceInset,velocity.y)-screen.referenceInset;
                     if(target.y!=proposed)if(const auto scroll=self->_scrollLayout->observed.lock()) {
@@ -299,16 +305,16 @@ void UINavigationController::layout(bool scrolling) {
         auto childScroll=child->viewIsLoaded()?Internal::ViewControllerContentScrollAccess::resolvedContentScrollView(*child,NSDirectionalRectEdge::top):nullptr;
         if(screen.scroll.lock()!=childScroll) {screen.scroll=childScroll;screen.ready=false;screen.visible=range;}
         if(changed) {
-            const bool scrolled=screen.ready&&screen.range==0&&range>0&&childScroll&&childScroll->contentOffset().y+childScroll->adjustedContentInset().top>.5f;
+            const bool scrolled=screen.ready&&screen.range==0&&range>0&&childScroll&&childScroll->bounds().width()>0&&childScroll->bounds().height()>0&&childScroll->contentOffset().y+childScroll->adjustedContentInset().top>.5f;
             screen.range=range;screen.visible=scrolled?0:range;screen.ready=scrolled;
             if(scrolled)screen.referenceInset=childScroll->adjustedContentInset().top+range;
         }
         if(screen.ready&&childScroll&&child==selected&&!_interactive) {
             screen.referenceInset=childScroll->adjustedContentInset().top+screen.range-screen.visible;
-            screen.visible=screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,screen.range);
+            screen.visible=screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,std::max(0.f,screen.range-Internal::NavigationBarAccess::minimumAccessoryHeight(*_bar,child->navigationItem())));
         }
         const auto update=[&]{
-            Internal::ViewControllerContainerAccess::setChildSafeAreaInsets(shared_from_this(),child,{_barHidden?0.f:inlineHeight+screen.visible,0,0,0});
+            Internal::ViewControllerContainerAccess::setChildSafeAreaInsets(shared_from_this(),child,{_barHidden?grabberInset:grabberInset+inlineHeight+screen.visible,0,0,0});
             if(child->viewIsLoaded()&&child->view()->superview().lock()) {
                 child->view()->setFrame(_content->bounds());child->view()->layoutIfNeeded();
             }
@@ -316,7 +322,9 @@ void UINavigationController::layout(bool scrolling) {
         if(childScroll&&screen.ready&&!changed&&scrolling&&child==selected)Internal::ScrollViewContainerAccess::updateInsets(*childScroll,update);
         else update();
         if(_displayed!=selected){view()->setNeedsLayout();return;}
-        if(childScroll&&!screen.ready&&child->view()->superview().lock()) {
+        // A zero-sized collection can still expose provisional content/insets
+        // from offscreen self-sizing. It has no user scroll position yet.
+        if(childScroll&&!screen.ready&&child->view()->superview().lock()&&childScroll->bounds().width()>0&&childScroll->bounds().height()>0) {
             screen.referenceInset=childScroll->adjustedContentInset().top;
             screen.ready=true;
             const auto visible=screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,screen.range);
@@ -329,7 +337,7 @@ void UINavigationController::layout(bool scrolling) {
         Internal::NavigationBarAccess::setAccessoryOffset(*_bar,screen.range-selectedVisible);
     }
     const auto height=inlineHeight+selectedVisible;
-    _bar->setFrame({bounds.origin.x,_barHidden?-height:bounds.origin.y+safe.top,bounds.width(),height});_bar->setHidden(_barHidden);
+    _bar->setFrame({bounds.origin.x,_barHidden?-height:bounds.origin.y+safe.top+grabberInset,bounds.width(),height});_bar->setHidden(_barHidden);
     _bar->layoutIfNeeded();
     Internal::updateScrollPocketHost(_displayedHost);Internal::updateScrollPocketHost(_outgoingHost);
 }

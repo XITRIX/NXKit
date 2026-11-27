@@ -1,0 +1,598 @@
+#include "RasterTestContext.hpp"
+#include <DispatchQueue.h>
+#include <UIEvent.h>
+#include <UIKit.h>
+#include <UITouch.h>
+#include <UIWindow.h>
+#include <iostream>
+#include <limits>
+using namespace NXKit;
+namespace NXKit {
+class GlassMaterialTestHarness {
+public:
+  static std::shared_ptr<UITraitCollection> traits(NXFloat scale) {
+    auto traits = std::make_shared<UITraitCollection>();
+    traits->_displayScale = scale;
+    return traits;
+  }
+};
+class DispatchQueueTestHarness {
+public:
+  static void drain() { DispatchQueue::main()->performAll(); }
+};
+class UIGestureRecognizerTestHarness {
+public:
+  static void send(const std::shared_ptr<UIWindow> &w,
+                   const std::shared_ptr<UITouch> &t, UITouchPhase phase,
+                   NXKit::NXPoint p) {
+    t->_window = w;
+    t->_phase = phase;
+    t->_timestamp = Timer();
+    t->updateAbsoluteLocation(p);
+    auto e = new_shared<UIEvent>();
+    e->_allTouches.insert(t);
+    w->sendEvent(e);
+  }
+};
+} // namespace NXKit
+
+namespace {
+int failures = 0;
+void expect(bool value, const char *message) {
+  if (!value) {
+    ++failures;
+    std::cerr << "FAIL: " << message << '\n';
+  }
+}
+void alerts() {
+  auto alert = UIAlertController::alertControllerWithTitle(
+      "Confirm", "A message that can wrap without fixed device geometry");
+  auto cancel = std::make_shared<UIAlertAction>("Cancel",
+                                                UIAlertActionStyle::cancel),
+       pay = std::make_shared<UIAlertAction>("Continue",
+                                             UIAlertActionStyle::destructive);
+  alert->addAction(cancel);
+  alert->addAction(pay);
+  alert->setPreferredAction(pay);
+  alert->view()->setFrame({0, 0, 402, 874});
+  alert->view()->layoutIfNeeded();
+  expect(alert->preferredAction() == pay && alert->actions().size() == 2,
+         "alert retains its validated preferred action");
+  bool rejected = false;
+  try {
+    alert->addAction(
+        std::make_shared<UIAlertAction>("Other", UIAlertActionStyle::cancel));
+  } catch (const std::invalid_argument &) {
+    rejected = true;
+  }
+  expect(rejected, "alert rejects a second cancel action");
+  pay->setEnabled(false);
+  expect(!pay->isEnabled(), "alert actions support live enabled state");
+}
+void toolbar() {
+  class TallTitle : public UIView {
+  public:
+    float height = 49;
+    NXKit::NXSize sizeThatFits(NXKit::NXSize) override { return {180, height}; }
+  };
+  auto nav = new_shared<UINavigationBar>(NXKit::NXRect{0, 0, 402, 54});
+  auto title = new_shared<TallTitle>();
+  auto item = std::make_shared<UINavigationItem>();
+  item->setTitleView(title);
+  nav->setItems({item});
+  nav->layoutIfNeeded();
+  expect(title->frame().height() == 49 && title->frame().minY() == -2.5f,
+         "a fitting custom navigation title retains its height centered in the "
+         "inline content row");
+  title->height = std::numeric_limits<float>::quiet_NaN();
+  nav->setNeedsLayout();
+  nav->layoutIfNeeded();
+  expect(title->frame().height() == 44,
+         "an invalid custom fitting size cannot propagate nonfinite navigation "
+         "geometry");
+  auto close = std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::close);
+  expect(bool(close), "close system bar item passes public validation");
+  auto bar = new_shared<UIToolbar>(NXKit::NXRect{0, 0, 402, 48});
+  class ToolbarControl : public UIButton {
+  public:
+    NXKit::NXSize sizeThatFits(NXKit::NXSize) override { return {80, 38}; }
+  };
+  auto left = new_shared<ToolbarControl>(),
+       right = new_shared<ToolbarControl>();
+  left->setText("Left");
+  right->setText("Right");
+  auto li = std::make_shared<UIBarButtonItem>(left),
+       ri = std::make_shared<UIBarButtonItem>(right);
+  bar->setItems(
+      {li,
+       std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::flexibleSpace),
+       ri});
+  bar->layoutIfNeeded();
+  expect(left->tintColor() == UIColor::label &&
+             bar->sizeThatFits({402, 100}).height == 48,
+         "toolbar custom controls inherit label ink and the measured modern "
+         "bar height");
+  auto capsule = right->superview().lock();
+  expect(capsule->bounds().width() - right->bounds().width() == 10 &&
+             capsule->bounds().height() == 48 &&
+             right->frame() == NXKit::NXRect{5, 5, 80, 38},
+         "toolbar shared capsule adds the observed system padding around "
+         "custom content");
+  const auto x = capsule->frame().minX();
+  bar->setFrame({0, 0, 600, 48});
+  bar->layoutIfNeeded();
+  expect(capsule->frame().minX() > x && capsule->bounds().height() == 48 &&
+             right->frame() == NXKit::NXRect{5, 5, 80, 38},
+         "toolbar flexible space follows current bounds while preserving "
+         "custom control fitting height");
+  auto fixed =
+      std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::fixedSpace);
+  fixed->setWidth(16);
+  bar->setItems({li, fixed, ri});
+  bar->layoutIfNeeded();
+  auto leftCapsule = left->superview().lock();
+  auto rightCapsule = right->superview().lock();
+  expect(rightCapsule->frame().minX() - leftCapsule->frame().maxX() == 28,
+         "explicit sixteen-point toolbar space retains twelve-point intergroup "
+         "spacing");
+  bar->setFrame({0, 0, 500, 48});
+  bar->layoutIfNeeded();
+  expect(rightCapsule->frame().minX() - leftCapsule->frame().maxX() == 28 &&
+             right->frame() == NXKit::NXRect{5, 5, 80, 38},
+         "fixed toolbar spacing and natural custom height survive resize");
+  li->setEnabled(false);
+  expect(!left->isUserInteractionEnabled(),
+         "toolbar live item metadata updates a custom control");
+}
+void swipe() {
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 402, 300});
+  auto layout = std::make_shared<UICollectionViewFlowLayout>();
+  layout->setItemSize({402, 80});
+  auto collection =
+      new_shared<UICollectionView>(NXKit::NXRect{0, 0, 402, 300}, layout);
+  window->addSubview(collection);
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  int performed = 0;
+  collection->registerClass(
+      [] { return new_shared<UICollectionViewListCell>(); }, "List");
+  auto source = std::make_shared<Source>(collection, [&](auto c, auto p,
+                                                         const int &) {
+    auto cell = std::dynamic_pointer_cast<UICollectionViewListCell>(
+        c->dequeueReusableCellWithReuseIdentifier("List", p));
+    cell->setTrailingSwipeActionsConfigurationProvider([&] {
+      auto action = std::make_shared<UIContextualAction>(
+          UIContextualActionStyle::destructive, "Delete",
+          [&](auto, auto, auto done) {
+            ++performed;
+            done(true);
+          });
+      return std::make_shared<UISwipeActionsConfiguration>(std::vector{action});
+    });
+    return cell;
+  });
+  collection->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1});
+  source->apply(snapshot, false);
+  window->layoutIfNeeded();
+  auto touch = new_shared<UITouch>(500, NXKit::NXPoint{300, 40}, Timer());
+  UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::began,
+                                       {300, 40});
+  UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::moved,
+                                       {260, 40});
+  UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::moved,
+                                       {150, 40});
+  UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::ended,
+                                       {150, 40});
+  auto cell = collection->cellForItemAtIndexPath({0, 0});
+  std::shared_ptr<UIButton> action;
+  for (auto v : cell->subviews())
+    if (auto b = std::dynamic_pointer_cast<UIButton>(v); b && !b->isHidden())
+      action = b;
+  expect(bool(action),
+         "horizontal row swipe reveals its configured UIKit action");
+  if (action)
+    action->performPrimaryAction();
+  expect(performed == 1, "revealed swipe action dispatches once and completes");
+  cell->prepareForReuse();
+  expect(cell->contentView()->transform().isIdentity(),
+         "reused list cell clears its swipe translation");
+}
+void rejectedControlAdmission() {
+  class RejectingControl : public UIControl {
+  public:
+    int cancellations = 0, feedbackCancellations = 0;
+    bool beginTracking(const std::shared_ptr<UITouch> &,
+                       const std::shared_ptr<UIEvent> &) override {
+      return false;
+    }
+    void
+    cancelTracking(const std::shared_ptr<UIEvent> &event = nullptr) override {
+      ++cancellations;
+      UIControl::cancelTracking(event);
+    }
+    void contactFeedbackCancelled() override { ++feedbackCancellations; }
+  };
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 200, 100});
+  auto control = new_shared<RejectingControl>();
+  control->setFrame({0, 0, 100, 50});
+  window->addSubview(control);
+  int actions = 0;
+  control->addAction(UIAction("Action", [&] { ++actions; }),
+                     UIControlEvent::primaryActionTriggered);
+  auto touch = new_shared<UITouch>(509, NXKit::NXPoint{30, 20}, Timer());
+  UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::began,
+                                       {30, 20});
+  expect(!control->isTracking() && control->feedbackCancellations == 1,
+         "declining tracking retires early contact feedback immediately");
+  UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::ended,
+                                       {30, 20});
+  DispatchQueueTestHarness::drain();
+  expect(control->cancellations == 0 && actions == 0,
+         "an unaccepted control contact does not receive a late tracking "
+         "cancellation or action");
+}
+void listAccessoryGeometry() {
+  auto cell = new_shared<UICollectionViewListCell>();
+  cell->setFrame({0, 0, 370, 48});
+  cell->setListAppearance(
+      UICollectionLayoutListConfiguration::Appearance::insetGrouped, true, true,
+      false);
+  cell->setAccessories({UICellAccessory::disclosureIndicator()});
+  cell->layoutIfNeeded();
+  std::shared_ptr<UIImageView> disclosure;
+  std::shared_ptr<UIView> separator;
+  for (const auto &view : cell->subviews()) {
+    if (auto image = std::dynamic_pointer_cast<UIImageView>(view))
+      disclosure = image;
+    if (!view->isHidden() && view->frame().height() == 1)
+      separator = view;
+  }
+  expect(
+      disclosure && disclosure->frame() == NXKit::NXRect(340, 17, 14, 14) &&
+          disclosure->contentMode() == UIViewContentMode::center,
+      "disclosure keeps its native square slot without enlarging its symbol");
+  expect(cell->contentView()->frame().width() == 340,
+         "trailing disclosure reserves the native content width");
+  expect(
+      separator && separator->frame() == NXKit::NXRect(16, 47, 338, 1),
+      "inset-grouped separator respects both live margins and point thickness");
+  cell->setLayoutMargins({0, 22, 0, 30});
+  cell->setFrame({0, 0, 260, 60});
+  cell->layoutIfNeeded();
+  expect(disclosure && disclosure->frame() == NXKit::NXRect(216, 23, 14, 14) &&
+             separator && separator->frame() == NXKit::NXRect(22, 59, 208, 1),
+         "list accessory and separator geometry follows resized bounds and "
+         "margins");
+  cell->setEditing(true);
+  cell->layoutIfNeeded();
+  bool visibleDisclosure = false;
+  for (const auto &view : cell->subviews())
+    visibleDisclosure |= bool(std::dynamic_pointer_cast<UIImageView>(view));
+  expect(!visibleDisclosure && cell->contentView()->frame().width() == 260,
+         "editing removes the conditional disclosure and releases its space");
+
+  class TraitRoot : public UIView {
+  public:
+    std::shared_ptr<UITraitCollection> inherited =
+        GlassMaterialTestHarness::traits(3);
+    std::shared_ptr<UITraitCollection> traitsForSubviews() const override {
+      return inherited;
+    }
+  };
+  auto traitRoot = new_shared<TraitRoot>();
+  traitRoot->setFrame({0, 0, 370, 44});
+  traitRoot->addSubview(cell);
+  cell->setLayoutMargins({0,16,0,16});
+  cell->setEditing(false);
+  cell->setFrame({0,0,370,44});
+  cell->setListAppearance(UICollectionLayoutListConfiguration::Appearance::sidebar,true,false,false);
+  cell->setAccessories({UICellAccessory::multiselect(UICellAccessory::Displayed::always)});
+  cell->setSelected(false);cell->layoutIfNeeded();
+  std::shared_ptr<UIImageView> unchecked;
+  std::shared_ptr<UIView> sidebarSeparator;
+  for(auto child:cell->subviews()) {
+    if(auto image=std::dynamic_pointer_cast<UIImageView>(child))unchecked=image;
+    if(child->frame().height()==1)sidebarSeparator=child;
+  }
+  expect(unchecked && unchecked->tintColor()==UIColor::tertiaryLabel &&
+             std::abs(unchecked->frame().midX()-30)<.01f &&
+             unchecked->bounds().size==unchecked->image()->size(),
+         "unchecked multiselect retains natural glyph size and native leading alignment with tertiary ink");
+  expect(sidebarSeparator && sidebarSeparator->frame()==NXKit::NXRect{52,43,302,1},
+         "sidebar separator follows actual content after the leading accessory");
+  cell->setSelected(true);cell->layoutIfNeeded();
+  bool checkedTint=false;
+  for(auto child:cell->subviews())if(auto image=std::dynamic_pointer_cast<UIImageView>(child))checkedTint=image->tintColor()==cell->tintColor();
+  expect(checkedTint,"selected multiselect uses the current accent tint");
+  cell->setSelected(false);
+  cell->setFrame({0, 0, 370, 44});
+  cell->setLayoutMargins({0, 16, 0, 16});
+  cell->setAccessories({UICellAccessory::popUpMenu(std::make_shared<UIMenu>(
+      "", std::vector<std::shared_ptr<UIMenuElement>>{
+              std::make_shared<UIAction>("Choice", [] {})}))});
+  cell->layoutIfNeeded();
+  std::shared_ptr<UIView> popupSlot;
+  std::shared_ptr<UIButton> popup;
+  for (const auto &view : cell->subviews()) {
+    if (view->frame() != NXKit::NXRect(340, 15, 14, 14))
+      continue;
+    popupSlot = view;
+    for (const auto &child : view->subviews())
+      if (auto button = std::dynamic_pointer_cast<UIButton>(child))
+        popup = button;
+  }
+  auto metrics =
+      popup && popup->configuration()
+          ? popup->configuration()->preferredSymbolConfigurationForImage()
+          : std::optional<UIImageSymbolConfiguration>{};
+  expect(popupSlot && popup && metrics && metrics->pointSize() == 13 &&
+             metrics->weight() == UIImageSymbolWeight::semibold &&
+             metrics->scale() == UIImageSymbolScale::medium &&
+             (!popup->currentImage() || popup->currentImage()->scale() == 3),
+         "popup preserves its explicit list symbol metrics in the native "
+         "square slot");
+  if (popup) {
+    const auto fitted = popup->sizeThatFits({14, 10000});
+    expect(popup->bounds().height() >= fitted.height,
+           "a tall popup glyph retains fitting height instead of shrinking "
+           "into its slot");
+    int opened = 0;
+    popup->addAction(UIAction("Observe menu", [&] { ++opened; }),
+                     UIControlEvent::menuActionTriggered);
+    auto window = new_shared<UIWindow>();
+    window->setFrame({0, 0, 402, 300});
+    window->addSubview(traitRoot);
+    window->layoutIfNeeded();
+    const auto point = popup->convertToView(
+        {popup->bounds().midX(), popup->bounds().midY()}, window);
+    const auto hit = window->hitTest(point, nullptr);
+    expect(hit && (hit == popup || hit->isDescendantOf(popup)),
+           "list popup's visible center reaches its embedded control");
+    auto touch = new_shared<UITouch>(510, point, Timer());
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::began,
+                                         point);
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::ended,
+                                         point);
+    // Menu installation is deferred out of input arbitration. Advance the
+    // main queue after the complete tap, including same-frame quick taps.
+    DispatchQueueTestHarness::drain();
+    window->layoutIfNeeded();
+    expect(opened == 1 && popup->isHeld(),
+           "a routed tap opens a popup menu inside a list cell exactly once");
+    DispatchQueueTestHarness::drain();
+    expect(opened == 1,
+           "one quick popup contact cannot install the menu twice");
+    popup->setMenu(nullptr);
+  }
+}
+void lists() {
+  auto view = new_shared<UICollectionView>(
+      NXKit::NXRect{0, 0, 402, 400},
+      std::make_shared<UICollectionViewFlowLayout>());
+  view->setLayoutMargins({0, 16, 0, 16});
+  view->registerClass([] { return new_shared<UICollectionViewListCell>(); },
+                      "List");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(view, [](auto collection, auto path,
+                                                  const int &id) {
+    auto cell = std::dynamic_pointer_cast<UICollectionViewListCell>(
+        collection->dequeueReusableCellWithReuseIdentifier("List", path));
+    auto config = cell->defaultContentConfiguration();
+    config.text =
+        id == 1 ? "A long collection item that must grow when its available "
+                  "width becomes smaller and wrap across several lines"
+                : "Short";
+    cell->setContentConfiguration(config);
+    return cell;
+  });
+  view->dataSource = source;
+  source->supplementaryViewProvider = [](auto, const auto &, auto) {
+    auto cell = new_shared<UICollectionViewListCell>();
+    auto config = UIListContentConfiguration::header();
+    config.text = "Header";
+    cell->setContentConfiguration(config);
+    return cell;
+  };
+  auto c = UICollectionLayoutListConfiguration(
+      UICollectionLayoutListConfiguration::Appearance::insetGrouped);
+  c.setHeaderMode(
+      UICollectionLayoutListConfiguration::HeaderMode::supplementary);
+  view->setCollectionViewLayout(UICollectionViewCompositionalLayout::list(c));
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0, 1});
+  snapshot.appendItems({1, 2}, 0);
+  snapshot.appendItems({3}, 1);
+  source->apply(snapshot, false);
+  view->layoutIfNeeded();
+  const auto layout = view->collectionViewLayout();
+  auto a = layout->layoutAttributesForItemAtIndexPath({0, 0});
+  auto b = layout->layoutAttributesForItemAtIndexPath({1, 0});
+  expect(a && b && a->frame.minX() == 16 && a->frame.width() == 370 &&
+             a->frame.maxY() == b->frame.minY(),
+         "list rows use live margins and adjacent self-sized frames");
+  auto height = a->frame.height();
+  view->setFrame({0, 0, 220, 400});
+  view->layoutIfNeeded();
+  a = layout->layoutAttributesForItemAtIndexPath({0, 0});
+  expect(a && a->frame.width() == 188 && a->frame.height() > height,
+         "estimated list height responds to narrower bounds");
+  int headers = 0;
+  for (auto attr :
+       layout->layoutAttributesForElementsInRect({0, 0, 1000, 1000}))
+    headers += !attr.representedElementKind.empty();
+  expect(headers == 2,
+         "each configured section emits its supplementary header");
+  view->selectItemAtIndexPath({0, 0});
+  Source::Snapshot reordered;
+  reordered.appendSections({0});
+  reordered.appendItems({2, 1, 3});
+  source->apply(reordered, false);
+  expect(view->indexPathsForSelectedItems() == std::vector<IndexPath>{{1, 0}},
+         "diffable selection follows a reordered identifier");
+}
+void tree() {
+  auto view = new_shared<UICollectionView>(
+      NXKit::NXRect{0, 0, 300, 300},
+      std::make_shared<UICollectionViewFlowLayout>());
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(view, [](auto, auto, const int &) {
+    return new_shared<UICollectionViewCell>();
+  });
+  view->dataSource = source;
+  Source::SectionSnapshot section;
+  section.append({10});
+  section.append({11, 12}, 10);
+  section.append({13}, 12);
+  source->apply(section, 0, false);
+  expect(view->numberOfItemsInSection(0) == 1,
+         "section descendants initially collapse");
+  int expanded = 0;
+  source->sectionSnapshotHandlers.willExpandItem = [&](const int &) {
+    ++expanded;
+  };
+  expect(source->collectionViewToggleExpansionAtIndexPath({0, 0}) &&
+             view->numberOfItemsInSection(0) == 3 && expanded == 1,
+         "outline expansion emits its hook and exposes direct children");
+  source->collectionViewToggleExpansionAtIndexPath({2, 0});
+  expect(view->numberOfItemsInSection(0) == 4 &&
+             source->itemIdentifierForIndexPath({3, 0}) == 13,
+         "nested expansion preserves depth-first order");
+  source->collectionViewToggleExpansionAtIndexPath({0, 0});
+  expect(view->numberOfItemsInSection(0) == 1,
+         "parent collapse hides all expanded descendants");
+}
+class SearchObserver : public UISearchControllerDelegate,
+                       public UISearchResultsUpdating {
+public:
+  int will = 0, did = 0, updates = 0;
+  void willPresentSearchController(
+      const std::shared_ptr<UISearchController> &) override {
+    ++will;
+  }
+  void didDismissSearchController(
+      const std::shared_ptr<UISearchController> &) override {
+    ++did;
+  }
+  void updateSearchResultsForSearchController(
+      const std::shared_ptr<UISearchController> &) override {
+    ++updates;
+  }
+};
+void sidebarLayout() {
+  auto layout = UICollectionViewCompositionalLayout::list([] {
+    UICollectionLayoutListConfiguration c(UICollectionLayoutListConfiguration::Appearance::sidebar);
+    c.setHeaderMode(UICollectionLayoutListConfiguration::HeaderMode::firstItemInSection);
+    return c;
+  }());
+  auto collection = new_shared<UICollectionView>(NXKit::NXRect{0,0,402,400}, layout);
+  collection->setLayoutMargins({0,16,0,16});
+  collection->registerClass([] { return new_shared<UICollectionViewListCell>(); }, "sidebar");
+  bool configuredBeforeProvider = true;
+  using Source = UICollectionViewDiffableDataSource<int,int>;
+  auto source = std::make_shared<Source>(collection, [&](auto view, auto path, const int&) {
+    auto cell = std::dynamic_pointer_cast<UICollectionViewListCell>(view->dequeueReusableCellWithReuseIdentifier("sidebar", path));
+    auto c = cell->defaultContentConfiguration();
+    configuredBeforeProvider &= c.textProperties.color == UIColor::secondaryLabel;
+    c.text = "Header";cell->setContentConfiguration(c);return cell;
+  });
+  collection->dataSource = source;
+  Source::Snapshot snapshot;snapshot.appendSections({0,1});
+  snapshot.appendItems({10},0);snapshot.appendItems({20},1);source->apply(snapshot,false);
+  collection->layoutIfNeeded();
+  const auto first = layout->layoutAttributesForItemAtIndexPath({0,0});
+  const auto second = layout->layoutAttributesForItemAtIndexPath({0,1});
+  if (!(configuredBeforeProvider && first && second && first->frame == NXKit::NXRect{16,0,370,44} && second->frame == NXKit::NXRect{16,54,370,44} && collection->contentSize().height == 108)) {
+    std::cerr << "Sidebar measured beforeProvider=" << configuredBeforeProvider;
+    if(first)std::cerr << " first=" << first->frame.minX() << "," << first->frame.minY() << "," << first->frame.width() << "," << first->frame.height();
+    if(second)std::cerr << " second=" << second->frame.minX() << "," << second->frame.minY() << "," << second->frame.width() << "," << second->frame.height();
+    std::cerr << " content=" << collection->contentSize().height << '\n';
+  }
+  expect(configuredBeforeProvider && first && second &&
+             first->frame == NXKit::NXRect{16,0,370,44} &&
+             second->frame == NXKit::NXRect{16,54,370,44} &&
+             collection->contentSize().height == 108,
+         "sidebar headers inherit context before provider setup and retain native section spacing");
+}
+void search() {
+  auto controller = new_shared<UISearchController>();
+  expect(controller->searchBar()->sizeThatFits({402, 1000}).height == 54,
+         "search bar reserves its native navigation row height");
+  auto observer = std::make_shared<SearchObserver>();
+  controller->delegate = observer;
+  controller->searchResultsUpdater = observer;
+  controller->searchBar()->setPlaceholder("Поиск");
+  controller->setActive(true);
+  controller->setActive(true);
+  expect(observer->will == 1 && controller->searchBar()->showsCancelButton(),
+         "search activates once with cancel chrome");
+  controller->searchBar()->searchTextField()->insertText("манга");
+  expect(observer->updates == 1 && controller->searchBar()->text() == "манга",
+         "portable text events reach the results updater");
+  controller->setActive(false);
+  expect(observer->did == 1 && controller->searchBar()->text().empty() &&
+             !controller->searchBar()->showsCancelButton(),
+         "dismissal clears search and cancel state");
+}
+void segments() {
+  auto control = new_shared<UISegmentedControl>(
+      std::vector<std::string>{"Описание", "Главы", "Коментарии"});
+  int changes = 0;
+  control->addAction(UIAction("", [&] { ++changes; }),
+                     UIControlEvent::valueChanged);
+  control->setSelectedSegmentIndex(0);
+  expect(changes == 0,
+         "programmatic segment selection does not send valueChanged");
+  auto segments = control->subviews();
+  std::vector<std::shared_ptr<UIControl>> buttons;
+  for (auto view : segments)
+    if (auto button = std::dynamic_pointer_cast<UIControl>(view))
+      buttons.push_back(button);
+  buttons[1]->performPrimaryAction();
+  buttons[1]->performPrimaryAction();
+  expect(changes == 1 && control->selectedSegmentIndex() == 1,
+         "user segment changes emit once");
+  control->insertSegmentWithTitle("New", 0);
+  expect(control->selectedSegmentIndex() == 2,
+         "inserting before selection preserves selected segment");
+  control->removeSegmentAtIndex(2);
+  expect(control->selectedSegmentIndex() == -1,
+         "removing selected segment clears selection");
+  control->setEnabled(false);
+  buttons[0]->performPrimaryAction();
+  expect(changes == 1, "disabled segments suppress actions");
+}
+void labelStrategy() {
+  auto label = new_shared<UILabel>();
+  label->setFont(UIFont::systemFontOfSize(12, UIFontWeightSemibold));
+  label->setNumberOfLines(2);
+  label->setText("Начало после конца");
+  label->setLineBreakStrategy(NSLineBreakStrategy::none);
+  auto greedy = label->sizeThatFits({104, 1000});
+  label->setLineBreakStrategy(NSLineBreakStrategy::standard);
+  auto standard = label->sizeThatFits({104, 1000});
+  expect(standard.height == greedy.height && standard.width < greedy.width,
+         "standard label strategy avoids a short orphan without adding a line");
+}
+} // namespace
+int main() {
+  SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
+  alerts();
+  toolbar();
+  rejectedControlAdmission();
+  listAccessoryGeometry();
+  swipe();
+  lists();
+  tree();
+  sidebarLayout();
+  search();
+  segments();
+  labelStrategy();
+  if (!failures)
+    std::cout
+        << "Collection list, tree, search, segment and label tests passed\n";
+  return failures ? 1 : 0;
+}

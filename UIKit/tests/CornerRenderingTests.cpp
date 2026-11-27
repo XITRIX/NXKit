@@ -28,7 +28,7 @@ void save(const SkBitmap& pixels, const std::string& path) {
         file.write(reinterpret_cast<const char*>(rgb), 3);
     }
 }
-SkBitmap render(bool glass, CALayerCornerCurve curve, int scale, bool clip, bool rotated = false) {
+SkBitmap render(bool glass, CALayerCornerCurve curve, int scale, bool clip, bool rotated = false, bool configured = false) {
     auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(220 * scale, 180 * scale));
     auto* canvas = surface->getCanvas();
     canvas->clear(SK_ColorBLACK);
@@ -55,7 +55,8 @@ SkBitmap render(bool glass, CALayerCornerCurve curve, int scale, bool clip, bool
         layer = view->layer();
         // Retain the delegate for the duration of the draw.
         view->setFrame({29.25f, 24.25f, 160, 128});
-        layer->setCornerRadius(40);
+        if(configured)view->setCornerConfiguration(UICornerConfiguration::corners(UICornerRadius::fixed(40)));
+        else layer->setCornerRadius(40);
         layer->setCornerCurve(curve);
         layer->setContentsScale(scale);
         layer->setShadowOpacity(0);
@@ -245,6 +246,28 @@ void reference(const std::string& output) {
 }
 }
 int main(int argc, char** argv) {
+    auto material=new_shared<BackdropEffectView>(BackdropEffect(
+        "uniform shader content; uniform float cornerRadius; half4 main(float2 p) { "
+        "return mix(content.eval(p), cornerRadius > 30 ? half4(1,0,0,1) : half4(0,0,1,1), 0.9999); }"));
+    material->setCornerConfiguration(UICornerConfiguration::capsule());
+    for(int scale:{1,2,3})for(float height:{80.f,40.f}) {
+        material->setFrame({0,0,120,height});material->layer()->setContentsScale(scale);
+        auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(120*scale,int(height)*scale));
+        surface->getCanvas()->clear(SK_ColorBLACK);surface->getCanvas()->scale(scale,scale);
+        material->layer()->skiaRender(surface->getCanvas());
+        SkBitmap pixels;pixels.allocN32Pixels(surface->width(),surface->height());surface->readPixels(pixels,0,0);
+        const auto center=pixels.getColor(60*scale,int(height/2)*scale);
+        expect(height>60?SkColorGetR(center)>250:SkColorGetB(center)>250,
+               "automatic material radius uniform follows live capsule geometry at every scale");
+    }
+    for(int scale:{1,2,3}) {
+        auto scalar=render(true,CALayerCornerCurve::continuous,scale,false);
+        auto configured=render(true,CALayerCornerCurve::continuous,scale,false,false,true);
+        int changed=0;
+        for(int y=0;y<scalar.height();++y)for(int x=0;x<scalar.width();++x)
+            changed+=scalar.getColor(x,y)!=configured.getColor(x,y);
+        expect(changed==0,"configured glass corners match the same scalar radius in material pixels");
+    }
     testAPI();
     testNativeCapsuleTransitions();
     testCoverage();

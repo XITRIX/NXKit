@@ -127,7 +127,9 @@ void UIView::setFrame(NXRect frame) {
         setNeedsLayout();
         updateSafeAreaInsetsInChilds();
     }
+    const auto previousFrame=this->frame();
     _layer->setFrame(frame);
+    if(previousFrame!=frame&&_preservesSuperviewLayoutMargins)setNeedsUpdateLayoutMargins();
     updateCornerConfigurationTree();
     setNeedsUpdateSafeAreaInsets();
 }
@@ -139,7 +141,9 @@ void UIView::setBounds(NXRect bounds) {
         setNeedsUpdateSafeAreaInsets();
         updateSafeAreaInsetsInChilds();
     }
+    const auto changedOrigin=this->bounds().origin!=bounds.origin;
     _layer->setBounds(bounds);
+    if(changedOrigin)for(const auto& child:_subviews)if(child->_preservesSuperviewLayoutMargins)child->setNeedsUpdateLayoutMargins();
     updateCornerConfigurationTree();
 }
 
@@ -206,6 +210,7 @@ void UIView::setPreservesSuperviewLayoutMargins(bool preservesSuperviewLayoutMar
 }
 
 UIEdgeInsets UIView::layoutMargins() {
+    updateLayoutMarginIfNeeded();
     return _calculatedLayoutMargins;
 }
 
@@ -245,6 +250,16 @@ void UIView::updateSafeAreaInsetsIfNeeded() {
 }
 
 void UIView::updateSafeAreaInsets() {
+    if (_presentationSafeAreaInsets) {
+        auto insets = *_presentationSafeAreaInsets;
+        if (auto controller = _parentController.lock()) {
+            insets += controller->additionalSafeAreaInsets();
+            insets += controller->_containerSafeAreaInsets;
+        }
+        setSafeAreaInsets(insets);
+        return;
+    }
+
     if (_superview.expired()) {
         if (shared_from_base<UIWindow>() != nullptr) return;
         else return setSafeAreaInsets(UIEdgeInsets::zero);
@@ -279,22 +294,15 @@ void UIView::updateLayoutMarginIfNeeded() {
 void UIView::updateLayoutMargin() {
     auto margins = _layoutMargins;
 
-    bool needsSuperviewMargins = _preservesSuperviewLayoutMargins && !superview().expired();
-    if (needsSuperviewMargins && _insetsLayoutMarginsFromSafeArea) {
-        auto superviewMargins = superview().lock()->layoutMargins();
-        auto maxCombination = UIEdgeInsets(fmaxf(_safeAreaInsets.top, superviewMargins.top),
-                                           fmaxf(_safeAreaInsets.left, superviewMargins.left),
-                                           fmaxf(_safeAreaInsets.bottom, superviewMargins.bottom),
-                                           fmaxf(_safeAreaInsets.right, superviewMargins.right));
-        margins += maxCombination;
-    } else {
-        if (_insetsLayoutMarginsFromSafeArea) {
-            margins += _safeAreaInsets;
-        }
-
-        if (needsSuperviewMargins) {
-            margins += superview().lock()->layoutMargins();
-        }
+    // Own margins are measured inward from the safe-area boundary. Inherited
+    // margins are minimum edge distances in the parent's coordinate system.
+    if (_insetsLayoutMarginsFromSafeArea) margins += _safeAreaInsets;
+    if (_preservesSuperviewLayoutMargins) if (const auto parent=superview().lock()) {
+        const auto inherited=parent->layoutMargins();const auto p=parent->bounds();const auto f=frame();
+        margins.top=std::max(margins.top,inherited.top+p.minY()-f.minY());
+        margins.left=std::max(margins.left,inherited.left+p.minX()-f.minX());
+        margins.bottom=std::max(margins.bottom,f.maxY()-p.maxY()+inherited.bottom);
+        margins.right=std::max(margins.right,f.maxX()-p.maxX()+inherited.right);
     }
 
     if (!_parentController.expired() && _parentController.lock()->viewRespectsSystemMinimumLayoutMargins()) {
@@ -363,12 +371,18 @@ void UIView::setSuperview(const std::shared_ptr<UIView>& superview) {
     updateCornerConfigurationTree();
 
     if (superview) {
-        _traitCollection = superview->traitsForSubviews();
+        // Controller roots inherit through their controller, which may carry a
+        // parent-owned child override. Attaching to a container's ordinary host
+        // view must not erase that override before the next trait update.
+        const auto controller = _parentController.lock();
+        _traitCollection = controller && controller->traitCollection()
+            ? controller->traitCollection() : superview->traitsForSubviews();
         traitCollectionDidChange(previousTraitCollection);
     }
 
     if (!_tintColor.has_value())
         tintColorDidChange();
+    if (_superview.lock()==superview) didMoveToSuperview();
 }
 
 void UIView::insertSubviewAt(const std::shared_ptr<UIView>& view, int index) {
@@ -857,7 +871,9 @@ void UIView::updateCurrentEnvironment() {
 
 void UIView::display(std::shared_ptr<CALayer> layer) { }
 
+void UIView::setOverrideUserInterfaceStyle(UIUserInterfaceStyle style){auto override=UITraitCollection::traitCollectionWithUserInterfaceStyle(style);if(style==_overrideUserInterfaceStyle)return;_overrideUserInterfaceStyle=style;const auto previous=_traitCollection;if(auto parent=superview().lock())_traitCollection=parent->traitsForSubviews();else if(auto controller=_parentController.lock())_traitCollection=controller->traitCollection();else _traitCollection=UITraitCollection::current();traitCollectionDidChange(previous);}
 void UIView::traitCollectionDidChange(std::shared_ptr<UITraitCollection> previousTraitCollection) {
+    if(_overrideUserInterfaceStyle!=UIUserInterfaceStyle::unspecified){auto inherited=_traitCollection?_traitCollection:std::make_shared<UITraitCollection>();_traitCollection=inherited->traitsByApplyingTraits(UITraitCollection::traitCollectionWithUserInterfaceStyle(_overrideUserInterfaceStyle));}
     const auto subviews = _subviews;
     const auto mask = _mask;
     UITraitEnvironment::traitCollectionDidChange(previousTraitCollection);
@@ -1025,4 +1041,12 @@ void UIView::invalidateIntrinsicContentSize() {
 void UIView::configureLayout(const std::function<void(std::shared_ptr<YGLayout>)>& block) {
     _yoga->setEnabled(true);
     block(_yoga);
+}
+
+namespace NXKit {
+bool UIView::endEditing(bool force){
+    auto responder=UIResponder::currentFirstResponder();auto field=std::dynamic_pointer_cast<UIView>(responder);
+    if(!field||(field.get()!=this&&!field->isDescendantOf(shared_from_this())))return false;
+    return field->resignFirstResponder();
+}
 }

@@ -62,8 +62,8 @@ UIColor UIColor::tertiarySystemFill = UIColorThemed(UIColor(0x1f787880), UIColor
 UIColor UIColor::quaternarySystemFill = UIColorThemed(UIColor(0x14747480), UIColor(0x2e767680), "quaternarySystemFill");
 
 // Standard content background
-UIColor UIColor::systemBackground = UIColorThemed(UIColor(255, 255, 255), UIColor(0, 0, 0), "systemBackground");
-UIColor UIColor::secondarySystemBackground = UIColorThemed(UIColor(242, 242, 242), UIColor(28, 28, 30), "secondarySystemBackground");
+UIColor UIColor::systemBackground = UIColor([](auto traits){if(traits->userInterfaceStyle()!=UIUserInterfaceStyle::dark)return UIColor(255,255,255);return traits->userInterfaceLevel()==UIUserInterfaceLevel::elevated?UIColor(28,28,30):UIColor(0,0,0);},"systemBackground");
+UIColor UIColor::secondarySystemBackground = UIColor([](auto traits){if(traits->userInterfaceStyle()!=UIUserInterfaceStyle::dark)return UIColor(242,242,242);return traits->userInterfaceLevel()==UIUserInterfaceLevel::elevated?UIColor(44,44,46):UIColor(28,28,30);},"secondarySystemBackground");
 UIColor UIColor::tertiarySystemBackground = UIColorThemed(UIColor(255, 255, 255), UIColor(44, 44, 46), "tertiarySystemBackground");
 
 // Grouped content background

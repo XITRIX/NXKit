@@ -8,6 +8,7 @@ using namespace NXKit;
 UIImageView::UIImageView(std::shared_ptr<UIImage> image): UIImageView(NXRect()) {
     _image = std::move(image);
     updateTextureFromImage();
+    if (_image) setFrame({{}, _image->size()});
 }
 
 UIImageView::UIImageView(NXRect frame): UIView(frame) {
@@ -19,7 +20,7 @@ void UIImageView::setImage(const std::shared_ptr<UIImage>& image) {
     _image = image;
 
     updateTextureFromImage();
-//    setNeedsLayout();
+    setNeedsLayout();
 }
 
 void UIImageView::updateTextureFromImage() {
@@ -29,9 +30,8 @@ void UIImageView::updateTextureFromImage() {
         layer()->setContents(_image->cgImage());
         layer()->setContentsScale(_image->scale());
 
-        auto bounds = this->bounds();
-        bounds.size = _image->size();
-        setBounds(bounds);
+        // Replacing an image changes intrinsic content, not view geometry.
+        // init(image) sets the initial size; subsequent layout owns the frame.
     } else {
         layer()->setContents(nullptr);
         layer()->setContentsScale(UITraitCollection::current()->displayScale());

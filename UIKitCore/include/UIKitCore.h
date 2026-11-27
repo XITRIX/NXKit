@@ -3,6 +3,8 @@
 //
 
 #pragma once
+#include <UIBarPosition.h>
+#include <UISearchControllerInterface.h>
 
 #include <UICornerRadius.h>
 #include <UICornerConfiguration.h>
@@ -17,6 +19,7 @@
 #include <IndexPath.h>
 #include <UIBarItem.h>
 #include <UIBarButtonItem.h>
+#include <UIBarButtonItemGroup.h>
 #include <UINavigationItem.h>
 #include <UITabBarItem.h>
 #include <UITabBarControllerMode.h>
@@ -32,18 +35,40 @@
 #include <UIImageSymbolConfiguration.h>
 #include <UIImageView.h>
 #include <UILabel.h>
+#include <NSLineBreakStrategy.h>
 #include <UIPanGestureRecognizer.h>
+#include <UIPinchGestureRecognizer.h>
 #include <UIScrollView.h>
 #include <UIScrollEdgeEffect.h>
 #include <UITapGestureRecognizer.h>
 #include <UITextView.h>
+#include <UIKeyInput.h>
 #include <UIUserInterfaceSizeClass.h>
 #include <UITraitCollection.h>
 #include <UIViewController.h>
 #include <UIViewControllerTransitioning.h>
 #include <UIPresentationController.h>
+#include <UISheetPresentationController.h>
 #include <tools/Logger.hpp>
 #include <tools/DragSmoother.hpp>
 #include <yoga/Yoga.h>
 
 using namespace NXKit::yoga::literals;
+
+#include <UICollectionView.h>
+#include <UICollectionViewCell.h>
+#include <UICollectionViewLayout.h>
+#include <UICollectionViewFlowLayout.h>
+#include <UICollectionViewDiffableDataSource.h>
+
+#include <UIFont.h>
+#include <UITextField.h>
+
+#include <NSDiffableDataSourceSectionSnapshot.h>
+
+#include <CAGradientLayer.h>
+
+#include <CAShapeLayer.h>
+#include <UIBezierPath.h>
+
+#include <UILayoutGuide.h>

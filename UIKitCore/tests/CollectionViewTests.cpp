@@ -1,0 +1,687 @@
+#include "../../UIKit/tests/RasterTestContext.hpp"
+#include "include/core/SkSurface.h"
+#include <CGImage.h>
+#include <UICollectionView.h>
+#include <UICollectionViewDiffableDataSource.h>
+#include <UICollectionViewFlowLayout.h>
+#include <UIControl.h>
+#include <UIEvent.h>
+#include <UIImageView.h>
+#include <UILayoutGuide.h>
+#include <UIPinchGestureRecognizer.h>
+#include <UIPress.h>
+#include <UIPressesEvent.h>
+#include <UITextField.h>
+#include <UITextView.h>
+#include <UITouch.h>
+#include <UIViewController.h>
+#include <UIWindow.h>
+#include <iostream>
+#include <stdexcept>
+using namespace NXKit;
+namespace NXKit {
+class UIGestureRecognizerTestHarness {
+public:
+  static void send(const std::shared_ptr<UIWindow> &window,
+                   const std::shared_ptr<UITouch> &touch, UITouchPhase phase,
+                   NXPoint point) {
+    touch->_window = window;
+    touch->_phase = phase;
+    touch->_timestamp = Timer();
+    touch->updateAbsoluteLocation(point);
+    auto event = new_shared<UIEvent>();
+    event->_allTouches.insert(touch);
+    window->sendEvent(event);
+  }
+  static std::shared_ptr<UIPress> selectPress() {
+    auto press = new_shared<UIPress>();
+    press->_type = UIPressType::select;
+    return press;
+  }
+  static void sendPress(const std::shared_ptr<UIWindow> &window,
+                        const std::shared_ptr<UICollectionViewCell> &cell,
+                        const std::shared_ptr<UIPress> &press,
+                        UIPressPhase phase) {
+    press->_window = window;
+    press->_responder = cell;
+    press->_phase = phase;
+    auto event = std::shared_ptr<UIPressesEvent>(new UIPressesEvent(press));
+    window->sendEvent(event);
+  }
+};
+} // namespace NXKit
+
+namespace {
+int failures = 0;
+void expect(bool value, const char *message) {
+  if (!value) {
+    ++failures;
+    std::cerr << "FAIL: " << message << '\n';
+  }
+}
+class Cell : public UICollectionViewCell {
+public:
+  int reused = 0;
+  void prepareForReuse() override {
+    UICollectionViewCell::prepareForReuse();
+    ++reused;
+  }
+};
+void collection() {
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({112, 200});
+  flow->setMinimumInteritemSpacing(16);
+  flow->setSectionInsetReference(
+      UICollectionViewFlowLayoutSectionInsetReference::layoutMargins);
+  auto view = new_shared<UICollectionView>(NXRect{0, 0, 402, 300}, flow);
+  view->setLayoutMargins({0, 16, 0, 16});
+  int created = 0;
+  view->registerClass(
+      [&] {
+        ++created;
+        return new_shared<Cell>();
+      },
+      "Cell");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source =
+      std::make_shared<Source>(view, [](auto view, auto path, const int &) {
+        return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+      });
+  view->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  std::vector<int> ids;
+  for (int i = 0; i < 300; ++i)
+    ids.push_back(i);
+  snapshot.appendItems(ids);
+  source->apply(snapshot, false);
+  view->layoutIfNeeded();
+  expect(view->numberOfItemsInSection(0) == 300, "snapshot item count");
+  auto a = flow->layoutAttributesForItemAtIndexPath({0, 0});
+  auto b = flow->layoutAttributesForItemAtIndexPath({1, 0});
+  auto c = flow->layoutAttributesForItemAtIndexPath({2, 0});
+  expect(a && b && c && a->frame.minX() == 16 && b->frame.minX() == 145 &&
+             c->frame.minX() == 274,
+         "minimum spacing distributes remaining row width");
+  expect(view->indexPathsForVisibleItems().size() <= 6 && created <= 12,
+         "collection materializes viewport plus bounded prefetch");
+  view->setLayoutMargins({8, 16, 8, 16});
+  view->layoutIfNeeded();
+  expect(flow->layoutAttributesForItemAtIndexPath({0, 0})->frame.minY() == 8,
+         "layout-margin reference retains scrolling-axis content margins");
+  view->setContentInset({20, 0, 20, 0});
+  flow->invalidateLayout();
+  view->layoutIfNeeded();
+  expect(flow->layoutAttributesForItemAtIndexPath({0, 0})->frame.minY() == 0,
+         "adjusted scroll insets are not counted twice as layout margins");
+  view->setContentInset({});
+  view->setLayoutMargins({0, 16, 0, 16});
+  flow->setItemSize({112, 199.92f});
+  view->layoutIfNeeded();
+  expect(std::abs(flow->layoutAttributesForItemAtIndexPath({0, 0})
+                      ->frame.height() - 199.92f) < .001f,
+         "explicit flow sizes retain native fractional-point geometry");
+  flow->setItemSize({112, 200});
+  view->layoutIfNeeded();
+  view->selectItemAtIndexPath({0, 0});
+  expect(view->cellForItemAtIndexPath({0, 0})->isSelected(),
+         "selection reaches visible cell");
+  view->setContentOffset({0, 9000}, false);
+  view->layoutIfNeeded();
+  expect(created <= 18, "distant scroll reuses recycled cells");
+  bool reused = false;
+  for (auto &child : view->subviews())
+    for (auto &cell : child->subviews())
+      if (auto test = std::dynamic_pointer_cast<Cell>(cell))
+        reused |= test->reused > 0;
+  expect(reused, "reuse invokes prepareForReuse");
+  Source::Snapshot empty;
+  empty.appendSections({0});
+  source->apply(empty, false);
+  view->layoutIfNeeded();
+  expect(view->numberOfItemsInSection(0) == 0 &&
+             view->indexPathsForVisibleItems().empty(),
+         "empty snapshot removes cells");
+  bool rejected = false;
+  try {
+    empty.appendItems({1, 1});
+  } catch (const std::invalid_argument &) {
+    rejected = true;
+  }
+  expect(rejected, "snapshot rejects duplicate identifiers");
+  expect(empty.itemIdentifiersInSection(0).empty(),
+         "failed append does not partially mutate a snapshot");
+  bool fail = true;
+  auto reentrant =
+      std::make_shared<Source>(view, [&](auto view, auto path, const int &) {
+        if (fail)
+          throw std::runtime_error("provider failure");
+        return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+      });
+  view->dataSource = reentrant;
+  Source::Snapshot one;
+  one.appendSections({0});
+  one.appendItems({1});
+  reentrant->apply(one, false);
+  view->setContentOffset({}, false);
+  try {
+    view->layoutIfNeeded();
+  } catch (const std::runtime_error &) {
+  }
+  fail = false;
+  view->setNeedsLayout();
+  view->layoutIfNeeded();
+  expect(view->cellForItemAtIndexPath({0, 0}) != nullptr,
+         "provider exception does not poison layout guard");
+}
+void images() {
+  auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(600, 900));
+  auto image = std::make_shared<UIImage>(
+      std::make_shared<NXKit::CGImage>(surface->makeImageSnapshot()), 1);
+  auto view = new_shared<UIImageView>(NXRect{4, 5, 112, 158});
+  auto frame = view->frame();
+  auto bounds = view->bounds();
+  view->setImage(image);
+  expect(view->frame() == frame && view->bounds() == bounds,
+         "assigning image preserves existing view geometry");
+  view->setImage(nullptr);
+  expect(view->frame() == frame, "clearing image preserves frame");
+  auto initialized = new_shared<UIImageView>(image);
+  expect(initialized->bounds().size == image->size(),
+         "init(image) starts at intrinsic image size");
+}
+void routedSelection() {
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 402, 300});
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({100, 100});
+  auto view = new_shared<UICollectionView>(NXRect{0, 0, 402, 300}, flow);
+  window->addSubview(view);
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  view->registerClass([] { return new_shared<UICollectionViewCell>(); },
+                      "Cell");
+  auto source = std::make_shared<Source>(view, [](auto c, auto p, const int &) {
+    return c->dequeueReusableCellWithReuseIdentifier("Cell", p);
+  });
+  view->dataSource = source;
+  class Observer : public UICollectionViewDelegate {
+  public:
+    int selected = 0;
+    void collectionViewDidSelectItemAtIndexPath(
+        const std::shared_ptr<UICollectionView> &, IndexPath) override {
+      ++selected;
+    }
+  };
+  auto observer = std::make_shared<Observer>();
+  view->delegate = observer;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  std::vector<int> ids;
+  for (int i = 0; i < 100; ++i)
+    ids.push_back(i);
+  snapshot.appendItems(ids);
+  source->apply(snapshot, false);
+  window->layoutIfNeeded();
+  auto tap = new_shared<UITouch>(10001, NXKit::NXPoint{50, 50}, Timer());
+  UIGestureRecognizerTestHarness::send(window, tap, UITouchPhase::began,
+                                       {50, 50});
+  UIGestureRecognizerTestHarness::send(window, tap, UITouchPhase::ended,
+                                       {50, 50});
+  expect(observer->selected == 1,
+         "routed tap selects a collection cell exactly once");
+  auto drag = new_shared<UITouch>(10002, NXKit::NXPoint{50, 90}, Timer());
+  UIGestureRecognizerTestHarness::send(window, drag, UITouchPhase::began,
+                                       {50, 90});
+  UIGestureRecognizerTestHarness::send(window, drag, UITouchPhase::moved,
+                                       {50, 10});
+  UIGestureRecognizerTestHarness::send(window, drag, UITouchPhase::ended,
+                                       {50, 10});
+  expect(observer->selected == 1,
+         "scroll drag cancels collection cell activation");
+}
+class HighlightObserver : public UICollectionViewDelegate {
+public:
+  bool allowHighlight = true, allowSelect = true;
+  int highlightQueries = 0, highlights = 0, unhighlights = 0;
+  int selectQueries = 0, selections = 0;
+  std::function<void(const std::shared_ptr<UICollectionView> &)>
+      onHighlightQuery;
+  std::function<void(const std::shared_ptr<UICollectionView> &)> onHighlight;
+  bool collectionViewShouldHighlightItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &view, IndexPath) override {
+    ++highlightQueries;
+    if (onHighlightQuery)
+      onHighlightQuery(view);
+    return allowHighlight;
+  }
+  void collectionViewDidHighlightItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &view, IndexPath) override {
+    ++highlights;
+    if (onHighlight)
+      onHighlight(view);
+  }
+  void collectionViewDidUnhighlightItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &, IndexPath) override {
+    ++unhighlights;
+  }
+  bool collectionViewShouldSelectItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &, IndexPath) override {
+    ++selectQueries;
+    return allowSelect;
+  }
+  void collectionViewDidSelectItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &, IndexPath) override {
+    ++selections;
+  }
+};
+struct HighlightFixture {
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  std::shared_ptr<UIWindow> window = new_shared<UIWindow>();
+  std::shared_ptr<UICollectionView> view;
+  std::shared_ptr<Source> source;
+  std::shared_ptr<HighlightObserver> observer =
+      std::make_shared<HighlightObserver>();
+  HighlightFixture() {
+    window->setFrame({0, 0, 402, 300});
+    auto flow = std::make_shared<UICollectionViewFlowLayout>();
+    flow->setItemSize({100, 100});
+    view = new_shared<UICollectionView>(NXRect{0, 0, 402, 300}, flow);
+    window->addSubview(view);
+    view->registerClass([] { return new_shared<UICollectionViewCell>(); },
+                        "Cell");
+    source = std::make_shared<Source>(view, [](auto collection, auto path,
+                                               const int &) {
+      return collection->dequeueReusableCellWithReuseIdentifier("Cell", path);
+    });
+    view->dataSource = source;
+    view->delegate = observer;
+    Source::Snapshot snapshot;
+    snapshot.appendSections({0});
+    snapshot.appendItems({0});
+    source->apply(snapshot, false);
+    window->layoutIfNeeded();
+  }
+  std::shared_ptr<UICollectionViewCell> cell() {
+    return view->cellForItemAtIndexPath({0, 0});
+  }
+  std::shared_ptr<UITouch> begin(unsigned long id = 11000,
+                                 NXKit::NXPoint point = {50, 50}) {
+    auto touch = new_shared<UITouch>(id, point, Timer());
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::began,
+                                         point);
+    return touch;
+  }
+  void end(const std::shared_ptr<UITouch> &touch, NXKit::NXPoint point = {50, 50}) {
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::ended,
+                                         point);
+  }
+};
+void collectionHighlighting() {
+  {
+    HighlightFixture f;
+    auto cell = f.cell();
+    cell->setHighlighted(true);
+    cell->setHighlighted(false);
+    expect(f.observer->highlightQueries == 0 && f.observer->highlights == 0 &&
+               f.observer->unhighlights == 0,
+           "programmatic highlighting does not notify collection delegate");
+    auto touch = f.begin();
+    expect(cell->isHighlighted() && f.observer->highlightQueries == 1 &&
+               f.observer->highlights == 1 && f.observer->selectQueries == 0,
+           "contact begins delegate-approved highlighting before selection");
+    f.end(touch);
+    expect(!cell->isHighlighted() && f.observer->unhighlights == 1 &&
+               f.observer->selectQueries == 1 && f.observer->selections == 1,
+           "completed tap unhighlights and selects exactly once");
+  }
+  {
+    HighlightFixture f;
+    f.observer->allowHighlight = false;
+    auto touch = f.begin();
+    expect(!f.cell()->isHighlighted(),
+           "highlight veto leaves the cell unhighlighted");
+    f.end(touch);
+    expect(f.observer->highlightQueries == 1 && f.observer->highlights == 0 &&
+               f.observer->unhighlights == 0 &&
+               f.observer->selectQueries == 0 && f.observer->selections == 0,
+           "highlight veto skips the entire user selection process");
+  }
+  {
+    HighlightFixture f;
+    f.observer->allowSelect = false;
+    auto touch = f.begin();
+    expect(f.cell()->isHighlighted(),
+           "selection veto still permits highlighting");
+    f.end(touch);
+    expect(f.observer->highlights == 1 && f.observer->unhighlights == 1 &&
+               f.observer->selectQueries == 1 && f.observer->selections == 0,
+           "selection and highlighting have separate delegate hooks");
+  }
+  {
+    HighlightFixture f;
+    auto touch = f.begin();
+    UIGestureRecognizerTestHarness::send(f.window, touch,
+                                         UITouchPhase::cancelled, {50, 50});
+    expect(!f.cell()->isHighlighted() && f.observer->unhighlights == 1 &&
+               f.observer->selectQueries == 0,
+           "cancelled contact pairs unhighlight without selection");
+    auto drag = f.begin(11001);
+    UIGestureRecognizerTestHarness::send(f.window, drag, UITouchPhase::moved,
+                                         {50, 20});
+    f.end(drag, {50, 20});
+    expect(!f.cell()->isHighlighted() && f.observer->unhighlights == 2 &&
+               f.observer->selections == 0,
+           "scroll recognition ends highlighting without activation");
+  }
+  {
+    HighlightFixture f;
+    auto oldCell = f.cell();
+    auto touch = f.begin();
+    f.view->reloadData();
+    expect(!oldCell->isHighlighted() && f.observer->unhighlights == 1,
+           "reload ends active highlighting before reuse");
+    f.window->layoutIfNeeded();
+    expect(f.cell() == oldCell,
+           "reload exercises reuse of the highlighted cell");
+    f.end(touch);
+    expect(f.observer->selections == 0 && !f.cell()->isHighlighted() &&
+               f.observer->unhighlights == 1,
+           "old contact cannot activate the reused cell");
+    auto next = f.begin(11002);
+    f.end(next);
+    expect(f.observer->selections == 1 && f.observer->unhighlights == 2,
+           "reused cell accepts a fresh interaction");
+  }
+  {
+    HighlightFixture f;
+    f.observer->onHighlightQuery = [](auto view) { view->reloadData(); };
+    auto touch = f.begin();
+    f.window->layoutIfNeeded();
+    f.end(touch);
+    expect(f.observer->highlights == 0 && f.observer->unhighlights == 0 &&
+               f.observer->selections == 0,
+           "reload from shouldHighlight does not highlight a replacement cell");
+  }
+  {
+    HighlightFixture f;
+    auto cell = f.cell();
+    f.observer->onHighlight = [cell](auto) { cell->removeFromSuperview(); };
+    auto touch = f.begin();
+    f.end(touch);
+    expect(!cell->isHighlighted() && f.observer->highlights == 1 &&
+               f.observer->unhighlights == 1 && f.observer->selections == 0,
+           "removal from didHighlight balances callbacks and blocks stale "
+           "selection");
+  }
+}
+void embeddedCollectionControls() {
+  HighlightFixture f;
+  auto control = new_shared<UIControl>(NXRect{10, 10, 70, 70});
+  auto nestedHit = new_shared<UIView>(NXRect{0, 0, 70, 70});
+  control->addSubview(nestedHit);
+  f.cell()->contentView()->addSubview(control);
+  int actions = 0;
+  control->addAction(UIAction("", [&] { ++actions; }),
+                     UIControlEvent::touchUpInside);
+  auto touch = f.begin(12000, {30, 30});
+  f.end(touch, {30, 30});
+  expect(actions == 1 && f.observer->highlightQueries == 0 &&
+             f.observer->selectQueries == 0 && f.observer->selections == 0,
+         "nested child control owns its tap without cell highlighting or "
+         "selection");
+}
+void collectionControllerHighlighting() {
+  HighlightFixture f;
+  auto cell = f.cell();
+  auto press = UIGestureRecognizerTestHarness::selectPress();
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::began);
+  expect(cell->isHighlighted() && f.observer->highlights == 1,
+         "controller select begins approved cell highlighting");
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::ended);
+  expect(!cell->isHighlighted() && f.observer->selections == 1 &&
+             f.observer->unhighlights == 1,
+         "controller select completes once without a competing cell gesture");
+  f.observer->allowHighlight = false;
+  press = UIGestureRecognizerTestHarness::selectPress();
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::began);
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::ended);
+  expect(!cell->isHighlighted() && f.observer->highlightQueries == 2 &&
+             f.observer->selectQueries == 1 && f.observer->selections == 1,
+         "controller highlight veto also skips selection");
+  f.observer->allowHighlight = true;
+  press = UIGestureRecognizerTestHarness::selectPress();
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::began);
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::cancelled);
+  expect(!cell->isHighlighted() && f.observer->unhighlights == 2 &&
+             f.observer->selections == 1,
+         "controller cancellation clears highlighting without selection");
+  press = UIGestureRecognizerTestHarness::selectPress();
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::began);
+  cell->removeFromSuperview();
+  UIGestureRecognizerTestHarness::sendPress(f.window, cell, press,
+                                            UIPressPhase::ended);
+  expect(!cell->isHighlighted() && f.observer->unhighlights == 3 &&
+             f.observer->selections == 1,
+         "removed controller target cannot remain highlighted or activate");
+}
+void margins() {
+  auto ordinary = new_shared<UIView>();
+  expect(ordinary->layoutMargins() == UIEdgeInsets{8, 8, 8, 8},
+         "ordinary views default to eight-point margins");
+  auto parent = new_shared<UIView>(NXRect{0, 0, 370, 100});
+  parent->setLayoutMargins({0, 16, 0, 16});
+  parent->setInsetsLayoutMarginsFromSafeArea(false);
+  expect(
+      parent->layoutMargins().left == 16,
+      "layoutMargins getter resolves a just-set value without a layout pass");
+  auto child = new_shared<UIView>(NXRect{0, 0, 340, 100});
+  child->setLayoutMargins({0, 8, 0, 8});
+  child->setInsetsLayoutMarginsFromSafeArea(false);
+  child->setPreservesSuperviewLayoutMargins(true);
+  parent->addSubview(child);
+  parent->layoutIfNeeded();
+  expect(child->layoutMargins().left == 16 && child->layoutMargins().right == 8,
+         "inherited margins are minima reduced by child edge distance");
+  auto guide = child->layoutMarginsGuide();
+  expect(guide->layoutFrame() == NXRect{16, 0, 316, 100},
+         "margin guide reads current built-in geometry");
+  child->setFrame({20, 0, 330, 100});
+  parent->layoutIfNeeded();
+  expect(child->layoutMargins().left == 8 && child->layoutMargins().right == 8,
+         "repositioning a child recomputes inherited margins");
+  expect(guide->layoutFrame() == NXRect{8, 0, 314, 100},
+         "retained guide follows frame/margin changes");
+}
+void explicitInsets() {
+  auto scroll = new_shared<UIScrollView>(NXRect{0, 0, 370, 54});
+  scroll->setContentInsetAdjustmentBehavior(
+      UIScrollViewContentInsetAdjustmentBehavior::never);
+  scroll->setContentSize({470, 54});
+  scroll->setContentInset({0, 16, 0, 16});
+  expect(scroll->contentOffset().x == -16,
+         "setting explicit leading inset preserves the initial leading rest "
+         "position");
+  scroll->setContentOffset({20, 0}, false);
+  scroll->setContentInset({0, 24, 0, 24});
+  expect(scroll->contentOffset().x == 20,
+         "changing inset preserves an independently scrolled viewport");
+}
+void paragraphs() {
+  auto label = new_shared<UILabel>();
+  label->setNumberOfLines(0);
+  UITextAttributes attrs;
+  attrs.fontSize = 17;
+  label->setAttributedText(NSAttributedString("First\nSecond", attrs));
+  const auto plain = label->sizeThatFits({300, 1000}).height;
+  attrs.paragraphSpacing = 17;
+  label->setAttributedText(NSAttributedString("First\nSecond", attrs));
+  expect(std::abs(label->sizeThatFits({300, 1000}).height - plain - 17) < .01,
+         "attributed paragraph spacing contributes between paragraphs only");
+  attrs.paragraphSpacing.reset();
+  label->setAttributedText(
+      NSAttributedString("Первый 😀\n第二段\nТретий", attrs));
+  const auto multilingual = label->sizeThatFits({300, 1000}).height;
+  attrs.paragraphSpacing = 17;
+  label->setAttributedText(
+      NSAttributedString("Первый 😀\n第二段\nТретий", attrs));
+  expect(std::abs(label->sizeThatFits({300, 1000}).height - multilingual - 34) <
+             .01,
+         "paragraph spacing translates UTF-16 line indices to attributed UTF-8 "
+         "bytes including surrogate pairs");
+  label->setNumberOfLines(1);
+  auto size = label->sizeThatFits({300, 1000});
+  expect(size.height < plain,
+         "paragraph spacing is absent after the last visible truncated line");
+}
+void traits() {
+  class Controller : public UIViewController {
+  public:
+    void apply(std::shared_ptr<UITraitCollection> traits) {
+      auto previous = _traitCollection;
+      _traitCollection = traits;
+      traitCollectionDidChange(previous);
+    }
+  };
+  auto parent = new_shared<Controller>(), child = new_shared<Controller>();
+  parent->addChild(child);
+  auto dark = UITraitCollection::traitCollectionWithUserInterfaceStyle(
+      UIUserInterfaceStyle::dark);
+  parent->apply(dark);
+  parent->setOverrideTraitCollection(
+      UITraitCollection::traitCollectionWithUserInterfaceLevel(
+          UIUserInterfaceLevel::elevated),
+      child);
+  expect(child->traitCollection()->userInterfaceStyle() ==
+                 UIUserInterfaceStyle::dark &&
+             child->traitCollection()->userInterfaceLevel() ==
+                 UIUserInterfaceLevel::elevated,
+         "child level override preserves inherited style");
+  parent->view()->addSubview(child->view());
+  auto descendant = new_shared<UILabel>();
+  child->view()->addSubview(descendant);
+  expect(child->view()->traitCollection()->userInterfaceLevel() ==
+                 UIUserInterfaceLevel::elevated &&
+             descendant->traitCollection()->userInterfaceLevel() ==
+                 UIUserInterfaceLevel::elevated,
+         "attaching a controller root preserves its child override through "
+         "descendants");
+  parent->apply(UITraitCollection::traitCollectionWithUserInterfaceStyle(
+      UIUserInterfaceStyle::light));
+  expect(child->traitCollection()->userInterfaceStyle() ==
+                 UIUserInterfaceStyle::light &&
+             child->traitCollection()->userInterfaceLevel() ==
+                 UIUserInterfaceLevel::elevated,
+         "child override survives subsequent parent trait propagation");
+  parent->setOverrideTraitCollection(nullptr, child);
+  expect(child->traitCollection()->userInterfaceLevel() ==
+             UIUserInterfaceLevel::base,
+         "clearing trait override restores inheritance");
+  auto holder = new_shared<UIView>();
+  auto label = new_shared<UILabel>();
+  holder->addSubview(label);
+  label->setOverrideUserInterfaceStyle(UIUserInterfaceStyle::dark);
+  expect(label->traitCollection()->userInterfaceStyle() ==
+             UIUserInterfaceStyle::dark,
+         "view style override resolves while inheriting all other traits");
+  label->setOverrideUserInterfaceStyle(UIUserInterfaceStyle::unspecified);
+  auto previous = UITraitCollection::current();
+  auto elevated = dark->traitsByApplyingTraits(
+      UITraitCollection::traitCollectionWithUserInterfaceLevel(
+          UIUserInterfaceLevel::elevated));
+  UITraitCollection::setCurrent(elevated);
+  expect(UIColor::systemBackground.raw() == 0xff1c1c1e,
+         "elevated dark system background resolves semantically");
+  UITraitCollection::setCurrent(previous);
+}
+void pinch() {
+  auto view = new_shared<UIView>();
+  auto recognizer = new_shared<UIPinchGestureRecognizer>();
+  view->addGestureRecognizer(recognizer);
+  int primary = 0, secondary = 0;
+  recognizer->onStateChanged = [&](auto) { ++primary; };
+  auto token = recognizer->addTarget(view, [&](auto) { ++secondary; });
+  auto a = new_shared<UITouch>(9, NXKit::NXPoint{0, 0}, Timer()),
+       b = new_shared<UITouch>(10, NXKit::NXPoint{100, 0}, Timer());
+  recognizer->touchesBegan({a, b}, nullptr);
+  b->updateAbsoluteLocation({200, 0});
+  recognizer->touchesMoved({b}, nullptr);
+  expect(recognizer->state() == UIGestureRecognizerState::began &&
+             recognizer->scale() == 2,
+         "two-touch pinch delivers scale");
+  expect(primary == 1 && secondary == 1,
+         "gesture target preserves existing action");
+  recognizer->setScale(1);
+  b->updateAbsoluteLocation({300, 0});
+  recognizer->touchesMoved({b}, nullptr);
+  expect(recognizer->scale() == 1.5f,
+         "setting pinch scale rebases subsequent movement");
+  recognizer->removeTarget(token);
+  recognizer->touchesEnded({b}, nullptr);
+  expect(
+      recognizer->state() == UIGestureRecognizerState::ended &&
+          secondary == 2 && primary == 3,
+      "pinch ends when tracked finger leaves and removed target stays removed");
+}
+void input() {
+  auto text = new_shared<UITextView>();
+  class Observer : public UITextViewDelegate {
+  public:
+    int changes = 0;
+    void textViewDidChange(const std::shared_ptr<UITextView> &) override {
+      ++changes;
+    }
+  };
+  auto observer = std::make_shared<Observer>();
+  text->delegate = observer;
+  text->setText("Пр");
+  text->insertText("ивет");
+  text->insertReturn();
+  text->insertText("!");
+  text->deleteBackward();
+  expect(text->text() == "Привет\n" && observer->changes == 4,
+         "multiline input preserves newlines and emits delegate changes only "
+         "for user edits");
+  text->setEditable(false);
+  text->insertText("x");
+  expect(text->text() == "Привет\n", "readonly text views reject editing");
+  auto field = new_shared<UITextField>();
+  int changes = 0;
+  field->addAction(UIAction("", [&] { ++changes; }),
+                   UIControlEvent::editingChanged);
+  field->setText("Пр");
+  expect(changes == 0, "programmatic text does not emit editingChanged");
+  field->insertText("ивет");
+  field->deleteBackward();
+  expect(field->text() == "Приве" && changes == 2,
+         "portable UTF8 input and backspace emit editingChanged");
+  field->setMarkedText("т");
+  expect(field->text() == "Приве", "marked text is not committed early");
+  field->insertText("т");
+  expect(field->text() == "Привет", "IME commit inserts once");
+}
+} // namespace
+int main() {
+  SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
+  collection();
+  images();
+  routedSelection();
+  collectionHighlighting();
+  embeddedCollectionControls();
+  collectionControllerHighlighting();
+  margins();
+  explicitInsets();
+  paragraphs();
+  traits();
+  pinch();
+  input();
+  if (!failures)
+    std::cout << "Collection, image and text-input tests passed\n";
+  return failures ? 1 : 0;
+}

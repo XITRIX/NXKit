@@ -8,7 +8,7 @@ UIBarButtonItem::UIBarButtonItem(std::shared_ptr<UIImage> image,UIBarButtonItemS
     :_action(std::move(action)) {setImage(std::move(image));setStyle(style);}
 UIBarButtonItem::UIBarButtonItem(UIBarButtonSystemItem item,std::optional<UIAction> action)
     :_systemItem(item),_action(std::move(action)) {
-    if (int(item)<0 || int(item)>int(UIBarButtonSystemItem::redo)) throw std::invalid_argument("Unknown system bar button");
+    if (int(item)<0 || int(item)>int(UIBarButtonSystemItem::close)) throw std::invalid_argument("Unknown system bar button");
     if(item==UIBarButtonSystemItem::done)_style=UIBarButtonItemStyle::prominent;
 }
 UIBarButtonItem::UIBarButtonItem(UIAction action) {setPrimaryAction(std::move(action));}
@@ -32,3 +32,5 @@ void UIBarButtonItem::setIdentifier(std::optional<std::string> identifier) {if(_
 std::shared_ptr<UIBarButtonItem> UIBarButtonItem::fixedSpaceItemOfWidth(NXFloat width) {
     auto item=std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::fixedSpace);item->setWidth(width);return item;
 }
+
+void UIBarButtonItem::setMenu(std::shared_ptr<UIMenu> value){_menu=std::move(value);notifyChanged();}

@@ -9,7 +9,9 @@ void UIApplicationDelegate::applicationNeedsXIBRegistration(UIApplication* appli
     REGISTER_NIB(UIControl)
     REGISTER_NIB(UIImageView)
     REGISTER_NIB(UIScrollView)
+    REGISTER_NIB(UICollectionView)
     REGISTER_NIB(UITextView)
+    REGISTER_NIB(UITextField)
 }
 
 }

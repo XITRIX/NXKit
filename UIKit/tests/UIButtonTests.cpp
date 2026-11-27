@@ -125,6 +125,68 @@ void configurationAndLayout() {
         expect(!button->configuration(),"configuration can be removed without stale state or geometry crash");
     }
 }
+void legacySystemTitles() {
+    ++cases;const auto previous=UITraitCollection::current();UITraitCollection::setCurrent(GlassMaterialTestHarness::traits(false));
+    auto button=UIButton::buttonWithType(UIButtonType::system);button->setTitle("Раскрыть");
+    expect(!button->configuration() && button->currentTitle()=="Раскрыть" && button->titleForState(UIControlState::disabled)==std::optional<std::string>{"Раскрыть"},
+        "legacy title storage preserves nil configuration and falls back to normal before layout");
+    const auto fit=button->sizeThatFits({500,500});button->setFrame({0,0,fit.width,fit.height});button->layoutIfNeeded();
+    const auto labelFit=button->titleLabel()->sizeThatFits({500,500});
+    expect(button->titleLabel()->fontSize()==15 && std::abs(fit.width-labelFit.width)<.001 && std::abs(fit.height-labelFit.height-12)<.001 && !button->currentAttributedTitle(),
+        "legacy system title uses system15, no horizontal padding and six-point vertical padding without inventing attributed content");
+#ifdef __APPLE__
+    expect(std::abs(fit.width-69)<.334 && std::abs(fit.height-30)<.334,"source legacy Cyrillic title reproduces native69×30 fitting at3x");
+#endif
+    button->setTitle("Longer legacy button title");const auto longer=button->sizeThatFits({500,500});
+    expect(longer.width>fit.width && std::abs(longer.height-fit.height)<.001,"legacy fitting derives width from current text rather than a source-app frame");
+    button->setTitle("Normal");button->setTitle("Selected",UIControlState::selected);button->setSelected(true);button->layoutIfNeeded();
+    expect(button->currentTitle()=="Selected" && button->titleLabel()->text()=="Selected","legacy selection updates current title and rendered label");
+    const auto combined=UIControlState::selected|UIControlState::highlighted;button->setTitle("Pressed selection",combined);button->setHighlighted(true);button->layoutIfNeeded();
+    expect(button->currentTitle()=="Pressed selection" && button->titleLabel()->text()=="Pressed selection","legacy combined state resolves its exact title");
+    button->setTitle(std::nullopt,combined);button->layoutIfNeeded();
+    expect(button->currentTitle()=="Normal" && button->titleLabel()->text()=="Normal","removing combined-state title restores documented normal fallback");
+    button->setHighlighted(false);button->setTitle("",UIControlState::selected);button->layoutIfNeeded();
+    expect(button->titleForState(UIControlState::selected)==std::optional<std::string>{""} && button->currentTitle().empty() && button->titleLabel()->isHidden(),
+        "empty legacy state title is distinct from removing its override");
+    button->setTitle(std::nullopt,UIControlState::selected);button->setSelected(false);button->setTitle("Disabled",UIControlState::disabled);button->setEnabled(false);button->layoutIfNeeded();
+    expect(button->currentTitle()=="Disabled" && button->titleLabel()->text()=="Disabled" && !button->configuration(),"legacy disabled title updates without installing configuration");
+    button->setEnabled(true);unsigned updates=0;button->setAutomaticallyUpdatesConfiguration(false);button->setConfigurationUpdateHandler([&](const auto&){++updates;});button->layoutIfNeeded();
+    const auto settled=updates;button->setTitle("Selected again",UIControlState::selected);button->layoutIfNeeded();const auto explicitUpdates=updates;button->setSelected(true);button->layoutIfNeeded();
+    expect(explicitUpdates>=settled && updates==explicitUpdates && button->titleLabel()->text()=="Selected again",
+        "legacy state content updates independently of disabled modern automatic update callbacks");
+    auto configured=UIButtonConfiguration::plainButtonConfiguration();configured.setTitle("Configured");button->setConfiguration(configured);button->layoutIfNeeded();
+    expect(button->currentTitle()=="Configured" && button->titleLabel()->text()=="Configured" && button->titleLabel()->fontSize()==17,
+        "installed configuration retains ownership of modern title and metrics");
+    button->setConfiguration(std::nullopt);button->layoutIfNeeded();expect(button->currentTitle()=="Selected again" && button->titleLabel()->fontSize()==15,
+        "removing modern configuration restores stored legacy state title and system metrics");
+    button->setSelected(false);button->setTitle(std::nullopt);button->layoutIfNeeded();
+    expect(!button->titleForState() && button->currentTitle().empty() && !button->configuration(),"nil normal title removes legacy content without replacing nil configuration");
+    bool rejected=false;try{button->setTitle("Invalid",UIControlState(1u<<5));}catch(const std::invalid_argument&){rejected=true;}
+    expect(rejected && !button->titleForState(),"legacy title rejects unsupported state bits without mutating storage");
+    UITraitCollection::setCurrent(previous);
+}
+void legacyTitleLabelFont() {
+    ++cases;auto custom=UIButton::buttonWithType(UIButtonType::custom);auto system=UIButton::buttonWithType(UIButtonType::system);
+    expect(custom->titleLabel()->fontSize()==17 && system->titleLabel()->fontSize()==15 && !custom->configuration() && !system->configuration(),
+        "legacy custom/system title labels expose their default17/15-point fonts before first layout");
+    const auto semibold=[](const auto& button){return button->titleLabel()->fontSize()==17 && button->titleLabel()->fontWeight()==UIFontWeightSemibold;};
+    custom->titleLabel()->setFont(UIFont::systemFontOfSize(17,UIFontWeightSemibold));custom->setTitle("Глава 1");
+    auto fit=custom->sizeThatFits({500,500});custom->setFrame({0,0,fit.width,fit.height});custom->layoutIfNeeded();
+    expect(semibold(custom) && !custom->configuration() && std::abs(fit.height-custom->titleLabel()->sizeThatFits({500,500}).height)<.001,
+        "custom legacy title preserves explicit17-point semibold font and derives unpadded intrinsic height");
+    custom->setTitle("Глава 2");custom->setTitle("Selected",UIControlState::selected);custom->setSelected(true);custom->layoutIfNeeded();
+    expect(semibold(custom) && custom->titleLabel()->text()=="Selected","legacy title replacement and state updates preserve the assigned titleLabel font");
+    auto configuration=UIButtonConfiguration::plainButtonConfiguration();configuration.setTitle("Configured");custom->setConfiguration(configuration);custom->layoutIfNeeded();
+    expect(custom->titleLabel()->fontWeight()==UIFontWeightRegular,"installed modern configuration continues to own its title font");
+    configuration.setTitle("Updated configuration");custom->setConfiguration(configuration);custom->layoutIfNeeded();custom->setConfiguration(std::nullopt);custom->layoutIfNeeded();
+    expect(semibold(custom) && custom->currentTitle()=="Selected" && custom->titleLabel()->text()=="Selected",
+        "clearing modern configuration restores explicit legacy font and state title after configured updates");
+    custom->setSelected(false);custom->layoutIfNeeded();expect(semibold(custom) && custom->titleLabel()->text()=="Глава 2",
+        "restored legacy font survives further state changes");
+    system->titleLabel()->setFont(UIFont::systemFontOfSize(22,UIFontWeightBold));system->setTitle("Larger system title");system->sizeThatFits({500,500});system->setHighlighted(true);system->layoutIfNeeded();
+    expect(system->titleLabel()->fontSize()==22 && system->titleLabel()->fontWeight()==UIFontWeightBold && !system->configuration(),
+        "legacy system title also preserves explicit font overrides through fitting and highlighting");
+}
 void nativeDefaults() {
     // Real iOS27.0 (24A434), SDK27.1 capture, normal state in light mode.
     // The empty cases isolate configuration geometry from font rasterization.
@@ -314,6 +376,28 @@ void configurationRoundTrips() {
         sized.background().setCornerRadius(9);auto copy=sized;copy.setButtonSize(UIButtonConfigurationSize::mini);
         expect(copy.background().cornerRadius()==9 && sized.background().cornerRadius()==9,"custom corner radius survives configuration copy and size changes");
     }
+}
+void legacyMenuKeepsTitleWidth() {
+    ++cases;auto button=UIButton::buttonWithType(UIButtonType::custom);
+    button->titleLabel()->setFont(UIFont::systemFontOfSize(17,UIFontWeightSemibold));
+    button->setTitle("Глава 0");const auto before=button->sizeThatFits({1000,1000});
+    button->setMenu(UIMenu::menuWithTitle("",{std::make_shared<UIAction>("Chapter",[] {})}));
+    button->setShowsMenuAsPrimaryAction(true);
+    expect(!button->configuration() && button->sizeThatFits({1000,1000})==before,
+           "a legacy title menu does not invent a configured popup indicator");
+}
+void measuredLargeCorner() {
+    ++cases;
+    auto config=UIButtonConfiguration::filledButtonConfiguration();
+    config.setCornerStyle(UIButtonConfigurationCornerStyle::large);
+    auto button=UIButton::buttonWithConfiguration(config);
+    button->setFrame({0,0,318,48});button->layoutIfNeeded();
+    expect(button->subviews().front()->layer()->cornerRadius()==12,
+           "large filled corners use the measured native twelve-point radius");
+    config.setCornerStyle(UIButtonConfigurationCornerStyle::capsule);
+    button->setConfiguration(config);button->layoutIfNeeded();
+    expect(button->subviews().front()->layer()->cornerRadius()==24,
+           "explicit capsule remains dependent on the current control height");
 }
 void pointerValuesAndColorTransformers() {
     ++cases;auto previewView=new_shared<UIView>();previewView->setBounds({0,0,120,40});UITargetedPreview preview(previewView);
@@ -771,4 +855,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();pointerValuesAndColorTransformers();updateHandler();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menus();persistentMenuCallbacks();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menus();persistentMenuCallbacks();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

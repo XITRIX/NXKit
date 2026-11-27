@@ -20,7 +20,15 @@ void UIControlGestureRecognizer::claimContact() {
 }
 void UIControlGestureRecognizer::rejectContact(const std::shared_ptr<UITouch>& touch) {
     if(_touchToTrack!=touch)return;
+    // Tracking was declined, so this is not an interrupted tracking stream.
+    // A failed recognizer will not receive touchesEnded; retire early feedback
+    // now and prevent reset from sending a late provider cancellation (which
+    // would invalidate deferred primary-menu opening for a quick tap).
+    const auto generation=_contactGeneration;
+    _inputEnded=true;
     setState(UIGestureRecognizerState::failed);
+    if(_contactGeneration==generation && _touchToTrack==touch)
+        if(const auto owner=control.lock())owner->contactFeedbackCancelled();
 }
 void UIControlGestureRecognizer::touchesBegan(std::vector<std::shared_ptr<UITouch>> touches,std::shared_ptr<UIEvent> event) {
     if(_touchToTrack || touches.empty())return;

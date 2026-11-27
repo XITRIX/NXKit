@@ -12,6 +12,8 @@ enum class UIUserInterfaceStyle {
     dark
 };
 
+enum class UIUserInterfaceLevel {base=0,elevated=1};
+
 class UITraitCollection {
 public:
     std::shared_ptr<UITraitCollection> copy();
@@ -23,6 +25,10 @@ public:
     NXFloat glassTintAmount() const { return _glassTintAmount; }
     static std::shared_ptr<UITraitCollection> traitCollectionWithGlassTintAmount(NXFloat amount);
 
+    UIUserInterfaceLevel userInterfaceLevel()const{return _userInterfaceLevel;}
+    static std::shared_ptr<UITraitCollection> traitCollectionWithUserInterfaceLevel(UIUserInterfaceLevel);
+    static std::shared_ptr<UITraitCollection> traitCollectionWithUserInterfaceStyle(UIUserInterfaceStyle);
+    std::shared_ptr<UITraitCollection> traitsByApplyingTraits(const std::shared_ptr<UITraitCollection>&)const;
     UIUserInterfaceStyle userInterfaceStyle() const { return _userInterfaceStyle; }
     NXFloat displayScale() const { return _displayScale; }
     UIUserInterfaceSizeClass horizontalSizeClass() const { return _horizontalSizeClass; }
@@ -41,6 +47,8 @@ private:
 
     static std::shared_ptr<UITraitCollection> _current;
 
+    UIUserInterfaceLevel _userInterfaceLevel=UIUserInterfaceLevel::base;
+    bool _overridesLevel=false,_overridesStyle=false,_overridesGlass=false;
     UIUserInterfaceStyle _userInterfaceStyle = UIUserInterfaceStyle::unspecified;
     NXFloat _glassTintAmount = defaultGlassTintAmount;
     NXFloat _displayScale = 1;

@@ -444,7 +444,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         forwardX.insert(forwardX.end(), {forward.getScaleX(), forward.getSkewX(), forward.getTranslateX(), 0});
         forwardY.insert(forwardY.end(), {forward.getSkewY(), forward.getScaleY(), forward.getTranslateY(), 0});
         geometry.insert(geometry.end(), {size.width, size.height,
-            std::isfinite(layer->cornerRadius()) ? std::max(0.0f, layer->cornerRadius()) : 0,
+            std::isfinite(layer->renderingCornerRadius()) ? std::max(0.0f, layer->renderingCornerRadius()) : 0,
             layer->cornerCurve() == CALayerCornerCurve::continuous ? 1.0f : 0.0f});
         alphas.push_back(item.alpha);
         area.join(item.matrix.mapRect(SkRect::MakeWH(size.width, size.height)));
@@ -512,11 +512,11 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
                 values.push_back(pyramidMinima.at(item.material->backdropScale())/std::max(itemStretch[itemIndex],.000001f));
             else if (u.name == "lensCenter") values.insert(values.end(), {center.x(), center.y()});
             else if (u.name == "lensSize" || u.name == "resolution") values.insert(values.end(), {size.width, size.height});
-            else if (u.name == "cornerRadius") values.push_back(std::isfinite(item.layer->cornerRadius()) ? std::max(0.0f, item.layer->cornerRadius()) : 0);
+            else if (u.name == "cornerRadius") values.push_back(std::isfinite(item.layer->renderingCornerRadius()) ? std::max(0.0f, item.layer->renderingCornerRadius()) : 0);
             else if (u.name == "cornerCurve") values.push_back(item.layer->cornerCurve() == CALayerCornerCurve::continuous ? 1 : 0);
             else if (auto it=std::find(Internal::layerCornerShaderNames.begin(),Internal::layerCornerShaderNames.end(),u.name);
                      it!=Internal::layerCornerShaderNames.end()) {
-                const auto data=Internal::layerCornerShaderData(size,item.layer->cornerRadius());
+                const auto data=Internal::layerCornerShaderData(size,item.layer->renderingCornerRadius());
                 const auto& components=data[std::distance(Internal::layerCornerShaderNames.begin(),it)];
                 values.insert(values.end(),components.begin(),components.end());
             }
@@ -558,7 +558,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         bool bounded=true;
         for(const auto& item:items) {
             const auto size=item.layer->bounds().size;
-            const auto r=std::min(item.layer->cornerRadius(),std::min(size.width,size.height)*.5f);
+            const auto r=std::min(item.layer->renderingCornerRadius(),std::min(size.width,size.height)*.5f);
             const bool exact=item.layer->cornerCurve()==CALayerCornerCurve::circular||r<=0
                 ||(size.width==size.height&&r==size.width*.5f);
             const auto& m=item.matrix;

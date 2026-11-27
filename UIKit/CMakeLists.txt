@@ -1,4 +1,25 @@
 add_library(XITRIXUIKit
+        include/UIToolbar.h
+        include/UIAlertController.h
+        lib/UIAlertController.cpp
+        include/UIContextualAction.h
+        include/UISwipeActionsConfiguration.h
+        lib/UIToolbar.cpp
+        include/UISegmentedControl.h
+        lib/UISegmentedControl.cpp
+        include/UIColorPickerViewController.h
+        lib/UIColorPickerViewController.cpp
+        include/UICollectionLayoutListConfiguration.h
+        include/UICollectionViewCompositionalLayout.h
+        include/UICollectionViewListCell.h
+        include/UIListContentConfiguration.h
+        include/UICellAccessory.h
+        lib/UICollectionViewList.cpp
+        include/UIActivityIndicatorView.h
+        lib/UIActivityIndicatorView.cpp
+        include/UISearchBar.h
+        include/UISearchController.h
+        lib/UISearchController.cpp
         include/UINavigationBar.h
         include/UINavigationController.h
         lib/UINavigationBar.cpp
@@ -70,6 +91,8 @@ add_library(XITRIXUIKit
         lib/NativeGlassProfileData.hpp
         lib/NativeGlassSizeProfileData.hpp
         lib/UIKitRegistration.cpp
+        lib/UIKitSheetPresentationController.hpp
+        lib/UISheetPresentationController.cpp
 )
 add_library(Xitrix::UIKit ALIAS XITRIXUIKit)
 target_include_directories(XITRIXUIKit PUBLIC include PRIVATE
@@ -78,6 +101,15 @@ target_link_libraries(XITRIXUIKit PUBLIC UIKitCore)
 
 option(UIKIT_BUILD_TESTS "Build UIKit regression tests" OFF)
 if (UIKIT_BUILD_TESTS)
+    add_executable(UIKitToolbarOverflowTests tests/ToolbarOverflowTests.cpp)
+    target_link_libraries(UIKitToolbarOverflowTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitToolbarOverflowTests COMMAND UIKitToolbarOverflowTests)
+    add_executable(UIKitSheetPresentationTests tests/SheetPresentationTests.cpp)
+    target_link_libraries(UIKitSheetPresentationTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitSheetPresentationTests COMMAND UIKitSheetPresentationTests)
+    add_executable(UIKitCollectionListSearchTests tests/CollectionListSearchTests.cpp)
+    target_link_libraries(UIKitCollectionListSearchTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitCollectionListSearchTests COMMAND UIKitCollectionListSearchTests)
     add_executable(NXKitButtonTests tests/UIButtonTests.cpp)
     target_link_libraries(NXKitButtonTests PRIVATE Xitrix::UIKit)
     add_test(NAME NXKitButtonTests COMMAND NXKitButtonTests)

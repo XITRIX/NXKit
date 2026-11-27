@@ -37,7 +37,7 @@ public:
 };
 const char* systemSymbol(UIBarButtonSystemItem item) {
     switch(item) {
-    case UIBarButtonSystemItem::done:return "checkmark";case UIBarButtonSystemItem::add:return "plus";case UIBarButtonSystemItem::compose:return "square.and.pencil";
+    case UIBarButtonSystemItem::close:return "xmark";case UIBarButtonSystemItem::done:return "checkmark";case UIBarButtonSystemItem::add:return "plus";case UIBarButtonSystemItem::compose:return "square.and.pencil";
     case UIBarButtonSystemItem::reply:return "arrowshape.turn.up.left";case UIBarButtonSystemItem::action:return "square.and.arrow.up";
     case UIBarButtonSystemItem::organize:return "folder";case UIBarButtonSystemItem::bookmarks:return "book";
     case UIBarButtonSystemItem::search:return "magnifyingglass";case UIBarButtonSystemItem::refresh:return "arrow.clockwise";
@@ -49,7 +49,7 @@ const char* systemSymbol(UIBarButtonSystemItem item) {
     }
 }
 const char* systemTitle(UIBarButtonSystemItem item) {
-    const char* names[]={"Done","Cancel","Edit","Save","+","","","Compose","Reply","Share","Organize","Bookmarks","Search","Refresh","Stop","Camera","Trash","Play","Pause","Rewind","Fast forward","Undo","Redo"};
+    const char* names[]={"Done","Cancel","Edit","Save","+","","","Compose","Reply","Share","Organize","Bookmarks","Search","Refresh","Stop","Camera","Trash","Play","Pause","Rewind","Fast forward","Undo","Redo","Close"};
     return names[int(item)];
 }
 void validate(const auto& items) {
@@ -91,16 +91,19 @@ bool Internal::NavigationBarAccess::requestsLargeTitle(const UINavigationBar& ba
 NXFloat Internal::NavigationBarAccess::inlineHeight(const UINavigationBar& bar) {
     return bar.traitCollection()&&bar.traitCollection()->verticalSizeClass()==UIUserInterfaceSizeClass::compact?44.f:54.f;
 }
+NXFloat Internal::NavigationBarAccess::minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item) {
+    if(!item||!item->searchController()||item->hidesSearchBarWhenScrolling())return 0;
+    return item->searchController()->searchBarView()->sizeThatFits({bar.bounds().width(),1000}).height;
+}
 NXFloat Internal::NavigationBarAccess::expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item) {
-    if(!requestsLargeTitle(bar,item))return 0;
-    // Typography metrics and row padding define the accessory, independently
-    // of a device's status bar, safe area or reference screenshot dimensions.
     auto& state=*bar._state;
     if(!state.largeTitleMeasure) {
         state.largeTitleMeasure=new_shared<UILabel>();state.largeTitleMeasure->setFontSize(34);state.largeTitleMeasure->setFontWeight(700);state.largeTitleMeasure->setText("Ag");
         state.largeTitleRowHeight=2*std::floor(state.largeTitleMeasure->sizeThatFits({10000,1000}).height/2)+12;
     }
-    return state.largeTitleRowHeight;
+    const auto large=requestsLargeTitle(bar,item)?state.largeTitleRowHeight:0.f;
+    const auto search=item&&item->searchController()?item->searchController()->searchBarView()->sizeThatFits({bar.bounds().width(),1000}).height:0.f;
+    return large+search;
 }
 
 auto UINavigationBar::items() const -> std::vector<std::shared_ptr<UINavigationItem>> {return _state->items;}
@@ -192,6 +195,11 @@ void UINavigationBar::refresh(bool animated,int direction) {
                 entry->ink->addSubview(entry->image);entry->ink->addSubview(entry->label);revealingInk.push_back(entry->ink);
             }
             entry->item=item;entry->back=item==_state->backButton;
+            if(item->menu()) {
+                if(!entry->menuButton){auto configuration=UIButtonConfiguration::plainButtonConfiguration();configuration.setIndicator(UIButtonConfigurationIndicator::none);entry->menuButton=UIButton::buttonWithConfiguration(configuration);entry->control->addSubview(entry->menuButton);}
+                entry->menuButton->setMenu(item->menu());entry->menuButton->setShowsMenuAsPrimaryAction(true);
+            }else if(entry->menuButton){entry->menuButton->removeFromSuperview();entry->menuButton=nullptr;}
+
             const auto system=Internal::BarItemAccess::systemItem(*item);
             entry->spacer=system&&(system==UIBarButtonSystemItem::fixedSpace||system==UIBarButtonSystemItem::flexibleSpace);
             // Modern UIKit uses label ink for ordinary navigation items,
@@ -200,6 +208,11 @@ void UINavigationBar::refresh(bool animated,int direction) {
             entry->control->setEnabled(item->isEnabled()&&!entry->spacer);entry->control->setUserInteractionEnabled(true);
             entry->control->setAlpha(item->isEnabled()?1:.4f);entry->control->setHidden(entry->spacer);
             auto image=item->image();std::string title=item->title();
+            if(image&&image->isSymbolImage()) {
+                auto metrics=UIImageSymbolConfiguration::configurationWithPointSize(22,UIImageSymbolWeight::regular);
+                if(auto source=image->symbolConfiguration())metrics=metrics.configurationByApplyingConfiguration(*source);
+                if(auto resolved=image->imageByApplyingSymbolConfiguration(metrics,traitCollection()?traitCollection()->displayScale():1))image=resolved;
+            }
             if(entry->back){image=UIImage::systemImageNamed("chevron.left",20,600,traitCollection()?traitCollection()->displayScale():1);title="‹";}
             else if(system){title=systemTitle(*system);image=UIImage::systemImageNamed(systemSymbol(*system),20,400,traitCollection()?traitCollection()->displayScale():1);}
             // UIKit updates matched identifiers in place, even when their
@@ -286,9 +299,13 @@ void UINavigationBar::refresh(bool animated,int direction) {
     }
     if(_state->largeTitleSource!=(top?top->title():"")){_state->largeTitleSource=top?top->title():"";_state->largeTitleFittedWidth=-1;}
     _state->accessories.rows.clear();
-    const auto largeHeight=Internal::NavigationBarAccess::expandedAccessoryHeight(*this,top);
+    Internal::NavigationBarAccess::expandedAccessoryHeight(*this,top);
+    const auto largeHeight=Internal::NavigationBarAccess::requestsLargeTitle(*this,top)?_state->largeTitleRowHeight:0.f;
     if(largeHeight>0)_state->accessories.rows.push_back({_state->largeTitleClip,largeHeight,0});
     _state->largeTitleClip->setHidden(largeHeight<=0);
+    const auto search=top&&top->searchController()?top->searchController()->searchBarView():nullptr;
+    if(_state->searchBar!=search){if(_state->searchBar)_state->searchBar->removeFromSuperview();_state->searchBar=search;if(search)addSubview(search);}
+    if(search){const auto height=search->sizeThatFits({bounds().width(),1000}).height;_state->accessories.rows.push_back({search,height,top->hidesSearchBarWhenScrolling()?0.f:height});}
     _state->title->setHidden(bool(_state->customTitle));
     const bool nextBack=!_state->left.buttons.empty()&&_state->left.buttons.front()->back;
     const bool leadingChange=(retainedBack||nextBack)&&previousLeadingCount>0&&!_state->left.groups.empty()&&previousLeadingCount!=_state->left.groups.size();
@@ -502,7 +519,7 @@ void UINavigationBar::arrange() {
             const auto padding=4.f;NXFloat width=2*padding;
             for(const auto& entry:group.buttons) {
                 const auto item=entry->item;const auto image=entry->image->image();
-                entry->width=item->width()>0?item->width():(entry->custom?std::max(36.f,entry->custom->sizeThatFits({1000,44}).width):(entry->back?36.f:(image?(group.buttons.size()==1?36.f:std::max(36.f,image->size().width+12)):std::max(36.f,std::ceil(entry->label->sizeThatFits({1000,44}).width*3)/3+24))));
+                entry->width=item->width()>0?item->width():(entry->custom?std::max(36.f,entry->custom->sizeThatFits({1000,44}).width):(entry->back?36.f:(image?(group.buttons.size()==1?36.f:std::max(36.f,image->size().width+14)):std::max(36.f,std::ceil(entry->label->sizeThatFits({1000,44}).width*3)/3+24))));
                 width+=entry->width;
             }
             width+=std::max(0,int(group.buttons.size())-1)*16;
@@ -514,6 +531,7 @@ void UINavigationBar::arrange() {
             for(const auto& entry:group.buttons) {
                 const auto localX=right?width-offset-entry->width:offset;
                 entry->control->setFrame({localX,0,entry->width,44});entry->control->setHidden(false);
+                if(entry->menuButton)entry->menuButton->setFrame(entry->control->bounds());
                 entry->ink->setFrame({0,0,entry->width,44});
                 entry->label->setFrame({0,0,entry->width,44});if(entry->back)entry->label->setFontSize(30);
                 if(const auto image=entry->image->image()){const auto intrinsic=image->size();entry->image->setFrame({(entry->width-intrinsic.width)*.5f,(44-intrinsic.height)*.5f,intrinsic.width,intrinsic.height});}
@@ -532,8 +550,8 @@ void UINavigationBar::arrange() {
     const auto centered=std::clamp((size.width-titleWidth)*.5f,titleLeft,std::max(titleLeft,titleRight-titleWidth));
     s.title->setFrame({trailingCount>=3?titleLeft:centered,0,titleWidth,44});
     s.accessories.arrange(size.width,Internal::NavigationBarAccess::inlineHeight(*this),s.accessoryOffset);
-    if(s.largeTitle&&!s.accessories.rows.empty()) {
-        const auto expanded=s.accessories.expandedHeight();
+    if(s.largeTitle&&s.largeTitleClip&&!s.largeTitleClip->isHidden()) {
+        const auto expanded=s.largeTitleRowHeight;
         const auto consumed=std::clamp(s.accessoryOffset,0.f,expanded);
         const auto width=std::max(0.f,size.width-safe.left-safe.right-2*margin);
         if(s.largeTitleFittedWidth!=width) {
@@ -554,13 +572,16 @@ void UINavigationBar::arrange() {
         s.title->setHidden(bool(s.customTitle)||reveal<=0);s.title->setAlpha(reveal);
         if(s.customTitle)s.customTitle->setAlpha(reveal);
     }else {s.title->setHidden(bool(s.customTitle));s.title->setAlpha(1);if(s.customTitle)s.customTitle->setAlpha(1);}
-    if(s.customTitle){const auto w=std::min(room,s.customTitle->sizeThatFits({room,44}).width);s.customTitle->setFrame({std::clamp((size.width-w)*.5f,titleLeft,std::max(titleLeft,titleRight-w)),0,w,44});}
+    if(s.customTitle){const auto inlineHeight=Internal::NavigationBarAccess::inlineHeight(*this);const auto fitted=s.customTitle->sizeThatFits({room,inlineHeight});const auto w=std::clamp(std::isfinite(fitted.width)?fitted.width:room,0.f,room),h=std::clamp(std::isfinite(fitted.height)?fitted.height:44.f,44.f,inlineHeight);s.customTitle->setFrame({std::clamp((size.width-w)*.5f,titleLeft,std::max(titleLeft,titleRight-w)),(44-h)*.5f,w,h});}
 }
 void UINavigationBar::activate(const std::shared_ptr<UIBarButtonItem>& item,bool back) {
     if(_state->transitioning||!isActionDispatchAllowed()||!item->isEnabled())return;
     if(back){if(_state->backAction){const auto action=_state->backAction;action();}else popNavigationItem(true);return;}
     const auto present=[&](const auto& side){return std::any_of(side.buttons.begin(),side.buttons.end(),[&](const auto& button){return button->item==item;});};
     if(!present(_state->left)&&!present(_state->right))return;
+    if(item->menu()) {
+        for(const auto* side:{&_state->left,&_state->right})for(const auto& button:side->buttons)if(button->item==item&&button->menuButton){button->menuButton->performPrimaryAction();return;}
+    }
     if(const auto action=item->primaryAction())action->perform();
 }
 bool UINavigationBar::applyXMLAttribute(const std::string& name,const std::string& value){if(UIView::applyXMLAttribute(name,value))return true;REGISTER_XIB_ATTRIBUTE(prefersLargeTitles,valueToBool,setPrefersLargeTitles)return false;}

@@ -13,13 +13,14 @@ namespace NXKit {
     Font sizes use points, font weights use NXKit's existing CSS-weight scale,
     and kern/baseline offsets use points. Unset attributes inherit the label. */
 struct UITextAttributes {
-    std::optional<NXFloat> fontSize, fontWeight, kern, baselineOffset;
+    std::optional<NXFloat> fontSize, fontWeight, kern, baselineOffset, paragraphSpacing;
     std::optional<UIColor> foregroundColor, backgroundColor;
     std::optional<bool> underline, strikethrough;
     bool operator==(const UITextAttributes&) const = default;
     void validate() const {
         if(fontSize && (!std::isfinite(*fontSize)||*fontSize<=0))
             throw std::invalid_argument("Text font size must be finite and positive");
+        if(paragraphSpacing&&(!std::isfinite(*paragraphSpacing)||*paragraphSpacing<0))throw std::invalid_argument("Paragraph spacing must be finite and nonnegative");
         for(auto value:{fontWeight,kern,baselineOffset}) if(value && !std::isfinite(*value))
             throw std::invalid_argument("Text metrics must be finite");
     }
@@ -27,7 +28,7 @@ struct UITextAttributes {
         auto result=*this;
 #define NXKIT_TEXT_MERGE(field) if(other.field) result.field=other.field;
         NXKIT_TEXT_MERGE(fontSize) NXKIT_TEXT_MERGE(fontWeight)
-        NXKIT_TEXT_MERGE(kern) NXKIT_TEXT_MERGE(baselineOffset)
+        NXKIT_TEXT_MERGE(kern) NXKIT_TEXT_MERGE(baselineOffset) NXKIT_TEXT_MERGE(paragraphSpacing)
         NXKIT_TEXT_MERGE(foregroundColor) NXKIT_TEXT_MERGE(backgroundColor)
         NXKIT_TEXT_MERGE(underline) NXKIT_TEXT_MERGE(strikethrough)
 #undef NXKIT_TEXT_MERGE

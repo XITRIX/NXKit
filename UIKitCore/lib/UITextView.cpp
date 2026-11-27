@@ -1,4 +1,6 @@
 #include <UITextView.h>
+#include <UITapGestureRecognizer.h>
+#include <SDL3/SDL_keyboard.h>
 #include "TextRendering.hpp"
 
 #include <SkiaCtx.h>
@@ -197,7 +199,8 @@ bool finiteInsets(const UIEdgeInsets& insets) {
 } // namespace
 
 struct UITextViewState {
-    std::string text;
+    std::string text,marked;
+    bool editable=true,editing=false;SDL_Window* inputWindow=nullptr;std::shared_ptr<UIView> caret;
     UIColor textColor = UIColor::label;
     NXFloat fontSize = 17;
     NXFloat fontWeight = SkFontStyle::kNormal_Weight;
@@ -221,11 +224,26 @@ UITextView::UITextView(NXRect frame):
     UIScrollView::addSubview(_textViewState->contentView);
     setBounceHorizontally(false);
     setBounceVertically(true);
+    _textViewState->caret=new_shared<UIView>();_textViewState->caret->setBackgroundColor(UIColor::tint);_textViewState->caret->setHidden(true);_textViewState->caret->setUserInteractionEnabled(false);_textViewState->contentView->addSubview(_textViewState->caret);
+    auto tap=new_shared<UITapGestureRecognizer>();tap->onStateChanged=[weak=weak_from_base<UITextView>()](auto state){if(state->state()==UIGestureRecognizerState::ended)if(auto self=weak.lock())self->becomeFirstResponder();};addGestureRecognizer(tap);
 }
 
-UITextView::~UITextView() = default;
+UITextView::~UITextView(){if(_textViewState->editing&&_textViewState->inputWindow)SDL_StopTextInput(_textViewState->inputWindow);}
+void UITextView::setEditable(bool value){_textViewState->editable=value;if(!value)resignFirstResponder();}
+bool UITextView::isEditable()const{return _textViewState->editable;}
+bool UITextView::canBecomeFirstResponder()const{return isEditable()&&!isHidden()&&isUserInteractionEnabled();}
+bool UITextView::becomeFirstResponder(){if(isFirstResponder())return true;if(!UIResponder::becomeFirstResponder())return false;auto window=SDL_GetKeyboardFocus();if(!window||!SDL_StartTextInput(window)){UIResponder::resignFirstResponder();return false;}_textViewState->inputWindow=window;_textViewState->editing=true;updateCaret();if(auto d=delegate.lock())d->textViewDidBeginEditing(shared_from_base<UITextView>());return true;}
+bool UITextView::resignFirstResponder(){if(!isFirstResponder())return true;if(!UIResponder::resignFirstResponder())return false;if(_textViewState->inputWindow)SDL_StopTextInput(_textViewState->inputWindow);_textViewState->inputWindow=nullptr;_textViewState->editing=false;_textViewState->marked.clear();invalidateTextLayout();updateCaret();if(auto d=delegate.lock())d->textViewDidEndEditing(shared_from_base<UITextView>());return true;}
+bool UITextView::hasText()const{return !_textViewState->text.empty();}
+void UITextView::insertText(const std::string& value){if(!isEditable())return;_textViewState->text+=value;_textViewState->marked.clear();inputDidChange();}
+void UITextView::deleteBackward(){if(!isEditable()||!hasText())return;auto& text=_textViewState->text;size_t i=text.size()-1;while(i>0&&(static_cast<unsigned char>(text[i])&0xc0)==0x80)--i;text.erase(i);_textViewState->marked.clear();inputDidChange();}
+void UITextView::setMarkedText(std::string value){if(!isEditable())return;_textViewState->marked=std::move(value);invalidateTextLayout();}
+void UITextView::inputDidChange(){invalidateTextLayout();invalidateIntrinsicContentSize();if(auto d=delegate.lock())d->textViewDidChange(shared_from_base<UITextView>());}
+void UITextView::updateCaret(){auto& state=*_textViewState;state.caret->setHidden(!state.editing);if(!state.editing)return;NXFloat x=state.textContainerInset.left+kLineFragmentPadding,y=state.textContainerInset.top;NXFloat height=state.fontSize*1.2f;if(state.textLayout&&state.textLayout->paragraph){std::vector<LineMetrics> lines;state.textLayout->paragraph->getLineMetrics(lines);if(!lines.empty()){const auto& last=lines.back();x+=last.fLeft+last.fWidth;y+=last.fBaseline-last.fAscent;height=last.fAscent+last.fDescent;}}state.caret->setFrame({x,y,1.5f,height});}
+
 
 void UITextView::setText(const std::string& text) {
+    _textViewState->marked.clear();
     if (_textViewState->text == text) return;
     _textViewState->text = text;
     invalidateTextLayout();
@@ -314,7 +332,7 @@ NXSize UITextView::sizeThatFits(NXSize size) {
         size.width - insets.left - insets.right - 2 * kLineFragmentPadding
     );
     const auto layout = buildTextLayout(
-        _textViewState->text,
+        _textViewState->text+_textViewState->marked,
         _textViewState->textColor,
         _textViewState->fontSize,
         _textViewState->fontWeight,
@@ -343,11 +361,13 @@ void UITextView::layoutSubviews() {
     // Text wrapping must use that final width, never the pre-layout frame.
     updateTextLayout();
     updateVisibleTiles();
+    updateCaret();
 }
 
 void UITextView::setContentOffset(NXPoint offset, bool animated) {
     UIScrollView::setContentOffset(offset, animated);
     updateVisibleTiles();
+    updateCaret();
 }
 
 void UITextView::traitCollectionDidChange(
@@ -363,6 +383,7 @@ bool UITextView::applyXMLAttribute(
 ) {
     if (UIScrollView::applyXMLAttribute(name, value)) return true;
 
+    REGISTER_XIB_ATTRIBUTE(editable, valueToBool, setEditable)
     REGISTER_XIB_ATTRIBUTE(text, valueToString, setText)
     REGISTER_XIB_ATTRIBUTE(textColor, valueToColor, setTextColor)
     REGISTER_XIB_ATTRIBUTE(fontSize, valueToFloat, setFontSize)
@@ -406,7 +427,7 @@ void UITextView::updateTextLayout() {
         }
         _textViewState->tiles.clear();
         _textViewState->textLayout = buildTextLayout(
-            _textViewState->text,
+            _textViewState->text+_textViewState->marked,
             _textViewState->textColor,
             _textViewState->fontSize,
             _textViewState->fontWeight,

@@ -1,0 +1,80 @@
+#pragma once
+#include <SDL3/SDL_video.h>
+#include <UIControl.h>
+#include <UIKeyInput.h>
+#include <UILabel.h>
+
+namespace NXKit {
+class UITextField;
+class UITextFieldDelegate {
+public:
+  virtual ~UITextFieldDelegate() = default;
+  virtual void textFieldDidBeginEditing(const std::shared_ptr<UITextField> &) {}
+  virtual void textFieldDidEndEditing(const std::shared_ptr<UITextField> &) {}
+  virtual bool textFieldShouldReturn(const std::shared_ptr<UITextField> &) {
+    return true;
+  }
+};
+/** Initial SDL-backed single-line text field. Appending/deleting UTF-8,
+    composition display, editing control events, focus and return work.
+    Selection, clipboard, secure entry and full UITextInput remain incomplete.
+ */
+class UITextField : public UIControl, public UIKeyInput {
+public:
+  static std::shared_ptr<UIView> init() { return new_shared<UITextField>(); }
+  explicit UITextField(NXRect frame = {});
+  ~UITextField() override;
+  std::weak_ptr<UITextFieldDelegate> delegate;
+  std::string text() const { return _text; }
+  void setText(std::string text);
+  std::string placeholder() const { return _placeholder; }
+  void setPlaceholder(std::string value) {
+    _placeholder = std::move(value);
+    updateText();
+  }
+  void setAttributedPlaceholder(std::optional<NSAttributedString> value) {
+    _attributedPlaceholder = std::move(value);
+    if (_attributedPlaceholder)
+      _placeholder = _attributedPlaceholder->string();
+    updateText();
+  }
+  void setFont(std::shared_ptr<UIFont> font) {
+    _label->setFont(font);
+    setNeedsLayout();
+  }
+  void setTextColor(UIColor color) {
+    _textColor = color;
+    updateText();
+  }
+  bool isEditing() const { return _editing; }
+  bool canBecomeFirstResponder() const override {
+    return isEnabled() && !isHidden();
+  }
+  bool becomeFirstResponder() override;
+  bool resignFirstResponder() override;
+  void insertText(const std::string &) override;
+  void deleteBackward() override;
+  bool hasText() const override { return !_text.empty(); }
+  void setMarkedText(std::string text) override;
+  void insertReturn() override;
+  void layoutSubviews() override;
+  NXSize sizeThatFits(NXSize size) override;
+  bool applyXMLAttribute(const std::string &, const std::string &) override;
+
+private:
+  std::shared_ptr<UILabel> _label;
+  std::shared_ptr<UIView> _caret;
+  std::string _text, _placeholder, _marked;
+  std::optional<NSAttributedString> _attributedPlaceholder;
+  UIColor _textColor = UIColor::label;
+  SDL_Window *_window = nullptr;
+  bool _editing = false;
+  void updateText();
+
+protected:
+  void interactionDidBecomeUnavailable() override {
+    UIControl::interactionDidBecomeUnavailable();
+    resignFirstResponder();
+  }
+};
+} // namespace NXKit

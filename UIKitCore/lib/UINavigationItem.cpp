@@ -33,3 +33,21 @@ void UINavigationItem::setLargeTitleDisplayMode(UINavigationItemLargeTitleDispla
     if(_largeTitleDisplayMode==mode)return;
     _largeTitleDisplayMode=mode;changed();
 }
+
+void UINavigationItem::setSearchController(std::shared_ptr<UISearchControllerInterface> value){if(_searchController==value)return;_searchController=std::move(value);changed();}
+void UINavigationItem::setHidesSearchBarWhenScrolling(bool value){if(_hidesSearchBarWhenScrolling==value)return;_hidesSearchBarWhenScrolling=value;changed();}
+
+namespace NXKit {
+void UINavigationItem::setTrailingItemGroups(std::vector<std::shared_ptr<UIBarButtonItemGroup>> groups) {
+    std::vector<std::shared_ptr<UIBarButtonItem>> items;
+    // UIKit rightBarButtonItems are stored from the trailing edge inward;
+    // groups specify visual leading-to-trailing order.
+    for (const auto& group:groups) {
+        if(!group) throw std::invalid_argument("Null bar item group");
+        items.insert(items.end(),group->barButtonItems().begin(),group->barButtonItems().end());
+    }
+    std::reverse(items.begin(),items.end());
+    setRightBarButtonItems(std::move(items));
+    _trailingGroups=std::move(groups);
+}
+}

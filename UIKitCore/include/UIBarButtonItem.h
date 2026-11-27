@@ -6,10 +6,11 @@
 
 namespace NXKit {
 class UIView;
+class UIMenu;
 enum class UIBarButtonItemStyle { plain=0, prominent=2, done=prominent };
 enum class UIBarButtonSystemItem { done, cancel, edit, save, add, flexibleSpace, fixedSpace,
     compose, reply, action, organize, bookmarks, search, refresh, stop, camera, trash,
-    play, pause, rewind, fastForward, undo, redo };
+    play, pause, rewind, fastForward, undo, redo, close };
 /** Portable bar-button metadata. UIAction replaces Objective-C target/selector. */
 class UIBarButtonItem : public UIBarItem {
 public:
@@ -36,7 +37,10 @@ public:
     [[nodiscard]] const std::optional<std::string>& identifier() const { return _identifier; }
     void setIdentifier(std::optional<std::string> identifier);
     static std::shared_ptr<UIBarButtonItem> fixedSpaceItemOfWidth(NXFloat width);
+    std::shared_ptr<UIMenu> menu() const {return _menu;}
+    void setMenu(std::shared_ptr<UIMenu> value);
 private:
+    std::shared_ptr<UIMenu> _menu;
     friend class Internal::BarItemAccess;
     std::optional<UIBarButtonSystemItem> _systemItem;
     UIBarButtonItemStyle _style=UIBarButtonItemStyle::plain;

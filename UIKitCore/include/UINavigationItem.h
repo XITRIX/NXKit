@@ -1,5 +1,7 @@
 #pragma once
 #include <UIBarButtonItem.h>
+#include <UIBarButtonItemGroup.h>
+#include <UISearchControllerInterface.h>
 #include <functional>
 #include <vector>
 namespace NXKit {
@@ -29,7 +31,16 @@ public:
     void setLeftItemsSupplementBackButton(bool supplement);
     [[nodiscard]] UINavigationItemLargeTitleDisplayMode largeTitleDisplayMode() const { return _largeTitleDisplayMode; }
     void setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode mode);
+    std::shared_ptr<UISearchControllerInterface> searchController() const {return _searchController;}
+    void setSearchController(std::shared_ptr<UISearchControllerInterface> value);
+    bool hidesSearchBarWhenScrolling() const {return _hidesSearchBarWhenScrolling;}
+    void setHidesSearchBarWhenScrolling(bool value);
+    const std::vector<std::shared_ptr<UIBarButtonItemGroup>>& trailingItemGroups() const {return _trailingGroups;}
+    void setTrailingItemGroups(std::vector<std::shared_ptr<UIBarButtonItemGroup>> groups);
 private:
+    std::vector<std::shared_ptr<UIBarButtonItemGroup>> _trailingGroups;
+    std::shared_ptr<UISearchControllerInterface> _searchController;
+    bool _hidesSearchBarWhenScrolling=true;
     UINavigationItemLargeTitleDisplayMode _largeTitleDisplayMode=UINavigationItemLargeTitleDisplayMode::automatic;
     friend class Internal::NavigationItemAccess;
     struct Observer {std::weak_ptr<void> owner;std::function<void(bool)> changed;};

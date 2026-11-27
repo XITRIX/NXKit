@@ -178,3 +178,16 @@ std::optional<UIResponderAction> UIResponder::registeredAction(
 }
 
 }
+
+namespace NXKit {
+std::weak_ptr<UIResponder> UIResponder::_firstResponder;
+std::shared_ptr<UIResponder> UIResponder::currentFirstResponder(){return _firstResponder.lock();}
+bool UIResponder::isFirstResponder() const {return _firstResponder.lock().get()==this;}
+bool UIResponder::becomeFirstResponder(){
+    if(isFirstResponder())return true;if(!canBecomeFirstResponder())return false;
+    auto owner=responderSharedOwner();if(!owner)return false;
+    if(auto previous=_firstResponder.lock();previous&&!previous->resignFirstResponder())return false;
+    _firstResponder=owner;return true;
+}
+bool UIResponder::resignFirstResponder(){if(!isFirstResponder())return true;if(!canResignFirstResponder())return false;_firstResponder.reset();return true;}
+}

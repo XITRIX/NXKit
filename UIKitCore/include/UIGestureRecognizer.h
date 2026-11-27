@@ -4,6 +4,7 @@
 #include <vector>
 #include <functional>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <tools/SharedBase.hpp>
 
@@ -46,6 +47,10 @@ public:
     UIGestureRecognizer(std::function<void(std::shared_ptr<UIGestureRecognizer>)> onStateChanged = [](auto) {});
     virtual ~UIGestureRecognizer();
 
+    // C++ callback counterpart of addTarget/removeTarget; an owner controls
+    // callback lifetime, and the existing framework action is preserved.
+    std::uint64_t addTarget(const std::shared_ptr<void>& owner,std::function<void(std::shared_ptr<UIGestureRecognizer>)> action);
+    void removeTarget(std::uint64_t token);
     bool isEnabled() { return _isEnabled; }
     void setEnabled(bool enabled);
 
@@ -101,6 +106,8 @@ protected:
     UIGestureRecognizerState _state = UIGestureRecognizerState::possible;
     
 private:
+    struct Target{std::weak_ptr<void> owner;std::function<void(std::shared_ptr<UIGestureRecognizer>)> action;};
+    std::map<std::uint64_t,Target> _targets;std::uint64_t _nextTarget=0;
     bool _isEnabled = true;
     bool _cancelsTouchesInView = true;
     bool _delaysTouchesBegan = false;

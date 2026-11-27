@@ -1,10 +1,11 @@
 #pragma once
 #include <UIView.h>
+#include <UIBarPosition.h>
 #include <UINavigationItem.h>
 namespace NXKit {
 class UINavigationBar;
 namespace Internal { struct NavigationBarState; class NavigationBarAccess; }
-class UINavigationBarDelegate {
+class UINavigationBarDelegate:public UIBarPositioningDelegate {
 public:
     virtual ~UINavigationBarDelegate() = default;
     virtual bool navigationBarShouldPushItem(const std::shared_ptr<UINavigationBar>&,const std::shared_ptr<UINavigationItem>&) {return true;}
@@ -13,7 +14,7 @@ public:
     virtual void navigationBarDidPopItem(const std::shared_ptr<UINavigationBar>&,const std::shared_ptr<UINavigationItem>&) {}
 };
 /** Apple-style navigation bar with shared glass items and collapsible large titles.
-    Appearance objects and search integration remain unimplemented. */
+    Appearance objects and complete search transitions remain incomplete. */
 class UINavigationBar : public UIView {
 public:
     static std::shared_ptr<UIView> init() {return new_shared<UINavigationBar>();}

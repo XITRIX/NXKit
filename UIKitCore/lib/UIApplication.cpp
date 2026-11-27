@@ -1,4 +1,5 @@
 #include <UIApplication.h>
+#include <UIKeyInput.h>
 #include <UITouch.h>
 #include <UIPress.h>
 #include <UIPressesEvent.h>
@@ -765,7 +766,23 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             printf("Joystick button released\n");
             break;
         }
+        case SDL_EVENT_TEXT_INPUT: {
+            if(auto field=std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder()))field->insertText(e.text.text?e.text.text:"");
+            break;
+        }
+        case SDL_EVENT_TEXT_EDITING: {
+            if(auto field=std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder()))field->setMarkedText(e.edit.text?e.edit.text:"");
+            break;
+        }
         case SDL_EVENT_KEY_DOWN: {
+            if(auto field=std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder())) {
+                if(e.key.key==SDLK_BACKSPACE){field->deleteBackward();break;}
+                if(e.key.key==SDLK_RETURN||e.key.key==SDLK_KP_ENTER){field->insertReturn();break;}
+                if(e.key.key==SDLK_ESCAPE){UIResponder::currentFirstResponder()->resignFirstResponder();break;}
+                // Text input owns keyboard commands while editing; SDL_TEXT_INPUT
+                // supplies committed text separately from physical key events.
+                break;
+            }
             // NXKit supplies consistent controller-style timing itself. Ignore
             // platform keyboard repeats so every backend uses the same cadence.
             if (e.key.repeat) {

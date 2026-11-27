@@ -1,0 +1,770 @@
+#include "ViewTraitAccess.hpp"
+#include <UICollectionView.h>
+#include <UICollectionViewFlowLayout.h>
+#include <UIControl.h>
+#include <UIPress.h>
+#include <UITapGestureRecognizer.h>
+#include <UITouch.h>
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <tools/IBTools.h>
+
+namespace NXKit {
+void UICollectionViewLayout::invalidateLayout() {
+  if (auto view = collectionView())
+    view->invalidateCollectionLayout();
+}
+// A cell owns selection gestures, while embedded controls own their touches.
+// Keeping the framework action in didChangeState also leaves onStateChanged
+// available to applications without replacing collection behavior.
+class UICollectionViewCell::SelectionGesture final
+    : public UITapGestureRecognizer,
+      public UIGestureRecognizerDelegate {
+public:
+  explicit SelectionGesture(std::weak_ptr<UICollectionViewCell> cell)
+      : _cell(std::move(cell)) {}
+  bool
+  gestureRecognizerShouldReceiveTouch(std::shared_ptr<UIGestureRecognizer>,
+                                      std::shared_ptr<UITouch> touch) override {
+    auto cell = _cell.lock();
+    for (auto hit = touch->view().lock(); hit && hit != cell;
+         hit = hit->superview().lock())
+      if (std::dynamic_pointer_cast<UIControl>(hit))
+        return false;
+    return cell != nullptr;
+  }
+  bool gestureRecognizerShouldReceivePress(std::shared_ptr<UIGestureRecognizer>,
+                                           std::shared_ptr<UIPress>) override {
+    // The cell responder handles controller presses, once per sequence.
+    return false;
+  }
+  void touchesBegan(std::vector<std::shared_ptr<UITouch>> touches,
+                    std::shared_ptr<UIEvent> event) override {
+    UITapGestureRecognizer::touchesBegan(touches, event);
+    if (_ownsHighlight || touches.empty())
+      return;
+    if (auto cell = _cell.lock(); cell && cell->beginInteractionHighlight()) {
+      _ownsHighlight = true;
+      _action = cell->_activate.lock();
+    } else
+      setState(UIGestureRecognizerState::failed);
+  }
+  void touchesEnded(std::vector<std::shared_ptr<UITouch>> touches,
+                    std::shared_ptr<UIEvent> event) override {
+    auto cell = _cell.lock();
+    _endsInside = cell && !touches.empty() &&
+                  cell->bounds().contains(touches.front()->locationIn(cell));
+    UITapGestureRecognizer::touchesEnded(std::move(touches), std::move(event));
+  }
+
+protected:
+  void didChangeState() override {
+    if (state() != UIGestureRecognizerState::ended &&
+        state() != UIGestureRecognizerState::failed &&
+        state() != UIGestureRecognizerState::cancelled)
+      return;
+    auto cell = _cell.lock();
+    auto action = std::move(_action);
+    const bool activate = _ownsHighlight && _endsInside && cell &&
+                          cell->_interactionHighlightPath.has_value() &&
+                          state() == UIGestureRecognizerState::ended;
+    if (_ownsHighlight) {
+      _ownsHighlight = false;
+      if (cell)
+        cell->endInteractionHighlight();
+    }
+    if (activate && cell && action && action == cell->_activate.lock())
+      (*action)();
+  }
+  void reset() override {
+    if (_ownsHighlight) {
+      _ownsHighlight = false;
+      if (auto cell = _cell.lock())
+        cell->endInteractionHighlight();
+    }
+    _action.reset();
+    _endsInside = false;
+    UITapGestureRecognizer::reset();
+  }
+
+private:
+  std::weak_ptr<UICollectionViewCell> _cell;
+  std::shared_ptr<std::function<void()>> _action;
+  bool _ownsHighlight = false, _endsInside = false;
+};
+UICollectionViewCell::UICollectionViewCell(NXRect frame)
+    : UICollectionReusableView(frame), _contentView(new_shared<UIView>()) {
+  addSubview(_contentView);
+  auto tap =
+      new_shared<SelectionGesture>(weak_from_base<UICollectionViewCell>());
+  tap->delegate = tap;
+  addGestureRecognizer(tap);
+}
+bool UICollectionViewCell::beginInteractionHighlight() {
+  if (auto collection = _collectionView.lock())
+    return collection->beginHighlight(shared_from_base<UICollectionViewCell>());
+  return false;
+}
+void UICollectionViewCell::endInteractionHighlight() {
+  if (auto collection = _collectionView.lock())
+    collection->endHighlight(shared_from_base<UICollectionViewCell>());
+  else if (_interactionHighlightPath) {
+    _interactionHighlightPath.reset();
+    _highlightNotificationSent = false;
+    setHighlighted(false);
+  }
+}
+void UICollectionViewCell::interactionDidBecomeUnavailable() {
+  _selectPress = false;
+  _selectPressAction.reset();
+  endInteractionHighlight();
+  UICollectionReusableView::interactionDidBecomeUnavailable();
+}
+void UICollectionViewCell::invalidateIntrinsicContentSize() {
+  UICollectionReusableView::invalidateIntrinsicContentSize();
+  if (auto collection = _collectionView.lock())
+    collection->invalidateCollectionLayout();
+}
+void UICollectionViewCell::layoutSubviews() {
+  UICollectionReusableView::layoutSubviews();
+  _contentView->setFrame(bounds());
+}
+void UICollectionViewCell::setSelected(bool value) { _selected = value; }
+void UICollectionViewCell::setHighlighted(bool value) { _highlighted = value; }
+void UICollectionViewCell::prepareForReuse() {
+  endInteractionHighlight();
+  _selectPressAction.reset();
+  setSelected(false);
+  setHighlighted(false);
+  _selectPress = false;
+}
+void UICollectionViewCell::pressesBegan(
+    std::set<std::shared_ptr<UIPress>> presses,
+    std::shared_ptr<UIPressesEvent> event) {
+  for (const auto &press : presses)
+    if (press && press->type() == UIPressType::select) {
+      if (!_selectPress) {
+        _selectPress = true;
+        auto action = _activate.lock();
+        if (beginInteractionHighlight() && _selectPress &&
+            action == _activate.lock())
+          _selectPressAction = std::move(action);
+      }
+      return;
+    }
+  UIView::pressesBegan(std::move(presses), std::move(event));
+}
+void UICollectionViewCell::pressesEnded(
+    std::set<std::shared_ptr<UIPress>> presses,
+    std::shared_ptr<UIPressesEvent> event) {
+  for (const auto &press : presses)
+    if (press && press->type() == UIPressType::select && _selectPress) {
+      _selectPress = false;
+      auto action = std::move(_selectPressAction);
+      if (action)
+        endInteractionHighlight();
+      if (action && action == _activate.lock())
+        (*action)();
+      return;
+    }
+  UIView::pressesEnded(std::move(presses), std::move(event));
+}
+void UICollectionViewCell::pressesCancelled(
+    std::set<std::shared_ptr<UIPress>> presses,
+    std::shared_ptr<UIPressesEvent> event) {
+  for (const auto &press : presses)
+    if (press && press->type() == UIPressType::select && _selectPress) {
+      _selectPress = false;
+      if (_selectPressAction) {
+        _selectPressAction.reset();
+        endInteractionHighlight();
+      }
+      return;
+    }
+  UIView::pressesCancelled(std::move(presses), std::move(event));
+}
+UICollectionView::UICollectionView(
+    NXRect frame, std::shared_ptr<UICollectionViewLayout> layout)
+    : UIScrollView(frame), _content(new_shared<UIView>()) {
+  addSubview(_content);
+  setClipsToBounds(true);
+  setCollectionViewLayout(std::move(layout));
+}
+void UICollectionView::setCollectionViewLayout(
+    std::shared_ptr<UICollectionViewLayout> layout, bool animated) {
+  if (!layout)
+    throw std::invalid_argument("Collection view requires a layout");
+  if (auto owner = layout->collectionView(); owner && owner.get() != this)
+    throw std::invalid_argument(
+        "Layout already belongs to another collection view");
+  if (_layout)
+    _layout->_collectionView.reset();
+  _layout = std::move(layout);
+  _layout->_collectionView = shared_from_base<UICollectionView>();
+  invalidateCollectionLayout();
+}
+std::shared_ptr<UIView> UICollectionView::init() {
+  return new_shared<UICollectionView>(
+      NXRect{}, std::make_shared<UICollectionViewFlowLayout>());
+}
+bool UICollectionView::applyXMLAttribute(const std::string &name,
+                                         const std::string &value) {
+  if (UIScrollView::applyXMLAttribute(name, value))
+    return true;
+  if (auto flow =
+          std::dynamic_pointer_cast<UICollectionViewFlowLayout>(_layout)) {
+    if (name == "minimumLineSpacing") {
+      if (auto parsed = valueToFloat(value)) {
+        flow->setMinimumLineSpacing(*parsed);
+        return true;
+      }
+      return false;
+    }
+    if (name == "minimumInteritemSpacing") {
+      if (auto parsed = valueToFloat(value)) {
+        flow->setMinimumInteritemSpacing(*parsed);
+        return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+void UICollectionView::registerClass(CellFactory factory,
+                                     std::string identifier) {
+  if (!factory || identifier.empty())
+    throw std::invalid_argument(
+        "A cell factory and nonempty reuse identifier are required");
+  _factories[identifier] = std::move(factory);
+  _reuse.erase(identifier);
+}
+std::shared_ptr<UICollectionViewCell>
+UICollectionView::dequeueReusableCellWithReuseIdentifier(
+    const std::string &identifier, IndexPath path) {
+  auto factory = _factories.find(identifier);
+  if (factory == _factories.end())
+    throw std::invalid_argument("Unregistered collection cell: " + identifier);
+  std::shared_ptr<UICollectionViewCell> cell;
+  auto &pool = _reuse[identifier];
+  if (!pool.empty()) {
+    cell = std::move(pool.back());
+    pool.pop_back();
+    cell->prepareForReuse();
+  } else
+    cell = factory->second();
+  if (!cell)
+    throw std::logic_error("Collection cell factory returned null");
+  if (cell->superview().lock())
+    throw std::logic_error("A dequeued cell is already attached");
+  cell->_reuseIdentifier = identifier;
+  Internal::ViewTraitAccess::inherit(*cell, traitsForSubviews());
+  // UIKit has installed the layout's list context by the time the cell
+  // provider asks for defaultContentConfiguration().
+  _layout->configureCell(cell, path);
+  return cell;
+}
+int UICollectionView::numberOfSections() {
+  auto source = dataSource.lock();
+  return source ? std::max(0, source->numberOfSectionsInCollectionView(
+                                  shared_from_base<UICollectionView>()))
+                : 0;
+}
+int UICollectionView::numberOfItemsInSection(int section) {
+  if (section < 0 || section >= numberOfSections())
+    return 0;
+  auto source = dataSource.lock();
+  return source
+             ? std::max(0, source->collectionViewNumberOfItemsInSection(
+                               shared_from_base<UICollectionView>(), section))
+             : 0;
+}
+bool UICollectionView::valid(IndexPath p) {
+  return p.section() >= 0 && p.item() >= 0 &&
+         p.section() < numberOfSections() &&
+         p.item() < numberOfItemsInSection(p.section());
+}
+void UICollectionView::recycle(
+    Key k, const std::shared_ptr<UICollectionViewCell> &cell) {
+  auto action = cell->_activate.lock();
+  cell->_activate.reset();
+  if (auto it = _activation.find(k);
+      it != _activation.end() && it->second == action)
+    _activation.erase(it);
+  cell->endInteractionHighlight();
+  cell->_collectionView.reset();
+  cell->removeFromSuperview();
+  if (!cell->reuseIdentifier().empty())
+    _reuse[cell->reuseIdentifier()].push_back(cell);
+}
+void UICollectionView::reloadData() {
+  if (_layingOut) {
+    _reloadPending = true;
+    setNeedsLayout();
+    return;
+  }
+  for (const auto &[key, view] : _supplementary)
+    view->removeFromSuperview();
+  _supplementary.clear();
+  const auto previous = std::move(_visible);
+  _visible.clear();
+  for (const auto &[k, cell] : previous)
+    recycle(k, cell);
+  std::erase_if(_selection,
+                [&](Key k) { return !valid(IndexPath(k.second, k.first)); });
+  invalidateCollectionLayout();
+}
+void UICollectionView::invalidateCollectionLayout() {
+  _invalid = true;
+  setNeedsLayout();
+}
+std::shared_ptr<UICollectionViewCell>
+UICollectionView::cellForItemAtIndexPath(IndexPath p) const {
+  auto it = _visible.find(key(p));
+  return it == _visible.end() ? nullptr : it->second;
+}
+std::vector<IndexPath> UICollectionView::indexPathsForVisibleItems() const {
+  std::vector<IndexPath> out;
+  for (const auto &[k, cell] : _visible)
+    if (cell->frame().intersects(bounds()))
+      out.emplace_back(k.second, k.first);
+  return out;
+}
+std::vector<IndexPath> UICollectionView::indexPathsForSelectedItems() const {
+  std::vector<IndexPath> out;
+  for (auto k : _selection)
+    out.emplace_back(k.second, k.first);
+  return out;
+}
+void UICollectionView::selectItemAtIndexPath(IndexPath p, bool animated) {
+  if (!valid(p))
+    throw std::out_of_range("Collection selection index out of range");
+  if (!(_editing ? _multipleDuringEditing : _allowsMultipleSelection)) {
+    auto old = _selection;
+    for (auto k : old)
+      if (k != key(p))
+        deselectItemAtIndexPath({k.second, k.first}, animated);
+  }
+  _selection.insert(key(p));
+  if (auto cell = cellForItemAtIndexPath(p))
+    cell->setSelected(true);
+}
+void UICollectionView::deselectItemAtIndexPath(IndexPath p, bool animated) {
+  _selection.erase(key(p));
+  if (auto cell = cellForItemAtIndexPath(p))
+    cell->setSelected(false);
+}
+bool UICollectionView::beginHighlight(
+    const std::shared_ptr<UICollectionViewCell> &cell) {
+  if (cell->_interactionHighlightPath || cell->superview().lock() != _content)
+    return false;
+  auto it =
+      std::find_if(_visible.begin(), _visible.end(),
+                   [&](const auto &entry) { return entry.second == cell; });
+  if (it == _visible.end())
+    return false;
+  const IndexPath path(it->first.second, it->first.first);
+  auto action = cell->_activate.lock();
+  const auto attached = [&] {
+    return action && cell->_activate.lock() == action &&
+           cellForItemAtIndexPath(path) == cell &&
+           cell->superview().lock() == _content;
+  };
+  auto self = shared_from_base<UICollectionView>();
+  auto observer =
+      std::dynamic_pointer_cast<UICollectionViewDelegate>(delegate.lock());
+  // Apple specifies that a highlight veto skips the entire user selection
+  // process. Programmatic setHighlighted deliberately does not enter here.
+  if ((observer &&
+       !observer->collectionViewShouldHighlightItemAtIndexPath(self, path)) ||
+      !attached())
+    return false;
+  cell->_interactionHighlightPath = path;
+  cell->_highlightNotificationSent = false;
+  cell->setHighlighted(true);
+  if (!attached() || !cell->_interactionHighlightPath)
+    return false;
+  cell->_highlightNotificationSent = observer != nullptr;
+  if (observer)
+    observer->collectionViewDidHighlightItemAtIndexPath(self, path);
+  return attached() && cell->_interactionHighlightPath.has_value();
+}
+void UICollectionView::endHighlight(
+    const std::shared_ptr<UICollectionViewCell> &cell) {
+  if (!cell->_interactionHighlightPath)
+    return;
+  auto path = *cell->_interactionHighlightPath;
+  const bool notified = cell->_highlightNotificationSent;
+  cell->_interactionHighlightPath.reset();
+  cell->_highlightNotificationSent = false;
+  cell->setHighlighted(false);
+  if (notified)
+    if (auto observer = std::dynamic_pointer_cast<UICollectionViewDelegate>(
+            delegate.lock()))
+      observer->collectionViewDidUnhighlightItemAtIndexPath(
+          shared_from_base<UICollectionView>(), path);
+}
+void UICollectionView::activate(IndexPath p) {
+  if (!_allowsSelection || !valid(p))
+    return;
+  auto cell = cellForItemAtIndexPath(p);
+  auto action = cell ? cell->_activate.lock() : nullptr;
+  auto observer =
+      std::dynamic_pointer_cast<UICollectionViewDelegate>(delegate.lock());
+  auto self = shared_from_base<UICollectionView>();
+  if (observer && !observer->collectionViewShouldSelectItemAtIndexPath(self, p))
+    return;
+  if (!valid(p) || !cell || cellForItemAtIndexPath(p) != cell ||
+      cell->_activate.lock() != action || cell->superview().lock() != _content)
+    return;
+  if (auto source = dataSource.lock();
+      source && source->collectionViewToggleExpansionAtIndexPath(p))
+    return;
+  if ((_editing ? _multipleDuringEditing : _allowsMultipleSelection) &&
+      _selection.contains(key(p))) {
+    deselectItemAtIndexPath(p);
+    if (observer)
+      observer->collectionViewDidDeselectItemAtIndexPath(self, p);
+    return;
+  }
+  selectItemAtIndexPath(p);
+  if (observer)
+    observer->collectionViewDidSelectItemAtIndexPath(self, p);
+}
+void UICollectionView::setBackgroundView(std::shared_ptr<UIView> view) {
+  if (_backgroundView == view)
+    return;
+  if (view && (view.get() == this || isDescendantOf(view)))
+    throw std::invalid_argument(
+        "Collection background creates a hierarchy cycle");
+  if (_backgroundView)
+    _backgroundView->removeFromSuperview();
+  _backgroundView = std::move(view);
+  if (_backgroundView) {
+    insertSubviewAt(_backgroundView, 0);
+    _backgroundView->setFrame(bounds());
+  }
+  setNeedsLayout();
+}
+void UICollectionView::setEditing(bool editing, bool animated) {
+  if (_editing == editing)
+    return;
+  _editing = editing;
+  for (const auto &[key, cell] : _visible)
+    cell->setEditing(editing);
+  invalidateCollectionLayout();
+}
+void UICollectionView::setBounds(NXRect value) {
+  const bool moved = bounds().origin != value.origin;
+  UIScrollView::setBounds(value);
+  if (moved)
+    setNeedsLayout();
+}
+void UICollectionView::layoutMarginsDidChange() {
+  UIScrollView::layoutMarginsDidChange();
+  invalidateCollectionLayout();
+}
+void UICollectionView::layoutSubviews() {
+  if (_layingOut)
+    return;
+  _layingOut = true;
+  struct LayoutGuard {
+    bool &flag;
+    ~LayoutGuard() { flag = false; }
+  } guard{_layingOut};
+  UIScrollView::layoutSubviews();
+  if (_backgroundView)
+    _backgroundView->setFrame(bounds());
+  if (_invalid || _lastViewport != bounds().size) {
+    _invalid = false;
+    _lastViewport = bounds().size;
+    _layout->prepareLayout();
+    if (_reloadPending) {
+      _reloadPending = false;
+      _layingOut = false;
+      reloadData();
+      return;
+    }
+    const auto size = _layout->collectionViewContentSize();
+    _content->setFrame({{}, size});
+    setContentSize(size);
+  }
+  auto query = bounds();
+  query.origin.y -= query.height();
+  query.origin.x -= query.width();
+  query.size.height *= 3;
+  query.size.width *= 3;
+  const auto attributes = _layout->layoutAttributesForElementsInRect(query);
+  std::set<Key> wanted;
+  std::set<std::tuple<std::string, int, int>> supplementaryWanted;
+  for (const auto &item : attributes) {
+    if (item.representedElementKind.empty())
+      wanted.insert(key(item.indexPath));
+    else
+      supplementaryWanted.emplace(item.representedElementKind,
+                                  item.indexPath.section(),
+                                  item.indexPath.item());
+  }
+  for (auto it = _supplementary.begin(); it != _supplementary.end();) {
+    if (!supplementaryWanted.contains(it->first)) {
+      it->second->removeFromSuperview();
+      it = _supplementary.erase(it);
+    } else
+      ++it;
+  }
+  std::vector<std::pair<Key, std::shared_ptr<UICollectionViewCell>>> removed;
+  for (auto it = _visible.begin(); it != _visible.end();)
+    if (!wanted.contains(it->first) && !it->second->isFocused()) {
+      removed.push_back(*it);
+      it = _visible.erase(it);
+    } else
+      ++it;
+  for (auto &[k, cell] : removed)
+    recycle(k, cell);
+  if (auto source = dataSource.lock())
+    for (const auto &item : attributes) {
+      if (!item.representedElementKind.empty()) {
+        const auto k =
+            std::tuple{item.representedElementKind, item.indexPath.section(),
+                       item.indexPath.item()};
+        auto it = _supplementary.find(k);
+        if (it == _supplementary.end()) {
+          auto supplementary =
+              source->collectionViewViewForSupplementaryElementOfKind(
+                  shared_from_base<UICollectionView>(),
+                  item.representedElementKind, item.indexPath);
+          if (_reloadPending)
+            break;
+          if (!supplementary)
+            throw std::logic_error("Missing supplementary view provider");
+          _content->addSubview(supplementary);
+          it = _supplementary.emplace(k, supplementary).first;
+        }
+        it->second->setFrame(item.frame);
+        continue;
+      }
+      const auto k = key(item.indexPath);
+      auto it = _visible.find(k);
+      if (it == _visible.end()) {
+        auto cell = source->collectionViewCellForItemAtIndexPath(
+            shared_from_base<UICollectionView>(), item.indexPath);
+        if (_reloadPending)
+          break;
+        if (!cell)
+          throw std::logic_error("Collection data source returned a null cell");
+        if (cell->superview().lock())
+          throw std::logic_error(
+              "Collection data source returned an attached cell");
+        auto action = std::make_shared<std::function<void()>>(
+            [weak = weak_from_base<UICollectionView>(),
+             weakCell = std::weak_ptr<UICollectionViewCell>(cell),
+             path = item.indexPath] {
+              if (auto collection = weak.lock())
+                if (auto cell = weakCell.lock();
+                    cell && collection->cellForItemAtIndexPath(path) == cell &&
+                    cell->superview().lock() == collection->_content)
+                  collection->activate(path);
+            });
+        cell->_activate = action;
+        cell->_collectionView = shared_from_base<UICollectionView>();
+        cell->setEditing(_editing);
+        _activation[k] = action;
+        _layout->configureCell(cell, item.indexPath);
+        cell->setSelected(_selection.contains(k));
+        _content->addSubview(cell);
+        it = _visible.emplace(k, std::move(cell)).first;
+      }
+      it->second->setFrame(item.frame);
+    }
+  _layingOut = false;
+  if (_reloadPending) {
+    _reloadPending = false;
+    reloadData();
+  }
+}
+UICollectionViewLayoutAttributes
+UICollectionView::preferredLayoutAttributesForItemAtIndexPath(IndexPath path,
+                                                              NXSize estimate) {
+  auto source = dataSource.lock();
+  if (!source || !valid(path))
+    return {path, {{}, estimate}};
+  auto cell = source->collectionViewCellForItemAtIndexPath(
+      shared_from_base<UICollectionView>(), path);
+  if (!cell)
+    throw std::logic_error("Null self-sizing cell");
+  if (cell->superview().lock())
+    throw std::logic_error("Self-sizing cell already attached");
+  Internal::ViewTraitAccess::inherit(*cell, traitsForSubviews());
+  cell->setEditing(_editing);
+  _layout->configureCell(cell, path);
+  cell->setFrame({{}, estimate});
+  cell->layoutIfNeeded();
+  auto result = cell->preferredLayoutAttributesFitting({path, {{}, estimate}});
+  cell->prepareForReuse();
+  if (!cell->reuseIdentifier().empty())
+    _reuse[cell->reuseIdentifier()].push_back(cell);
+  if (!std::isfinite(result.frame.height()) || result.frame.height() < 0)
+    throw std::invalid_argument("Invalid preferred cell height");
+  return result;
+}
+namespace {
+void requireSize(NXSize s) {
+  if (!std::isfinite(s.width) || !std::isfinite(s.height) || s.width <= 0 ||
+      s.height <= 0)
+    throw std::invalid_argument(
+        "Collection item size must be positive and finite");
+}
+void requireSpacing(NXFloat v) {
+  if (!std::isfinite(v) || v < 0)
+    throw std::invalid_argument(
+        "Collection spacing must be finite and nonnegative");
+}
+} // namespace
+void UICollectionViewFlowLayout::setScrollDirection(
+    UICollectionViewScrollDirection value) {
+  if (value != UICollectionViewScrollDirection::vertical &&
+      value != UICollectionViewScrollDirection::horizontal)
+    throw std::invalid_argument("Unknown flow direction");
+  if (_direction == value)
+    return;
+  _direction = value;
+  invalidateLayout();
+}
+void UICollectionViewFlowLayout::setItemSize(NXSize size) {
+  requireSize(size);
+  _itemSize = size;
+  invalidateLayout();
+}
+void UICollectionViewFlowLayout::setMinimumLineSpacing(NXFloat value) {
+  requireSpacing(value);
+  _lineSpacing = value;
+  invalidateLayout();
+}
+void UICollectionViewFlowLayout::setMinimumInteritemSpacing(NXFloat value) {
+  requireSpacing(value);
+  _itemSpacing = value;
+  invalidateLayout();
+}
+void UICollectionViewFlowLayout::setSectionInset(UIEdgeInsets inset) {
+  for (auto value : {inset.top, inset.left, inset.bottom, inset.right})
+    requireSpacing(value);
+  _sectionInset = inset;
+  invalidateLayout();
+}
+void UICollectionViewFlowLayout::setSectionInsetReference(
+    UICollectionViewFlowLayoutSectionInsetReference value) {
+  if (value != UICollectionViewFlowLayoutSectionInsetReference::contentInset &&
+      value != UICollectionViewFlowLayoutSectionInsetReference::safeArea &&
+      value != UICollectionViewFlowLayoutSectionInsetReference::layoutMargins)
+    throw std::invalid_argument("Unknown inset reference");
+  _insetReference = value;
+  invalidateLayout();
+}
+void UICollectionViewFlowLayout::prepareLayout() {
+  _attributes.clear();
+  auto collection = collectionView();
+  if (!collection) {
+    _contentSize = {};
+    return;
+  }
+  auto reference = UIEdgeInsets{};
+  if (_insetReference ==
+      UICollectionViewFlowLayoutSectionInsetReference::layoutMargins)
+    reference = collection->layoutMargins();
+  if (_insetReference ==
+      UICollectionViewFlowLayoutSectionInsetReference::safeArea)
+    reference = collection->safeAreaInsets();
+  const bool horizontal =
+      _direction == UICollectionViewScrollDirection::horizontal;
+  // Margins in the scrolling direction include the scroll view's safe area.
+  // That area is already represented by adjustedContentInset/contentOffset;
+  // only the remainder belongs in the content layout's coordinates.
+  const auto adjusted = collection->adjustedContentInset();
+  if (horizontal) {
+    reference.left = std::max(0.f, reference.left - adjusted.left);
+    reference.right = std::max(0.f, reference.right - adjusted.right);
+  } else {
+    reference.top = std::max(0.f, reference.top - adjusted.top);
+    reference.bottom = std::max(0.f, reference.bottom - adjusted.bottom);
+  }
+  if (horizontal)
+    reference = {reference.left, reference.top, reference.right,
+                 reference.bottom};
+  const auto inset =
+      horizontal ? UIEdgeInsets{_sectionInset.left, _sectionInset.top,
+                                _sectionInset.right, _sectionInset.bottom}
+                 : _sectionInset;
+  const auto width =
+      horizontal ? collection->bounds().height() : collection->bounds().width();
+  const NXFloat left = reference.left + inset.left,
+                right = width - reference.right - inset.right;
+  NXFloat y = 0;
+  auto observer = std::dynamic_pointer_cast<UICollectionViewDelegateFlowLayout>(
+      collection->delegate.lock());
+  for (int section = 0; section < collection->numberOfSections(); ++section) {
+    y += reference.top + inset.top;
+    NXFloat x = left, rowHeight = 0;
+    std::vector<size_t> row;
+    const auto flush = [&] {
+      if (row.empty())
+        return;
+      if (row.size() > 1) {
+        const auto remaining = std::max(0.f, right - (x - _itemSpacing));
+        const auto extra = remaining / NXFloat(row.size() - 1);
+        for (size_t i = 0; i < row.size(); ++i)
+          _attributes[row[i]].frame.origin.x += extra * NXFloat(i);
+      }
+      y += rowHeight + _lineSpacing;
+      x = left;
+      rowHeight = 0;
+      row.clear();
+    };
+    for (int item = 0; item < collection->numberOfItemsInSection(section);
+         ++item) {
+      const IndexPath path(item, section);
+      auto size =
+          observer ? observer->collectionViewLayoutSizeForItemAtIndexPath(
+                         collection, collection->collectionViewLayout(), path)
+                   : _itemSize;
+      requireSize(size);
+      if (horizontal)
+        size = {size.height, size.width};
+      if (x > left && x + size.width > right + .01f)
+        flush();
+      row.push_back(_attributes.size());
+      _attributes.push_back({path, {x, y, size.width, size.height}});
+      x += size.width + _itemSpacing;
+      rowHeight = std::max(rowHeight, size.height);
+    }
+    if (!row.empty()) {
+      flush();
+      y -= _lineSpacing;
+    }
+    y += reference.bottom + inset.bottom;
+  }
+  if (horizontal)
+    for (auto &attributes : _attributes) {
+      const auto f = attributes.frame;
+      attributes.frame = {f.minY(), f.minX(), f.height(), f.width()};
+    }
+  _contentSize = horizontal ? NXSize{std::max(0.f, y), width}
+                            : NXSize{width, std::max(0.f, y)};
+}
+std::vector<UICollectionViewLayoutAttributes>
+UICollectionViewFlowLayout::layoutAttributesForElementsInRect(
+    NXRect rect) const {
+  std::vector<UICollectionViewLayoutAttributes> result;
+  for (const auto &a : _attributes)
+    if (a.frame.intersects(rect))
+      result.push_back(a);
+  return result;
+}
+std::optional<UICollectionViewLayoutAttributes>
+UICollectionViewFlowLayout::layoutAttributesForItemAtIndexPath(
+    IndexPath p) const {
+  for (const auto &a : _attributes)
+    if (a.indexPath == p)
+      return a;
+  return {};
+}
+} // namespace NXKit

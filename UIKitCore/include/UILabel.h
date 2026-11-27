@@ -1,9 +1,11 @@
 #pragma once
 
 #include <UIView.h>
+#include <UIFont.h>
 #include <CATextLayer.h>
 #include <NSAttributedString.h>
 #include <NSLineBreakMode.h>
+#include <NSLineBreakStrategy.h>
 #include <include/core/SkTypeface.h>
 
 namespace NXKit {
@@ -12,6 +14,11 @@ class UILabel: public UIView {
 public:
     static std::shared_ptr<UIView> init() { return new_shared<UILabel>(); }
     UILabel();
+    void setFont(const std::shared_ptr<UIFont>& font) {
+        if(!font)throw std::invalid_argument("UILabel font cannot be null");
+        setFontSize(font->pointSize());setFontWeight(font->weight());
+    }
+    std::shared_ptr<UIFont> font() const {return UIFont::systemFontOfSize(_fontSize,_fontWeight);}
 
     void draw() override;
 
@@ -24,6 +31,8 @@ public:
     void setLineBreakMode(NSLineBreakMode value);
     [[nodiscard]] NSLineBreakMode lineBreakMode() const {return _lineBreakMode;}
 
+    void setLineBreakStrategy(NSLineBreakStrategy value);
+    NSLineBreakStrategy lineBreakStrategy() const {return _lineBreakStrategy;}
     void setTextColor(const UIColor& textColor);
     [[nodiscard]] UIColor textColor() const { return _textColor; }
 
@@ -43,6 +52,7 @@ public:
 
     bool applyXMLAttribute(const std::string& name, const std::string& value) override;
 private:
+    NSLineBreakStrategy _lineBreakStrategy=NSLineBreakStrategy::standard;
     int _numberOfLines = 1;
     NSLineBreakMode _lineBreakMode=NSLineBreakMode::byTruncatingTail;
     std::optional<NSAttributedString> _attributedText;

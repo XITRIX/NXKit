@@ -14,6 +14,9 @@ enum class UIModalPresentationStyle {
     fullScreen,
     custom,
     overFullScreen,
+    automatic,
+    pageSheet,
+    formSheet,
 };
 
 enum class UIModalTransitionStyle {

@@ -421,6 +421,8 @@ void UITabBarView::refreshItems() {
     auto sizing=new_shared<UILabel>();sizing->setFontSize(17);sizing->setFontWeight(500);
     _state->_itemContentWidths.assign(_state->_count,81);
     _state->_minimumItemWidth=0;
+    const auto density=traitCollection()?traitCollection()->displayScale():(SkiaCtx::main()?SkiaCtx::main()->getScaleFactor():1);
+    const auto tabImage=[density](const std::shared_ptr<UIImage>& image){if(!image||!image->isSymbolImage())return image;auto config=UIImageSymbolConfiguration::configurationWithPointSize(25).configurationByApplyingConfiguration(image->symbolConfiguration().value_or(UIImageSymbolConfiguration::unspecifiedConfiguration()));return image->imageByApplyingSymbolConfiguration(config,density);};
     for (size_t i = 0; i < _state->_count; ++i) {
         const auto& item = _state->items[i];
         _state->_controls[i]->setEnabled(item->isEnabled());
@@ -431,9 +433,9 @@ void UITabBarView::refreshItems() {
         _state->_normalLabels[i]->setTextColor(unselected); _state->_selectedLabels[i]->setTextColor(color);
         _state->_normalSymbols[i]->setTintColor(unselected); _state->_selectedSymbols[i]->setTintColor(color);
         if (const auto image = std::dynamic_pointer_cast<UIImageView>(_state->_normalSymbols[i]))
-            image->setImage(item->image());
+            image->setImage(tabImage(item->image()));
         if (const auto image = std::dynamic_pointer_cast<UIImageView>(_state->_selectedSymbols[i]))
-            image->setImage(item->selectedImage() ? item->selectedImage() : item->image());
+            image->setImage(tabImage(item->selectedImage() ? item->selectedImage() : item->image()));
         _state->badges[i]->setHidden(!item->badgeValue());
         _state->badges[i]->setBackgroundColor(item->badgeColor().value_or(UIColor::systemRed));
         _state->badgeLabels[i]->setText(item->badgeValue().value_or(""));
@@ -578,7 +580,8 @@ void UITabBarView::arrange() {
             const auto& icon=selected?s._selectedSymbols[i]:s._normalSymbols[i];
             const auto& label=selected?s._selectedLabels[i]:s._normalLabels[i];
             const auto offset=selected?0:itemLeft;
-            const auto image=selected&&s.items[i]->selectedImage()?s.items[i]->selectedImage():s.items[i]->image();
+            const auto imageView=std::dynamic_pointer_cast<UIImageView>(icon);
+            const auto image=imageView?imageView->image():(selected&&s.items[i]->selectedImage()?s.items[i]->selectedImage():s.items[i]->image());
             const auto original=image?image->size():NXSize{};
             const auto iconHeight=std::min(28.0f,std::max(0.0f,h-32));
             const auto ratio=original.height>0?std::min(1.0f,iconHeight/original.height):0;

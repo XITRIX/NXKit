@@ -24,4 +24,24 @@
 #include <UITabBarController.h>
 
 #include <UINavigationBar.h>
+#include <UIToolbar.h>
 #include <UINavigationController.h>
+
+#include <UIActivityIndicatorView.h>
+#include <UISearchBar.h>
+#include <UISearchController.h>
+
+#include <UICollectionViewCompositionalLayout.h>
+#include <UICollectionViewListCell.h>
+#include <UICollectionLayoutListConfiguration.h>
+#include <UIListContentConfiguration.h>
+#include <UICellAccessory.h>
+
+#include <UIColorPickerViewController.h>
+
+#include <UISegmentedControl.h>
+
+#include <UIContextualAction.h>
+#include <UISwipeActionsConfiguration.h>
+
+#include <UIAlertController.h>

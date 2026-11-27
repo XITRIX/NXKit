@@ -5,6 +5,7 @@
 #include <UIRectCorner.h>
 #include <YGLayout.h>
 #include <UIEdgeInsets.h>
+#include <UILayoutGuide.h>
 #include <UITraitEnvironment.h>
 #include <UIViewContentMode.h>
 #include <UIResponder.h>
@@ -16,7 +17,7 @@
 #include <tinyxml2.h>
 
 namespace NXKit {
-namespace Internal { class ViewAppearanceAccess; class ViewCornerAccess; }
+namespace Internal { class ViewAppearanceAccess; class ViewCornerAccess; class PresentationViewAccess; }
 
 #define REGISTER_XIB_ATTRIBUTE(strname, parcer, setter) \
 if (name == #strname) { \
@@ -52,6 +53,7 @@ public:
     std::string tag;
 
     std::shared_ptr<UIResponder> next() override;
+    bool endEditing(bool force);
 
     virtual void setFrame(NXRect frame);
     [[nodiscard]] NXRect frame() const { return _layer->getFrame(); }
@@ -86,6 +88,8 @@ public:
     void setBackgroundColor(const std::optional<UIColor>& backgroundColor) { _layer->setBackgroundColor(backgroundColor); }
     [[nodiscard]] std::optional<UIColor> backgroundColor() const { return _layer->backgroundColor(); }
 
+    UIUserInterfaceStyle overrideUserInterfaceStyle()const{return _overrideUserInterfaceStyle;}
+    void setOverrideUserInterfaceStyle(UIUserInterfaceStyle);
     void setTintColor(std::optional<UIColor> tintColor);
     UIColor tintColor() const;
     virtual void tintColorDidChange();
@@ -115,6 +119,7 @@ public:
     void insertSubviewAt(const std::shared_ptr<UIView>& view, int index);
     void insertSubviewBelow(const std::shared_ptr<UIView>& view, const std::shared_ptr<UIView>& belowSubview);
     void removeFromSuperview();
+    virtual void didMoveToSuperview() {}
 
     virtual std::shared_ptr<UIWindow> window();
 
@@ -127,6 +132,9 @@ public:
 
     // Layout
     UIEdgeInsets layoutMargins();
+    std::shared_ptr<UILayoutGuide> layoutMarginsGuide();
+    std::shared_ptr<UILayoutGuide> readableContentGuide();
+    std::shared_ptr<UILayoutGuide> safeAreaLayoutGuide();
     void setLayoutMargins(UIEdgeInsets layoutMargins);
 
     UIEdgeInsets safeAreaInsets() { return _safeAreaInsets; }
@@ -206,6 +214,7 @@ public:
 
     virtual bool applyXMLAttribute(const std::string& name, const std::string& value);
 protected:
+    std::shared_ptr<UIResponder> responderSharedOwner() override {return shared_from_this();}
     // Internal lifecycle hook for tracking cancellation, including when an
     // ancestor becomes unavailable. Implementations must call the base.
     virtual void interactionDidBecomeUnavailable();
@@ -215,6 +224,7 @@ protected:
 private:
     friend class Internal::ViewAppearanceAccess;
     friend class Internal::ViewCornerAccess;
+    friend class Internal::PresentationViewAccess;
     friend class UIViewController;
     friend class UIFocusSystem;
     friend class UIScrollView;
@@ -239,13 +249,15 @@ private:
     std::shared_ptr<CALayer> _layer;
     std::shared_ptr<UIView> _mask;
     UIViewContentMode _contentMode = UIViewContentMode::scaleToFill;
+    UIUserInterfaceStyle _overrideUserInterfaceStyle=UIUserInterfaceStyle::unspecified;
     std::weak_ptr<UIViewController> _parentController;
     bool _isUserInteractionEnabled = true;
     static int _performWithoutAnimationTick;
 
     std::optional<UIColor> _tintColor;
 
-    UIEdgeInsets _layoutMargins;
+    std::shared_ptr<UILayoutGuide> _marginGuide,_safeGuide,_readableGuide;
+    UIEdgeInsets _layoutMargins{8,8,8,8};
     UIEdgeInsets _calculatedLayoutMargins;
     UIEdgeInsets _safeAreaInsets;
     bool _insetsLayoutMarginsFromSafeArea = true;
@@ -267,6 +279,7 @@ private:
     bool _needsLayout = true;
     bool _isLayingOut = false;
     bool _needsDisplay = true;
+    std::optional<UIEdgeInsets> _presentationSafeAreaInsets;
     bool _needsUpdateSafeAreaInsets = true;
     bool _needsUpdateLayoutMargins = true;
 

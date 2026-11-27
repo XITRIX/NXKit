@@ -8,6 +8,7 @@
 #include <vector>
 #include <limits>
 #include <algorithm>
+#include <string_view>
 
 using namespace NXKit;
 using namespace skia::textlayout;
@@ -18,13 +19,47 @@ struct ParagraphMetrics {
     NXFloat width = 0;
     NXFloat height = 0;
     size_t lines = 0;
+    NXFloat layoutWidth=0;
 };
 
 ParagraphMetrics measureParagraph(const std::unique_ptr<Paragraph>& paragraph, NXFloat width, NXFloat lineHeight,
-                                  bool singleLineClip=false) {
+                                  bool singleLineClip=false,bool optimize=false,
+                                  std::string_view text={},SkUnicode* unicode=nullptr) {
     paragraph->layout(singleLineClip?std::numeric_limits<NXFloat>::max()/1024:width);
 
-    ParagraphMetrics result;
+    NXFloat layoutWidth=width;
+    if(optimize&&!singleLineClip&&!paragraph->didExceedMaxLines()) {
+        std::vector<LineMetrics> initial;paragraph->getLineMetrics(initial);
+        // Push out a short last line without changing the line count or
+        // truncating any text. Explicit line breaks are excluded by callers.
+        // Narrowing must not turn a legal word boundary into SkParagraph's
+        // emergency character wrap. Use Unicode line opportunities rather than
+        // ASCII spaces so punctuation and CJK retain their normal semantics.
+        std::vector<size_t> breaks;
+        const auto utf16=SkUnicode::convertUtf8ToUtf16(text.data(),int(text.size()));
+        if(unicode) if(auto iterator=unicode->makeBreakIterator(SkUnicode::BreakType::kLines);
+                        iterator&&iterator->setText(utf16.data(),int(utf16.size()))) {
+            for(iterator->first();!iterator->isDone();iterator->next())
+                breaks.push_back(size_t(iterator->current()));
+        }
+        auto legalBreaks=[&](const std::vector<LineMetrics>& lines) {
+            if(breaks.empty())return false;
+            for(size_t i=0;i+1<lines.size();++i)
+                if(!std::binary_search(breaks.begin(),breaks.end(),lines[i].fEndIncludingNewline))return false;
+            return true;
+        };
+        if(initial.size()==2&&legalBreaks(initial)) {
+            NXFloat low=0,high=width;
+            for(int i=0;i<12;++i) {
+                auto candidate=(low+high)/2;paragraph->layout(candidate);
+                std::vector<LineMetrics> lines;paragraph->getLineMetrics(lines);
+                if(paragraph->didExceedMaxLines()||lines.size()>initial.size()||!legalBreaks(lines))low=candidate;
+                else high=candidate;
+            }
+            layoutWidth=std::min(width,high+.01f);paragraph->layout(layoutWidth);
+        }
+    }
+    ParagraphMetrics result;result.layoutWidth=layoutWidth;
     result.width = std::max<NXFloat>(0, paragraph->getLongestLine());
     if(singleLineClip)result.width=std::min(result.width,width);
     // Font-wide fTop/fBottom include extrema of unrelated glyphs. UIKit
@@ -34,6 +69,19 @@ ParagraphMetrics measureParagraph(const std::unique_ptr<Paragraph>& paragraph, N
     result.lines = lines.size();
     result.height = lineHeight > 0 ? lineHeight * result.lines : paragraph->getHeight();
     return result;
+}
+
+std::vector<NXFloat> paragraphOffsets(Paragraph& paragraph,const std::optional<NSAttributedString>& attributed) {
+    std::vector<LineMetrics> lines;paragraph.getLineMetrics(lines);std::vector<NXFloat> offsets(lines.size());NXFloat gap=0;
+    if(!attributed)return offsets;
+    const auto& text=attributed->string();
+    // SkParagraph exposes UTF-16 line indices. Public attributed ranges use
+    // UTF-8 bytes, so a direct index loses gaps after non-ASCII paragraphs.
+    std::vector<size_t> byteIndices;
+    if(!SkUnicode::extractUtfConversionMapping(SkSpan<const char>(text.data(),text.size()),
+        [&](size_t byte){byteIndices.push_back(byte);},[](size_t){}))return offsets;
+    for(size_t i=0;i<lines.size();++i){offsets[i]=gap;if(i+1==lines.size())break;const auto index=lines[i].fEndIncludingNewline;const auto end=index<byteIndices.size()?byteIndices[index]:text.size();if(end&&text[end-1]=='\n')gap+=attributed->attributesAtByteIndex(end-1).paragraphSpacing.value_or(0);}
+    return offsets;
 }
 
 int scaledBitmapDimension(NXFloat logicalDimension, NXFloat scale) {
@@ -82,6 +130,11 @@ void UILabel::setLineBreakMode(NSLineBreakMode value) {
     invalidateIntrinsicContentSize();
 }
 
+void UILabel::setLineBreakStrategy(NSLineBreakStrategy value) {
+    if(value!=NSLineBreakStrategy::none&&value!=NSLineBreakStrategy::standard&&value!=NSLineBreakStrategy::pushOut)throw std::invalid_argument("Unsupported line-break strategy");
+    if(_lineBreakStrategy==value)return;_lineBreakStrategy=value;setNeedsDisplay();invalidateIntrinsicContentSize();
+}
+
 void UILabel::setTextColor(const UIColor& textColor) {
     if (_textColor == textColor) return;
     _textColor = textColor;
@@ -128,8 +181,10 @@ NXSize UILabel::sizeThatFits(NXSize size) {
     if (_text.empty()) return {};
     updateParagraph(size.width);
     auto metrics = measureParagraph(paragraph, std::max<NXFloat>(0,size.width), _lineHeight,
-                                    _lineBreakMode==NSLineBreakMode::byClipping);
+                                    _lineBreakMode==NSLineBreakMode::byClipping,
+                                    !_attributedText&&_lineBreakStrategy!=NSLineBreakStrategy::none&&_text.find('\n')==std::string::npos&&_numberOfLines!=1,_text,unicode.get());
 
+    const auto offsets=paragraphOffsets(*paragraph,_attributedText);if(!offsets.empty())metrics.height+=offsets.back();
     const auto traits = traitCollection();
     const auto scale = traits ? std::max<NXFloat>(1, traits->displayScale()) : 1;
     return { std::ceil(metrics.width * scale) / scale,
@@ -180,10 +235,12 @@ void UILabel::draw() {
     SkCanvas canvas(bitmap, textProps);
 
     canvas.scale(scale, scale);
-    auto metrics = measureParagraph(paragraph, size.width, _lineHeight,_lineBreakMode==NSLineBreakMode::byClipping);
+    auto metrics = measureParagraph(paragraph, size.width, _lineHeight,_lineBreakMode==NSLineBreakMode::byClipping,
+                                    !_attributedText&&_lineBreakStrategy!=NSLineBreakStrategy::none&&_text.find('\n')==std::string::npos&&_numberOfLines!=1,_text,unicode.get());
     // UILabel rounds its typographic block, centered origin and baselines to
     // display pixels independently. SkParagraph instead rounds baselines to
     // whole points, which is visibly different on Retina displays.
+    const auto offsets=paragraphOffsets(*paragraph,_attributedText);if(!offsets.empty())metrics.height+=offsets.back();
     const auto blockHeight = std::ceil(metrics.height * scale) / scale;
     auto yOffset = std::round((size.height - blockHeight) * scale / 2) / scale;
     std::vector<SkScalar> baselines;
@@ -191,11 +248,16 @@ void UILabel::draw() {
         baselines.push_back(std::round((_ascender+i*_lineHeight) * scale) / scale);
 
     NXFloat xOffset=0;
+    if(_textAlignment==NSTextAlignment::center)xOffset=(size.width-metrics.layoutWidth)/2;
+    else if(_textAlignment==NSTextAlignment::right)xOffset=size.width-metrics.layoutWidth;
     if(_lineBreakMode==NSLineBreakMode::byClipping) {
         if(_textAlignment==NSTextAlignment::center)xOffset=(size.width-paragraph->getLongestLine())/2;
         else if(_textAlignment==NSTextAlignment::right)xOffset=size.width-paragraph->getLongestLine();
     }
-    if(_attributedText) paragraph->paint(&canvas,xOffset,yOffset);
+    if(_attributedText) {
+        if(offsets.empty()||offsets.back()==0)paragraph->paint(&canvas,xOffset,yOffset);
+        else {std::vector<LineMetrics> lines;paragraph->getLineMetrics(lines);for(size_t i=0;i<lines.size();++i){const auto top=i==0?0:lines[i].fBaseline-lines[i].fAscent;const auto bottom=i+1==lines.size()?paragraph->getHeight():lines[i+1].fBaseline-lines[i+1].fAscent;canvas.save();canvas.translate(xOffset,yOffset+offsets[i]);canvas.clipRect(SkRect::MakeLTRB(0,top,size.width,bottom));paragraph->paint(&canvas,0,0);canvas.restore();}}
+    }
     else Internal::paintPlainText(*paragraph, &canvas, xOffset, yOffset, _textColor.raw(), baselines);
 
     layer()->setContents(new_shared<CGImage>(bitmap.asImage()));
@@ -260,7 +322,7 @@ void UILabel::updateParagraph(NXFloat availableWidth) {
     const bool wrapping=_lineBreakMode==NSLineBreakMode::byWordWrapping||_lineBreakMode==NSLineBreakMode::byCharWrapping;
     const auto maxLines=_numberOfLines>0?size_t(_numberOfLines):std::numeric_limits<size_t>::max();
     paragraphStyle.setMaxLines(maxLines);
-    if(_lineBreakMode==NSLineBreakMode::byTruncatingTail)paragraphStyle.setEllipsis(SkString("…"));
+    if(_lineBreakMode==NSLineBreakMode::byTruncatingTail&&_numberOfLines>0)paragraphStyle.setEllipsis(SkString("…"));
 
     auto attributed=_attributedText.value_or(NSAttributedString(_text));
     auto styleForAttributes=[&](const UITextAttributes& attributes){

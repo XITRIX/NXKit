@@ -1,4 +1,5 @@
 #pragma once
+#include <UIButton.h>
 #include <UINavigationBar.h>
 #include <BackdropEffectView.h>
 #include <GlassContainerView.h>
@@ -14,6 +15,7 @@ struct NavigationButton {
     std::shared_ptr<UIImageView> image;
     std::shared_ptr<UIView> ink;
     std::shared_ptr<UIView> custom;
+    std::shared_ptr<UIButton> menuButton;
     bool back=false,spacer=false;
     NXFloat width=44;
 };
@@ -39,7 +41,7 @@ struct NavigationBarState {
     std::shared_ptr<UILabel> largeTitle,largeTitleMeasure;
     NXFloat largeTitleRowHeight=0,largeTitleFittedWidth=-1;
     std::string largeTitleSource;
-    std::shared_ptr<UIView> largeTitleClip;
+    std::shared_ptr<UIView> largeTitleClip, searchBar;
     NavigationBarAccessoryLayout accessories;
     bool prefersLargeTitles=false;
     NXFloat accessoryOffset=0;
@@ -65,6 +67,7 @@ public:
     static void setItems(UINavigationBar& bar,std::vector<std::shared_ptr<UINavigationItem>> items,bool animated,int direction) {bar.install(std::move(items),animated,direction);}
     static bool requestsLargeTitle(const UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat inlineHeight(const UINavigationBar& bar);
+    static NXFloat minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static void setAccessoryOffset(UINavigationBar& bar,NXFloat offset) {bar._state->accessoryOffset=offset;bar.arrange();}
     static void beginInteractivePop(UINavigationBar&,std::vector<std::shared_ptr<UINavigationItem>>,double span,NXFloat accessoryOffset=0);

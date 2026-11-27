@@ -285,7 +285,7 @@ std::shared_ptr<const BackdropEffect> CABackdropEffectLayer::resolvedEffect(NXSi
 
 sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas* canvas) {
     const auto layerSize = bounds().size;
-    const auto layerCornerRadius = cornerRadius();
+    const auto layerCornerRadius = renderingCornerRadius();
     const auto layerContentsScale = contentsScale();
     const bool framePyramid=resolvedEffect(layerSize)->backdropPyramid().has_value()
         &&Internal::BackdropShader::canFreezePyramid(canvas,std::max<NXFloat>(1,layerContentsScale));
@@ -383,7 +383,7 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
     if (!imageFilter) return;
 
     const auto rect = SkRect::MakeWH(layerBounds.width(), layerBounds.height());
-    const auto shape = Internal::layerCornerPath(layerBounds.size, cornerRadius(), cornerCurve());
+    const auto shape = Internal::layerCornerPath(layerBounds.size, renderingCornerRadius(), cornerCurve());
 
     SkPaint effectPaint;
     effectPaint.setAntiAlias(true);
@@ -470,9 +470,9 @@ half4 main(float2 pixelXY) {
         SkRuntimeEffectBuilder builder(runtime);
         const float size[]={layerBounds.width(),layerBounds.height()};
         builder.uniform("size").set(size,2);builder.uniform("light").set(light.data(),2);
-        builder.uniform("cornerRadius")=cornerRadius();
+        builder.uniform("cornerRadius")=renderingCornerRadius();
         builder.uniform("cornerCurve")=cornerCurve()==CALayerCornerCurve::continuous?1.0f:0.0f;
-        Internal::bindLayerCornerGeometry(builder, *runtime, layerBounds.size, cornerRadius());
+        Internal::bindLayerCornerGeometry(builder, *runtime, layerBounds.size, renderingCornerRadius());
         builder.uniform("scale")=filterScale;
         builder.uniform("dark")=scalar("backdropLuma",.85f)<.5f?1.0f:0.0f;
         builder.uniform("power")=scalar("specDirectionalPower",3);
@@ -508,9 +508,9 @@ half4 main(float2 pixelXY) {
         SkRuntimeEffectBuilder builder(runtime);
         const float size[]={layerBounds.width(),layerBounds.height()},offset[]={0,parameters.offset};
         builder.uniform("shadowSize").set(size,2); builder.uniform("shadowOffset").set(offset,2);
-        builder.uniform("cornerRadius")=cornerRadius();
+        builder.uniform("cornerRadius")=renderingCornerRadius();
         builder.uniform("cornerCurve")=cornerCurve()==CALayerCornerCurve::continuous?1.0f:0.0f;
-        Internal::bindLayerCornerGeometry(builder, *runtime, layerBounds.size, cornerRadius());
+        Internal::bindLayerCornerGeometry(builder, *runtime, layerBounds.size, renderingCornerRadius());
         builder.uniform("shadowSigma")=parameters.sigma;
         builder.uniform("shadowOpacity")=parameters.opacity*shadowOpacity();
         SkPaint paint; paint.setShader(builder.makeShader());

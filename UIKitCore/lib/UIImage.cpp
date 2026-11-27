@@ -11,6 +11,8 @@ std::shared_ptr<UIImage> appleSystemImage(const std::string&,NXFloat,NXFloat,NXF
 #endif
 
 using namespace NXKit;
+namespace {UIImage::PortableSystemSymbolProvider portableSymbolProvider;}
+void UIImage::setPortableSystemSymbolProvider(PortableSystemSymbolProvider provider){portableSymbolProvider=std::move(provider);}
 
 UIImage::UIImage(const std::shared_ptr<CGImage>& cgImage, NXFloat scale):
     _cgImage(cgImage), _scale(scale), _size(cgImage->size())
@@ -33,38 +35,38 @@ std::shared_ptr<UIImage> UIImage::fromData(const std::shared_ptr<NXData>& data, 
     return new_shared<UIImage>(image, scale);
 }
 
+std::shared_ptr<UIImage> UIImage::systemImageNamed(const std::string& name) {
+    return systemImageNamed(name,UIImageSymbolConfiguration::unspecifiedConfiguration(),SkiaCtx::main()?SkiaCtx::main()->getScaleFactor():1);
+}
+
 std::shared_ptr<UIImage> UIImage::systemImageNamed(const std::string& name,NXFloat pointSize,NXFloat weight,NXFloat scale) {
     if(!std::isfinite(pointSize)||pointSize<=0||!std::isfinite(weight)||!std::isfinite(scale)||scale<=0)
         throw std::invalid_argument("Symbol size, weight and scale must be finite; size and scale must be positive");
     if(name.empty()) return nullptr;
+    auto configuration=UIImageSymbolConfiguration::configurationWithPointSize(pointSize,static_cast<UIImageSymbolWeight>(int(std::round(std::clamp((weight-100)/100,0.f,8.f)))+1));
+    std::shared_ptr<UIImage> result;
 #if defined(__APPLE__)
-    auto result=Internal::appleSystemImage(name,pointSize,weight,scale,int(UIImageSymbolScale::medium));
-    if(result){
-        result->_symbolName=name;
-        result->_symbolConfiguration=UIImageSymbolConfiguration::configurationWithPointSize(pointSize,
-            static_cast<UIImageSymbolWeight>(int(std::round(std::clamp((weight-100)/100,0.f,8.f)))+1));
-    }
-    return result;
-#else
-    return nullptr;
+    result=Internal::appleSystemImage(name,pointSize,weight,scale,int(UIImageSymbolScale::medium));
 #endif
+    if(!result&&portableSymbolProvider)result=portableSymbolProvider(name,configuration,scale);
+    if(result){result->_symbolName=name;result->_symbolConfiguration=configuration;}
+    return result;
 }
 
 std::shared_ptr<UIImage> UIImage::systemImageNamed(const std::string& name,
     const UIImageSymbolConfiguration& configuration,NXFloat displayScale) {
     if(!std::isfinite(displayScale)||displayScale<=0)throw std::invalid_argument("Symbol display scale");
     if(name.empty())return nullptr;
+    std::shared_ptr<UIImage> result;
 #if defined(__APPLE__)
     const auto weight=configuration.weight().value_or(UIImageSymbolWeight::regular);
     const auto numericWeight=weight==UIImageSymbolWeight::unspecified?400:NXFloat(int(weight)*100);
     const auto scale=configuration.scale().value_or(UIImageSymbolScale::medium);
-    auto result=Internal::appleSystemImage(name,configuration.pointSize().value_or(17),numericWeight,displayScale,
-        int(scale)<=0?int(UIImageSymbolScale::medium):int(scale));
+    result=Internal::appleSystemImage(name,configuration.pointSize().value_or(17),numericWeight,displayScale,int(scale)<=0?int(UIImageSymbolScale::medium):int(scale));
+#endif
+    if(!result&&portableSymbolProvider)result=portableSymbolProvider(name,configuration,displayScale);
     if(result){result->_symbolName=name;result->_symbolConfiguration=configuration;}
     return result;
-#else
-    return nullptr;
-#endif
 }
 
 std::shared_ptr<UIImage> UIImage::imageByApplyingSymbolConfiguration(const UIImageSymbolConfiguration& configuration) const {

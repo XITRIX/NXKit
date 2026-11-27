@@ -879,7 +879,13 @@ void UIScrollView::setContentInset(UIEdgeInsets contentInset) {
     }
     if (_contentInset == contentInset) return;
 
+    const auto previous=effectiveContentInsets();const auto offset=contentOffset();
+    const auto scale=traitCollection()?std::max(1.f,traitCollection()->displayScale()):1.f;
+    const bool atLeading=std::abs(offset.x+previous.left)<.5f/scale;
+    const bool atTop=std::abs(offset.y+previous.top)<.5f/scale;
     _contentInset = contentInset;
+    const auto next=effectiveContentInsets();
+    applyContentOffset({atLeading?-next.left:offset.x,atTop?-next.top:offset.y});
     setNeedsLayout();
 }
 
@@ -988,6 +994,7 @@ void UIScrollView::withScrollIndicatorsShownForContentOffsetChanges(
 }
 
 void UIScrollView::setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior contentInsetAdjustmentBehavior) {
+    if(contentInsetAdjustmentBehavior!=UIScrollViewContentInsetAdjustmentBehavior::automatic&&contentInsetAdjustmentBehavior!=UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes&&contentInsetAdjustmentBehavior!=UIScrollViewContentInsetAdjustmentBehavior::always&&contentInsetAdjustmentBehavior!=UIScrollViewContentInsetAdjustmentBehavior::never)throw std::invalid_argument("Unknown content inset adjustment behavior");
     if (_contentInsetAdjustmentBehavior == contentInsetAdjustmentBehavior) return;
     _contentInsetAdjustmentBehavior = contentInsetAdjustmentBehavior;
     setNeedsLayout();
@@ -1055,6 +1062,15 @@ UIEdgeInsets UIScrollView::effectiveContentInsets() {
     const bool contentHeightGreaterThanScrollBounds = contentSize().height > bounds().height() - _contentInset.top - _contentInset.bottom;
 
     switch (_contentInsetAdjustmentBehavior) {
+        case UIScrollViewContentInsetAdjustmentBehavior::automatic: {
+            // Container observation is style-neutral. Navigation/tab containers
+            // reserve their vertical edges even for a short/empty list, while
+            // an unassociated scroll view follows its scrollable axes.
+            const bool contained=std::any_of(_containerObservers.begin(),_containerObservers.end(),[](const auto& entry){return !entry.owner.expired();});
+            if(contentWidthGreaterThanScrollBounds||_bounceHorizontally)allInsets+=UIEdgeInsets(0,automaticInsets.left,0,automaticInsets.right);
+            if(contained||contentHeightGreaterThanScrollBounds||_bounceVertically)allInsets+=UIEdgeInsets(automaticInsets.top,0,automaticInsets.bottom,0);
+            break;
+        }
         case UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes: {
             if (contentWidthGreaterThanScrollBounds || _bounceHorizontally) {
                 allInsets += UIEdgeInsets(0, automaticInsets.left, 0, automaticInsets.right);

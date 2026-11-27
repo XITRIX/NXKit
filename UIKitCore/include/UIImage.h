@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 
 #include <CGImage.h>
 #include <NXData.h>
@@ -21,8 +22,13 @@ public:
     /** Monochrome SF Symbol on Apple platforms, ready for template tinting.
      Point size and CSS-style weight configure the native symbol; scale controls
      raster density. Unknown names and platforms without SF Symbols return null. */
+    // Portable extension: consumers supply a licensed symbol family on hosts
+    // without Apple's system catalog. The native provider retains precedence.
+    using PortableSystemSymbolProvider=std::function<std::shared_ptr<UIImage>(const std::string&,const UIImageSymbolConfiguration&,NXFloat)>;
+    static void setPortableSystemSymbolProvider(PortableSystemSymbolProvider);
+    static std::shared_ptr<UIImage> systemImageNamed(const std::string& name);
     static std::shared_ptr<UIImage> systemImageNamed(const std::string& name,
-        NXFloat pointSize = 17, NXFloat weight = 400, NXFloat scale = 1);
+        NXFloat pointSize, NXFloat weight = 400, NXFloat scale = 1);
     static std::shared_ptr<UIImage> systemImageNamed(const std::string& name,
         const UIImageSymbolConfiguration& configuration, NXFloat displayScale=1);
     [[nodiscard]] std::shared_ptr<UIImage> imageByApplyingSymbolConfiguration(

@@ -480,6 +480,13 @@ public:
         for(int i=0;i<30;++i){auto label=new_shared<UILabel>();label->setText("Content row "+std::to_string(i));label->setFrame({20,NXFloat(i*50),360,44});scroll->addSubview(label);}setView(scroll);
     }
 };
+void shortLargeTitle(const std::shared_ptr<UIWindow>& window){
+ class ShortScreen:public UIViewController{public:std::shared_ptr<UIScrollView> scroll;void viewDidLoad()override{UIViewController::viewDidLoad();scroll=new_shared<UIScrollView>();scroll->setContentSize({402,496});view()->addSubview(scroll);setContentScrollView(scroll);}void viewDidLayoutSubviews()override{UIViewController::viewDidLayoutSubviews();scroll->setFrame(view()->bounds());}};
+ class CollectionScreen:public UIViewController{public:std::shared_ptr<UICollectionView> collection;using Source=UICollectionViewDiffableDataSource<int,int>;std::shared_ptr<Source> source;void viewDidLoad()override{UIViewController::viewDidLoad();collection=new_shared<UICollectionView>(NXRect{},std::make_shared<UICollectionViewFlowLayout>());view()->addSubview(collection);setContentScrollView(collection);collection->registerClass([]{return new_shared<UICollectionViewListCell>();},"List");source=std::make_shared<Source>(collection,[](auto c,auto p,const int&){auto cell=std::dynamic_pointer_cast<UICollectionViewListCell>(c->dequeueReusableCellWithReuseIdentifier("List",p));auto config=cell->defaultContentConfiguration();config.text="Short list content";cell->setContentConfiguration(config);return cell;});collection->dataSource=source;UICollectionLayoutListConfiguration config(UICollectionLayoutListConfiguration::Appearance::insetGrouped);collection->setCollectionViewLayout(UICollectionViewCompositionalLayout::list(config));Source::Snapshot snapshot;snapshot.appendSections({0});snapshot.appendItems({0,1,2,3,4});source->apply(snapshot,false);}void viewDidLayoutSubviews()override{UIViewController::viewDidLayoutSubviews();collection->setFrame(view()->bounds());}};
+ auto collectionRoot=new_shared<CollectionScreen>();collectionRoot->setTitle("Collection profile");auto collectionNav=new_shared<UINavigationController>(collectionRoot);collectionNav->navigationBar()->setPrefersLargeTitles(true);auto otherNav=new_shared<UINavigationController>(new_shared<LargeTitleScreen>("Other"));otherNav->navigationBar()->setPrefersLargeTitles(true);auto collectionTabs=new_shared<UITabBarController>();collectionTabs->setViewControllers({otherNav,collectionNav});window->setRootViewController(collectionTabs);window->makeKeyAndVisible();frame();collectionTabs->setSelectedIndex(1);frame();frame();expect(collectionNav->navigationBar()->frame().height()==106,"deferred self-sizing short collection retains the initial expanded title");
+ auto first=new_shared<LargeTitleScreen>("Catalog");auto secondary=new_shared<ShortScreen>();secondary->setTitle("Profile");auto firstNav=new_shared<UINavigationController>(first);firstNav->navigationBar()->setPrefersLargeTitles(true);auto secondNav=new_shared<UINavigationController>(secondary);secondNav->navigationBar()->setPrefersLargeTitles(true);auto tabs=new_shared<UITabBarController>();tabs->setViewControllers({firstNav,secondNav});window->setRootViewController(tabs);window->makeKeyAndVisible();frame();tabs->setSelectedIndex(1);frame();frame();expect(secondNav->navigationBar()->frame().height()==106,"switching to a previously loaded short-list tab retains its expanded title");
+ auto root=new_shared<ShortScreen>();root->setTitle("Short list");auto nav=new_shared<UINavigationController>(root);nav->navigationBar()->setPrefersLargeTitles(true);window->setRootViewController(nav);window->makeKeyAndVisible();frame();frame();expect(nav->navigationBar()->frame().height()==106,"a non-bouncing short list initially retains its expanded title");expect(root->scroll->contentOffset().y==-root->scroll->adjustedContentInset().top,"a short list rests at its live adjusted top inset");
+}
 void largeTitles(const std::shared_ptr<UIWindow>& window) {
     auto root=new_shared<LargeTitleScreen>("Collection");auto nav=new_shared<UINavigationController>(root);
     expect(!nav->navigationBar()->prefersLargeTitles(),"large titles opt in, matching UIKit's default");
@@ -591,6 +598,26 @@ int main(int argc,char**argv){
     UIGestureRecognizerTestHarness::touch(window);settle();
     capture("root");if(argc>2)snapshot(window,std::string(argv[2])+"/root.ppm",2);
     standalone();
+    {
+        auto search = new_shared<UISearchBar>();
+        search->setFrame({0,0,402,0});search->layoutIfNeeded();
+        expect(search->subviews().front()->clipsToBounds() && search->subviews().front()->bounds().height()==0,
+               "collapsed search clips its private content to the zero-height row");
+        search->setFrame({0,0,402,54});search->layoutIfNeeded();
+        expect(search->subviews().front()->bounds().height()==44,
+               "expanded search restores the native field height");
+        auto grouped = new_shared<UINavigationBar>(NXKit::NXRect{0,0,402,54});
+        auto iconSurface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(78,78));
+        auto icon = std::make_shared<UIImage>(std::make_shared<NXKit::CGImage>(iconSurface->makeImageSnapshot()),3);
+        auto item = std::make_shared<UINavigationItem>();
+        auto firstItem = std::make_shared<UIBarButtonItem>();firstItem->setImage(icon);
+        auto secondItem = std::make_shared<UIBarButtonItem>();secondItem->setImage(icon);
+        item->setTrailingItemGroups({UIBarButtonItemGroup::fixedGroup({firstItem,secondItem})});
+        grouped->setItems({item});grouped->layoutIfNeeded();
+        const auto& groups = Internal::NavigationBarAccess::state(*grouped).right.groups;
+        expect(groups.size()==1 && groups.front().view->frame()==NXKit::NXRect{282,0,104,44},
+               "grouped twenty-six-point symbols retain native item padding and right alignment");
+    }
     struct Motion {double t;NXRect left,right;};std::vector<Motion> motion,popMotion;
     const auto originalLeft=state.left.backgrounds.front()->frame(),originalRight=state.right.backgrounds.front()->frame();
     operation="push";const auto background=state.right.backgrounds.front();const auto oldWidth=background->frame().width();
@@ -685,6 +712,6 @@ int main(int argc,char**argv){
     for(float scale:{1.f,2.f,3.f})for(bool dark:{false,true}){ctx->density=scale;ctx->dark=dark;frame();bar->drawAndLayoutTreeIfNeeded();expect(bar->traitCollection()->displayScale()==scale,"bar inherits density and theme");}
     ctx->size={844,390};frame();expect(bar->frame().width()==844&&bar->sizeThatFits({844,390}).height==44,"compact-height layout uses the inline compact bar");
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();largeTitles(window);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);largeTitles(window);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }

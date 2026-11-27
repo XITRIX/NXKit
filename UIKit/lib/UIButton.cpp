@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <numbers>
+#include <map>
 #include <stdexcept>
 
 namespace NXKit {
@@ -28,7 +29,7 @@ bool includes(UIControlEvent value,UIControlEvent flag){return std::uint32_t(val
 bool includes(UIMenuElementAttributes value,UIMenuElementAttributes flag){return std::uint32_t(value&flag)!=0;}
 bool includes(UIMenuOptions value,UIMenuOptions flag){return std::uint32_t(value&flag)!=0;}
 bool includes(NSDirectionalRectEdge value,NSDirectionalRectEdge flag){return unsigned(value&flag)!=0;}
-UIButtonConfiguration unconfiguredConfiguration(){auto c=UIButtonConfiguration::plainButtonConfiguration();c.setContentInsets({});c.background().setCornerRadius(0);return c;}
+UIButtonConfiguration unconfiguredConfiguration(){auto c=UIButtonConfiguration::plainButtonConfiguration();c.setIndicator(UIButtonConfigurationIndicator::none);c.setContentInsets({});c.background().setCornerRadius(0);return c;}
 Factory canonical(Factory value){switch(value){case Factory::borderless:return Factory::plain;case Factory::bordered:return Factory::gray;case Factory::borderedTinted:return Factory::tinted;case Factory::borderedProminent:return Factory::filled;default:return value;}}
 Factory selectionTreatment(Factory kind,bool selected){
     if(selected){
@@ -114,6 +115,8 @@ struct UIButton::State {
     std::optional<UIButtonConfiguration> configuration;
     UIButtonConfiguration unconfigured=unconfiguredConfiguration();
     UIButtonConfiguration resolved=unconfiguredConfiguration();
+    std::map<UIControlState,std::string> legacyTitles;
+    std::shared_ptr<UIFont> legacyTitleFont;
     ConfigurationUpdateHandler handler;
     ContentProvider contentProvider;
     std::optional<UIAction> initialAction;
@@ -150,6 +153,7 @@ UIButton::~UIButton(){Internal::setPointerHidden(this,false);if(_button->link)_b
 void UIButton::initialize(std::optional<UIAction> action){
     auto& s=*_button;s.content=new_shared<UIView>();s.content->setUserInteractionEnabled(false);
     s.title=new_shared<UILabel>();s.subtitle=new_shared<UILabel>();s.image=new_shared<UIImageView>();s.indicator=new_shared<UIImageView>();
+    s.title->setFont(UIFont::systemFontOfSize(s.type==UIButtonType::system?15:17));s.legacyTitleFont=s.title->font();
     s.activity=new_shared<UIView>(NXRect{},new_shared<ActivityLayer>());s.activity->setUserInteractionEnabled(false);
     s.title->setUserInteractionEnabled(false);s.subtitle->setUserInteractionEnabled(false);s.image->setUserInteractionEnabled(false);s.indicator->setUserInteractionEnabled(false);
     s.image->setContentMode(UIViewContentMode::scaleAspectFit);s.indicator->setContentMode(UIViewContentMode::scaleAspectFit);
@@ -168,6 +172,7 @@ void UIButton::initialize(std::optional<UIAction> action){
 std::shared_ptr<UIButton> UIButton::buttonWithConfiguration(const UIButtonConfiguration& c,std::optional<UIAction> a){return new_shared<UIButton>(c,std::move(a));}
 std::shared_ptr<UIButton> UIButton::buttonWithType(UIButtonType type,std::optional<UIAction> action){
     if(int(type)<0||int(type)>7)throw std::invalid_argument("Invalid button type");auto button=new_shared<UIButton>(NXRect{},std::move(action));button->_button->type=type;
+    button->_button->title->setFont(UIFont::systemFontOfSize(type==UIButtonType::system?15:17));button->_button->legacyTitleFont=button->_button->title->font();
     const char* symbol=type==UIButtonType::close?"xmark":type==UIButtonType::contactAdd?"plus.circle.fill":type==UIButtonType::detailDisclosure?"info.circle":(type==UIButtonType::infoLight||type==UIButtonType::infoDark)?"info.circle.fill":nullptr;
     if(symbol)button->setImage(UIImage::systemImageNamed(symbol,17));return button;
 }
@@ -177,6 +182,8 @@ UIButtonType UIButton::buttonType()const{return _button->type;}
 std::optional<UIButtonConfiguration> UIButton::configuration()const{return _button->configuration;}
 void UIButton::setConfiguration(std::optional<UIButtonConfiguration> configuration){
     if(configuration){const auto custom=configuration->background().customView();if(custom&&(custom.get()==this||isDescendantOf(custom)))throw std::invalid_argument("Button background creates hierarchy cycle");}
+    if(!_button->configuration&&configuration)_button->legacyTitleFont=_button->title->font();
+    else if(_button->configuration&&!configuration&&_button->legacyTitleFont)_button->title->setFont(_button->legacyTitleFont);
     _button->configuration=std::move(configuration);
     if(!_button->updating)setNeedsUpdateConfiguration();
 }
@@ -194,8 +201,21 @@ void UIButton::setNeedsUpdateConfiguration(){
     DispatchQueue::main()->async([weak]{if(const auto self=weak.lock()){self->_button->queued=false;self->flushConfiguration();}});
 }
 void UIButton::updateConfiguration(){
-    _button->resolved=resolvedConfiguration(_button->configuration.value_or(_button->unconfigured));
+    _button->resolved=resolvedConfiguration(contentConfiguration());
     if(!_button->updating)applyConfiguration();
+}
+UIButtonConfiguration UIButton::contentConfiguration()const{
+    const auto& s=*_button;if(s.configuration)return *s.configuration;
+    auto content=s.unconfigured;content.setTitle(titleForState(state()));
+    if(s.type==UIButtonType::system){
+        // Native unconfigured system title: system15, plus6 points vertically
+        // on either side. Derive fitting size from the actual label, not a
+        // fixed button frame (e.g. the measured ReManga title fits69×30).
+        content.setButtonSize(UIButtonConfigurationSize::mini);
+        content.setContentInsets({6,0,6,0});
+        content.background().setBackgroundColor(UIColor::clear);
+    }
+    return content;
 }
 void UIButton::flushConfiguration(){
     auto& s=*_button;if(!s.needsUpdate||s.updating)return;const auto retained=shared_from_this();s.needsUpdate=false;s.updating=true;
@@ -258,7 +278,7 @@ UIButtonConfiguration UIButton::resolvedConfiguration(const UIButtonConfiguratio
     c._resolvedForegroundColor=fg;if(!c.background().hasCustomBackgroundColor())c.background().setResolvedBackgroundColor(fill);return c;
 }
 void UIButton::applyConfiguration(){
-    auto& s=*_button;s.resolved=resolvedConfiguration(s.configuration.value_or(s.unconfigured));const auto& c=s.resolved;const auto& bg=c.background();
+    auto& s=*_button;s.resolved=resolvedConfiguration(contentConfiguration());const auto& c=s.resolved;const auto& bg=c.background();
     const int effect=std::holds_alternative<UIGlassEffect>(bg.visualEffect())?1:std::holds_alternative<BackdropEffect>(bg.visualEffect())?2:c.isGlass()?1:0;
     if(effect!=s.effectKind){
         if(const auto old=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))Internal::BackdropInteractionAccess::reset(*old);
@@ -317,7 +337,12 @@ void UIButton::applyConfiguration(){
         if(rendered)label->setAttributedText(rendered);else label->setText(string.value_or(""));
         label->setHidden(s.custom||string.value_or("").empty());
     };
+    // Plain legacy titles derive formatting from titleLabel. Preserve direct
+    // font assignments through text/state updates; configured content still
+    // owns its fonts, with the legacy font restored when configuration clears.
+    const auto legacyFont=s.configuration?nullptr:s.title->font();
     text(s.title,c.title(),c.attributedTitle(),c.titleTextAttributesTransformer(),c.titleFontSize(),s.role==UIButtonRole::primary?600:c.titleFontWeight(),c.titleLineBreakMode());
+    if(legacyFont){s.legacyTitleFont=legacyFont;s.title->setFont(legacyFont);}
     text(s.subtitle,c.subtitle(),c.attributedSubtitle(),c.subtitleTextAttributesTransformer(),c.subtitleFontSize(),400,c.subtitleLineBreakMode());
     auto symbolMetrics=c.preferredSymbolConfigurationForImage();
     if(c.image()&&c.image()->isSymbolImage()){
@@ -348,16 +373,28 @@ void UIButton::applyConfiguration(){
 std::shared_ptr<UILabel> UIButton::titleLabel()const{return _button->title;}
 std::shared_ptr<UILabel> UIButton::subtitleLabel()const{return _button->subtitle;}
 std::shared_ptr<UIImageView> UIButton::imageView()const{return _button->image;}
+void UIButton::setTitle(std::optional<std::string> title,UIControlState state){
+    constexpr auto supported=UIControlState::highlighted|UIControlState::disabled|UIControlState::selected|UIControlState::focused|UIControlState::application|UIControlState::reserved;
+    if(std::uint32_t(state)&~std::uint32_t(supported))throw std::invalid_argument("Invalid button title state");
+    if(state==UIControlState::normal)_button->unconfigured.setTitle(std::move(title));
+    else if(title)_button->legacyTitles[state]=std::move(*title);
+    else _button->legacyTitles.erase(state);
+    setNeedsUpdateConfiguration();
+}
+std::optional<std::string> UIButton::titleForState(UIControlState state)const{
+    if(const auto found=_button->legacyTitles.find(state);found!=_button->legacyTitles.end())return found->second;
+    return _button->unconfigured.title();
+}
 std::string UIButton::currentTitle()const{
     if(_button->needsMenuSelection&&_button->changesSelection)if(const auto action=selectedMenuAction(_button->menu))return action->title();
-    return _button->configuration?_button->configuration->title().value_or(""):_button->unconfigured.title().value_or("");
+    return _button->configuration?_button->configuration->title().value_or(""):titleForState(state()).value_or("");
 }
 std::shared_ptr<UIImage> UIButton::currentImage()const{
     if(_button->needsMenuSelection&&_button->changesSelection)if(const auto action=selectedMenuAction(_button->menu))return action->image();
     return _button->configuration?_button->configuration->image():_button->unconfigured.image();
 }
 UIColor UIButton::currentTitleColor()const{return _button->title->textColor();}
-std::optional<NSAttributedString> UIButton::currentAttributedTitle()const{return _button->configuration?_button->configuration->attributedTitle():_button->unconfigured.attributedTitle();}
+std::optional<NSAttributedString> UIButton::currentAttributedTitle()const{return _button->configuration?_button->configuration->attributedTitle():std::nullopt;}
 std::shared_ptr<UIView> UIButton::contentView()const{return _button->custom;}
 UIButton::ContentProvider UIButton::contentProvider()const{return _button->contentProvider;}
 void UIButton::setContentProvider(ContentProvider provider){++_button->contentGeneration;_button->contentProvider=std::move(provider);if(!_button->contentProvider)installContentView(nullptr);setNeedsUpdateConfiguration();}
@@ -419,7 +456,7 @@ void UIButton::layoutSubviews(){
     const auto b=bounds();s.surface->setFrame({b.minX()+inset.leading,b.minY()+inset.top,std::max(0.f,b.width()-inset.leading-inset.trailing),std::max(0.f,b.height()-inset.top-inset.bottom)});
     s.content->setFrame({-inset.leading,-inset.top,b.width(),b.height()});s.content->setBounds({0,0,b.width(),b.height()});
     auto radius=s.resolved.background().cornerRadius();switch(s.resolved.cornerStyle()){
-        case UIButtonConfigurationCornerStyle::small:radius=6;break;case UIButtonConfigurationCornerStyle::medium:radius=12;break;case UIButtonConfigurationCornerStyle::large:radius=20;break;
+        case UIButtonConfigurationCornerStyle::small:radius=6;break;case UIButtonConfigurationCornerStyle::medium:radius=12;break;case UIButtonConfigurationCornerStyle::large:radius=12;break;
         case UIButtonConfigurationCornerStyle::capsule:radius=std::min(s.surface->bounds().width(),s.surface->bounds().height())*.5f;break;default:break;}
     radius=std::clamp(radius,0.f,std::max(0.f,std::min(s.surface->bounds().width(),s.surface->bounds().height())*.5f));s.surface->layer()->setCornerRadius(radius);
     const auto sb=s.surface->bounds();s.backgroundImage->setFrame(sb);s.backgroundImage->layer()->setCornerRadius(radius);s.backgroundImage->setClipsToBounds(true);
@@ -440,7 +477,7 @@ bool UIButton::trackingContainsPoint(NXPoint location,UIEvent*){
     return NXRect{b.minX()-trackingTolerance,b.minY()-trackingTolerance,
                   b.width()+2*trackingTolerance,b.height()+2*trackingTolerance}.contains(location);
 }
-void UIButton::controlStateDidChange(){if(!_button)return;if(!isEnabled()){_button->hovered=false;updatePointerAppearance();}if(_button->automatic)setNeedsUpdateConfiguration();updateFeedback();}
+void UIButton::controlStateDidChange(){if(!_button)return;if(!isEnabled()){_button->hovered=false;updatePointerAppearance();}if(_button->automatic)setNeedsUpdateConfiguration();else if(!_button->configuration){applyConfiguration();setNeedsLayout();}updateFeedback();}
 void UIButton::tintColorDidChange(){UIView::tintColorDidChange();if(_button)setNeedsUpdateConfiguration();}
 void UIButton::traitCollectionDidChange(std::shared_ptr<UITraitCollection> old){UIControl::traitCollectionDidChange(std::move(old));if(_button)setNeedsUpdateConfiguration();}
 void UIButton::layoutMarginsDidChange(){setNeedsLayout();}

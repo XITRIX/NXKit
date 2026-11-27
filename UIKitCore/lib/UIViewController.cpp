@@ -1,7 +1,9 @@
 #include <UIViewController.h>
 #include "BarItemAccess.hpp"
 #include "NavigationItemAccess.hpp"
+#include "PresentationControllerFactory.hpp"
 #include <UIPresentationController.h>
+#include <UISheetPresentationController.h>
 #include <UIPress.h>
 #include <UIWindow.h>
 #include <DispatchQueue.h>
@@ -172,15 +174,29 @@ public:
         }
 
         const auto height = container->bounds().height();
-        const auto applyVisibleState = [transitionView]() {
+        const auto transitionController = context->viewControllerForKey(
+            _presenting ? UITransitionContextViewControllerKey::to
+                        : UITransitionContextViewControllerKey::from);
+        // A sheet's detents and component-kit floating surface own its live
+        // geometry. Keep the minimum modal animation on an independent property
+        // so a detent update cannot cancel presentation by replacing transform.
+        const bool sheetTransition = transitionController &&
+            std::dynamic_pointer_cast<UISheetPresentationController>(
+                transitionController->presentationController()) != nullptr;
+        const auto restingTransform = transitionView->transform();
+        const auto applyVisibleState = [transitionView, restingTransform, sheetTransition]() {
             transitionView->setAlpha(1);
-            transitionView->setTransform(NXAffineTransform::identity);
+            if (!sheetTransition) transitionView->setTransform(restingTransform);
         };
-        const auto applyHiddenState = [transitionView, height, style = _style]() {
+        const auto applyHiddenState = [transitionView, height, restingTransform, sheetTransition, style = _style]() {
+            if (sheetTransition) {
+                transitionView->setAlpha(0);
+                return;
+            }
             switch (style) {
                 case UIModalTransitionStyle::coverVertical:
                     transitionView->setTransform(
-                        NXAffineTransform::translationBy(0, height)
+                        NXAffineTransform::translationBy(0, height) * restingTransform
                     );
                     break;
                 case UIModalTransitionStyle::flipHorizontal:
@@ -215,10 +231,10 @@ public:
             : std::function<void()>(applyHiddenState);
         if (!context->isAnimated()) {
             animations();
-            context->completeTransition(true);
             if (!animatesToVisible) {
                 applyVisibleState();
             }
+            context->completeTransition(true);
             return;
         }
 
@@ -232,12 +248,12 @@ public:
                     | beginFromCurrentState
             ),
             animations,
-            [context, transitionView, animatesToVisible](bool finished) {
-                context->completeTransition(finished);
+            [context, transitionView, animatesToVisible, restingTransform, sheetTransition](bool finished) {
                 if (!animatesToVisible) {
                     transitionView->setAlpha(1);
-                    transitionView->setTransform(NXAffineTransform::identity);
+                    if (!sheetTransition) transitionView->setTransform(restingTransform);
                 }
+                context->completeTransition(finished);
             }
         );
     }
@@ -318,7 +334,9 @@ void UIViewController::loadViewIfNeeded() {
 }
 
 void UIViewController::loadView() {
-    setView(new_shared<UIView>());
+    auto root = new_shared<UIView>();
+    root->setLayoutMargins({0,0,0,0});
+    setView(root);
 }
 
 void UIViewController::viewWillAppear(bool animated) {
@@ -367,9 +385,13 @@ void UIViewController::addChild(const std::shared_ptr<UIViewController>& child) 
     child->_parent = parent;
     _children.push_back(child);
 
-    child->_traitCollection = _traitCollection;
+    child->_traitCollection = traitsForChild(child);
     child->traitCollectionDidChange(nullptr);
 }
+
+std::shared_ptr<UITraitCollection> UIViewController::overrideTraitCollectionForChild(const std::shared_ptr<UIViewController>& child)const{for(const auto& entry:_childTraitOverrides)if(entry.child.lock()==child)return entry.traits;return nullptr;}
+std::shared_ptr<UITraitCollection> UIViewController::traitsForChild(const std::shared_ptr<UIViewController>& child)const{auto override=overrideTraitCollectionForChild(child);if(!override)return _traitCollection;auto base=_traitCollection?_traitCollection:std::make_shared<UITraitCollection>();return base->traitsByApplyingTraits(override);}
+void UIViewController::setOverrideTraitCollection(std::shared_ptr<UITraitCollection> traits,const std::shared_ptr<UIViewController>& child){if(!child||child->parent().lock().get()!=this)throw std::invalid_argument("Trait override requires an attached child controller");std::erase_if(_childTraitOverrides,[&](const auto& entry){return entry.child.expired()||entry.child.lock()==child;});if(traits)_childTraitOverrides.push_back({child,traits->copy()});auto previous=child->_traitCollection;child->_traitCollection=traitsForChild(child);child->traitCollectionDidChange(previous);}
 
 void UIViewController::willMoveToParent(const std::shared_ptr<UIViewController>& parent) {
 }
@@ -380,6 +402,7 @@ void UIViewController::didMoveToParent(std::shared_ptr<UIViewController> parent)
 void UIViewController::removeFromParent() {
     if (auto spt = _parent.lock()) {
         spt->_children.erase(std::remove(spt->_children.begin(), spt->_children.end(), shared_from_this()), spt->_children.end());
+        std::erase_if(spt->_childTraitOverrides,[&](const auto& entry){return entry.child.expired()||entry.child.lock()==shared_from_this();});
         this->_parent.reset();
         _containerSafeAreaInsets = {};
         invalidateContainerSafeAreaInsets();
@@ -486,12 +509,29 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
         );
     }
 
+    if (!presentationController && !otherViewController->_presentationController)
+        otherViewController->_presentationController = otherViewController->_configuredSheetPresentationController;
+    if (!presentationController && otherViewController->_presentationController &&
+        std::dynamic_pointer_cast<UISheetPresentationController>(otherViewController->_presentationController) &&
+        (otherViewController->modalPresentationStyle() == UIModalPresentationStyle::automatic ||
+         otherViewController->modalPresentationStyle() == UIModalPresentationStyle::pageSheet ||
+         otherViewController->modalPresentationStyle() == UIModalPresentationStyle::formSheet)) {
+        presentationController = otherViewController->_presentationController;
+    }
+    if (!presentationController) {
+        presentationController=Internal::makePresentationController(otherViewController,presentingViewController);
+    }
+    if (!presentationController && (otherViewController->modalPresentationStyle() == UIModalPresentationStyle::pageSheet ||
+        otherViewController->modalPresentationStyle() == UIModalPresentationStyle::formSheet)) {
+        presentationController = std::make_shared<UISheetPresentationController>(otherViewController, presentingViewController);
+    }
     if (!presentationController) {
         presentationController = new_shared<DefaultPresentationController>(
             otherViewController,
             presentingViewController,
             otherViewController->modalPresentationStyle()
-                == UIModalPresentationStyle::fullScreen
+                == UIModalPresentationStyle::fullScreen ||
+            otherViewController->modalPresentationStyle()==UIModalPresentationStyle::automatic
         );
     }
     const bool usesBuiltInAnimator = !animator;
@@ -514,15 +554,22 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
 
     const auto previousTraitCollection = otherViewController->_traitCollection;
     otherViewController->_traitCollection = presentingViewController->_traitCollection;
+    if(auto overrides=presentationController->overrideTraitCollection()) {
+        auto base=otherViewController->_traitCollection;
+        if(!base)base=UITraitCollection::current();
+        otherViewController->_traitCollection=base->traitsByApplyingTraits(overrides);
+    }
     otherViewController->traitCollectionDidChange(previousTraitCollection);
 
+    presentationController->setPresentingViewController(presentingViewController);
     presentationController->setContainerView(window);
     const bool removesPresentersView =
         presentationController->shouldRemovePresentersView();
-    const auto finalPresentedFrame =
-        presentationController->frameOfPresentedViewInContainerView();
-
+    // viewDidLoad may configure the lazily created presentation controller,
+    // including content-sized detents. Resolve its frame after that setup.
     otherViewController->loadViewIfNeeded();
+    auto finalPresentedFrame =
+        presentationController->frameOfPresentedViewInContainerView();
     otherViewController->view()->setFrame(finalPresentedFrame);
 
     if (removesPresentersView) {
@@ -538,6 +585,7 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
     );
     otherViewController->view()->layoutSubviews();
     presentationController->containerViewDidLayoutSubviews();
+    finalPresentedFrame = presentationController->frameOfPresentedViewInContainerView();
 
     // Installing the presentation changes the active input branch immediately,
     // not when its animation finishes. This keeps presses generated during the
@@ -924,6 +972,22 @@ std::shared_ptr<UIViewController> UIViewController::presentingViewController() {
     return rootVC()->_presentingViewController.lock();
 }
 
+std::shared_ptr<UISheetPresentationController> UIViewController::sheetPresentationController() {
+    auto root = rootVC();
+    if (root.get() != this) return root->sheetPresentationController();
+    if (_modalPresentationStyle != UIModalPresentationStyle::automatic &&
+        _modalPresentationStyle != UIModalPresentationStyle::pageSheet &&
+        _modalPresentationStyle != UIModalPresentationStyle::formSheet) return nullptr;
+    if (!_presentationController && _configuredSheetPresentationController)
+        _presentationController = _configuredSheetPresentationController;
+    if (!_presentationController) {
+        _presentationController = Internal::makePresentationController(shared_from_this(), _presentingViewController.lock());
+        if (!_presentationController)
+            _presentationController = std::make_shared<UISheetPresentationController>(shared_from_this(), _presentingViewController.lock());
+    }
+    _configuredSheetPresentationController = std::dynamic_pointer_cast<UISheetPresentationController>(_presentationController);
+    return _configuredSheetPresentationController;
+}
 std::shared_ptr<UIPresentationController> UIViewController::presentationController() {
     return rootVC()->_presentationController;
 }
@@ -967,12 +1031,16 @@ void UIViewController::traitCollectionDidChange(std::shared_ptr<UITraitCollectio
     for (const auto& child : children) {
         if (child->parent().lock().get() != this) continue;
         const auto previous = child->_traitCollection;
-        child->_traitCollection = _traitCollection;
+        child->_traitCollection = traitsForChild(child);
         child->traitCollectionDidChange(previous);
     }
     if (presented && _presentedViewController == presented) {
         const auto previous = presented->_traitCollection;
         presented->_traitCollection = _traitCollection;
+        if(presented->_presentationController)if(auto overrides=presented->_presentationController->overrideTraitCollection()) {
+            auto base=_traitCollection?_traitCollection:UITraitCollection::current();
+            presented->_traitCollection=base->traitsByApplyingTraits(overrides);
+        }
         presented->traitCollectionDidChange(previous);
     }
 }
