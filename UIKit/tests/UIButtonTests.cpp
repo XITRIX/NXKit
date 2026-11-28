@@ -427,6 +427,38 @@ public:
     std::vector<std::string>* order=nullptr;
     void updateConfiguration()override {if(order)order->push_back("override");UIButton::updateConfiguration();}
 };
+void drawingDoesNotInvalidateConfiguration() {
+    ++cases;
+    auto window = new_shared<UIWindow>();
+    window->setFrame({0, 0, 200, 100});
+    auto configuration = UIButtonConfiguration::filledButtonConfiguration();
+    configuration.setTitle("Idle button");
+    auto button = UIButton::buttonWithConfiguration(configuration);
+    button->setFrame({10, 10, 120, 40});
+    window->addSubview(button);
+
+    unsigned updates = 0;
+    button->setConfigurationUpdateHandler([&updates](const auto&) { ++updates; });
+    window->drawAndLayoutTreeIfNeeded();
+    expect(updates == 1, "attached button applies its initial configuration");
+
+    auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(200, 100));
+    for (int frame = 0; frame < 3; ++frame) {
+        window->layer()->skiaRender(surface->getCanvas());
+        window->drawAndLayoutTreeIfNeeded();
+    }
+    expect(updates == 1, "rendering an unchanged button does not schedule configuration updates");
+
+    button->setTintColor(UIColor::systemRed);
+    window->drawAndLayoutTreeIfNeeded();
+    expect(updates == 2, "changing button tint still updates its configuration");
+    button->setOverrideUserInterfaceStyle(UIUserInterfaceStyle::dark);
+    window->drawAndLayoutTreeIfNeeded();
+    expect(updates == 3, "changing button traits still updates its configuration");
+    button->setEnabled(false);
+    window->drawAndLayoutTreeIfNeeded();
+    expect(updates == 4, "changing button state still updates its configuration");
+}
 void updateHandler() {
     ++cases;auto configuration=UIButtonConfiguration::filledButtonConfiguration();configuration.setTitle("Initial");
     auto button=UIButton::buttonWithConfiguration(configuration);button->layoutIfNeeded();
@@ -855,4 +887,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menus();persistentMenuCallbacks();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menus();persistentMenuCallbacks();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

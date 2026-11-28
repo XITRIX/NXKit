@@ -481,7 +481,6 @@ void UIButton::controlStateDidChange(){if(!_button)return;if(!isEnabled()){_butt
 void UIButton::tintColorDidChange(){UIView::tintColorDidChange();if(_button)setNeedsUpdateConfiguration();}
 void UIButton::traitCollectionDidChange(std::shared_ptr<UITraitCollection> old){UIControl::traitCollectionDidChange(std::move(old));if(_button)setNeedsUpdateConfiguration();}
 void UIButton::layoutMarginsDidChange(){setNeedsLayout();}
-void UIButton::updateCurrentEnvironment(){UIControl::updateCurrentEnvironment();if(_button){setNeedsUpdateConfiguration();if(!_button->activity->isHidden())wakeVisuals();}}
 void UIButton::baseScaleMultiplierDidChange(){if(_button){_button->title->setScaleModifier(baseScaleMultiplier());_button->subtitle->setScaleModifier(baseScaleMultiplier());invalidateIntrinsicContentSize();}}
 void UIButton::willGainFocus(){setNeedsLayout();}
 void UIButton::willLoseFocus(){setNeedsLayout();}

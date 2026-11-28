@@ -106,7 +106,6 @@ public:
     void tintColorDidChange() override;
     void traitCollectionDidChange(std::shared_ptr<UITraitCollection>) override;
     void layoutMarginsDidChange() override;
-    void updateCurrentEnvironment() override;
     void baseScaleMultiplierDidChange() override;
     void willGainFocus() override;
     void willLoseFocus() override;

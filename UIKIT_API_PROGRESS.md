@@ -2,8 +2,15 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-11-17** (ReManga Simulator source/API parity work; working tree after `1e613eb3`)
-- NXKit revision: **working tree after `1e613eb3`**
+- Last audited: **2026-11-28** (idle button rendering regression)
+- NXKit revision: **working tree after `be5081a`**
+
+Idle button rendering (2026-11-28): drawing a button installs the inherited
+trait and tint environment without scheduling a configuration update. Trait,
+tint and control-state changes still invalidate the configuration through
+their existing callbacks. `NXKitButtonTests` checks that repeated raster
+drawing and layout leave the configuration untouched and that real changes
+still deliver an update.
 
 Modern button follow-up (2026-11-07): UIKit now owns the modern
 UIButtonConfiguration/UIBackgroundConfiguration path and all twelve native
