@@ -22,8 +22,9 @@ public:
   virtual void updateSearchResultsForSearchController(
       const std::shared_ptr<UISearchController> &) = 0;
 };
-/** Initial inline-results search controller. Separate results-controller
-    presentation, dimming and full search activation animation are pending. */
+/** Inline-results search controller. Activation presents search in the inline
+    navigation row. Separate results-controller presentation and dimming are
+    pending. */
 class UISearchController : public UIViewController,
                            public UISearchControllerInterface {
 public:

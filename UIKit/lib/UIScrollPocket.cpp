@@ -2,16 +2,20 @@
 #include "ViewControllerContentScrollAccess.hpp"
 #include "LayerContentMask.hpp"
 #include "ProgressiveBlur.hpp"
+#include "UINavigationBarInternal.hpp"
 #include "include/core/SkShader.h"
 #include "include/effects/SkGradient.h"
 #include "include/effects/SkImageFilters.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <UINavigationController.h>
 #include <UIScrollEdgeElementContainerInteraction.h>
 using namespace NXKit;
 namespace {
 constexpr NSDirectionalRectEdge edges[]={NSDirectionalRectEdge::top,NSDirectionalRectEdge::leading,NSDirectionalRectEdge::bottom,NSDirectionalRectEdge::trailing};
 constexpr NXFloat softRadius=4;
+constexpr NXFloat verticalSoftExtension=12;
 std::shared_ptr<UIScrollEdgeEffect> effectFor(const std::shared_ptr<UIScrollView>& scroll,int edge) {
     switch(edge){case 0:return scroll->topEdgeEffect();case 1:return scroll->leftEdgeEffect();case 2:return scroll->bottomEdgeEffect();default:return scroll->rightEdgeEffect();}
 }
@@ -70,6 +74,15 @@ sk_sp<SkShader> profileGradient(NXSize size,int edge,NXFloat extent,float outer,
     return SkShaders::LinearGradient(points,SkGradient(SkGradient::Colors(SkSpan(colors),SkSpan(stops),SkTileMode::kClamp),{}));
 }
 bool isSoft(const Internal::ScrollPocketSnapshot& state){return state.style==UIScrollEdgeEffectStyle::soft;}
+
+std::optional<NXFloat> activeSearchTop(UIViewController& controller,
+                                      const std::shared_ptr<UIView>& host) {
+    const auto navigation=std::dynamic_pointer_cast<UINavigationController>(controller.parent().lock());
+    if(!navigation||!navigation->viewIsLoaded()||navigation->isNavigationBarHidden()
+       ||!Internal::NavigationBarAccess::isSearchActive(controller.navigationItem()))return std::nullopt;
+    const auto bar=navigation->navigationBar();
+    return bar->convertToView(bar->bounds().origin,host).y;
+}
 }
 Internal::ScrollPocketSnapshot Internal::scrollPocketSnapshot(UIViewController& controller,const std::shared_ptr<UIView>& host,int edge) {
     ScrollPocketSnapshot result;if(!host||edge<0||edge>3||!controller.viewIsLoaded())return result;
@@ -99,18 +112,28 @@ Internal::ScrollPocketSnapshot Internal::scrollPocketSnapshot(UIViewController& 
         if(!finite(reach[edge]))return result;
         extent=std::max(extent,reach[edge]);
     }
+    const bool vertical=edge%2==0;
+    const auto viewportExtent=vertical?size.height:size.width;
+    auto extension=vertical&&isSoft(result)?verticalSoftExtension:0.f;
+    if(edge==0&&isSoft(result)) {
+        if(const auto searchTop=activeSearchTop(controller,host)) {
+            // End the fade and blur above the glass search row, including
+            // the usual soft extension. The safe-area reservation stays put.
+            extent=std::min(extent,*searchTop-origin.y);
+            extension=0;
+        }
+    }
     if(!finite(extent)||extent<=0)return result;
-    extent=std::min(extent,edge%2?size.width:size.height);
+    extent=std::min(extent,viewportExtent);
     const auto offset=scroll->layer()->presentationOrSelf()->bounds().origin;
-    // The current safe area includes device occlusion, containing bars and
-    // additional controller insets. Associated edge containers can extend it;
-    // neither style nor a reference device supplies an extra layout distance.
+    // Activation uses the actual occlusion. The vertical soft gradient
+    // extends into the content so it still filters at the chrome boundary.
     const NXFloat distances[]={offset.y+extent,offset.x+extent,
         content.height+extent-size.height-offset.y,content.width+extent-size.width-offset.x};
     const auto distance=distances[edge];if(!finite(distance)||distance<=0)return result;
     result.scroll=scroll;result.viewport={origin,size};result.safeExtent=extent;
     result.strength=std::clamp(distance/extent,0.f,1.f);
-    result.effectExtent=extent;
+    result.effectExtent=std::min(viewportExtent,extent+extension);
     result.visible=true;return result;
 }
 namespace {

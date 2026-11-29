@@ -1,4 +1,5 @@
 #include <UINavigationBar.h>
+#include <UISearchController.h>
 #include "UINavigationBarInternal.hpp"
 #include "NavigationItemAccess.hpp"
 #include "BarItemAccess.hpp"
@@ -60,6 +61,11 @@ constexpr auto animationOptions=UIViewAnimationOptions(curveEaseInOut|beginFromC
 // Keep transform decomposition invertible while the absorbed surface is
 // smaller than a raster pixel at every supported display scale.
 constexpr NXFloat collapsedLeadingScale=.0001f;
+
+std::shared_ptr<UIView> searchBarForItem(const std::shared_ptr<UINavigationItem>& item) {
+    const auto controller=item?item->searchController():nullptr;
+    return controller?controller->searchBarView():nullptr;
+}
 }
 UINavigationBar::UINavigationBar(NXRect frame):UIView(frame),_state(std::make_unique<Internal::NavigationBarState>()) {
     // Keep the blend reach within the resting inter-capsule gap. A larger
@@ -92,8 +98,9 @@ NXFloat Internal::NavigationBarAccess::inlineHeight(const UINavigationBar& bar) 
     return bar.traitCollection()&&bar.traitCollection()->verticalSizeClass()==UIUserInterfaceSizeClass::compact?44.f:54.f;
 }
 NXFloat Internal::NavigationBarAccess::minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item) {
-    if(!item||!item->searchController()||item->hidesSearchBarWhenScrolling())return 0;
-    return item->searchController()->searchBarView()->sizeThatFits({bar.bounds().width(),1000}).height;
+    const auto search=searchBarForItem(item);
+    if(!search||item->hidesSearchBarWhenScrolling())return 0;
+    return search->sizeThatFits({bar.bounds().width(),1000}).height;
 }
 NXFloat Internal::NavigationBarAccess::expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item) {
     auto& state=*bar._state;
@@ -102,8 +109,20 @@ NXFloat Internal::NavigationBarAccess::expandedAccessoryHeight(UINavigationBar& 
         state.largeTitleRowHeight=2*std::floor(state.largeTitleMeasure->sizeThatFits({10000,1000}).height/2)+12;
     }
     const auto large=requestsLargeTitle(bar,item)?state.largeTitleRowHeight:0.f;
-    const auto search=item&&item->searchController()?item->searchController()->searchBarView()->sizeThatFits({bar.bounds().width(),1000}).height:0.f;
-    return large+search;
+    const auto search=searchBarForItem(item);
+    return large+(search?search->sizeThatFits({bar.bounds().width(),1000}).height:0.f);
+}
+bool Internal::NavigationBarAccess::isSearchActive(const std::shared_ptr<UINavigationItem>& item) {
+    const auto search=item?std::dynamic_pointer_cast<UISearchController>(item->searchController()):nullptr;
+    return search&&search->isActive();
+}
+void Internal::NavigationBarAccess::updateSearchPresentation(UINavigationBar& bar,const UIView& search) {
+    auto& state=*bar._state;
+    if(state.searchBar.get()!=&search)return;
+    state.searchActive=isSearchActive(bar.topItem());
+    bar.setNeedsLayout();
+    if(state.metricsChanged)state.metricsChanged();
+    bar.layoutIfNeeded();
 }
 
 auto UINavigationBar::items() const -> std::vector<std::shared_ptr<UINavigationItem>> {return _state->items;}
@@ -279,6 +298,7 @@ void UINavigationBar::refresh(bool animated,int direction) {
         if(_state->customTitle){if(_state->customTitle.get()==this||isDescendantOf(_state->customTitle))throw std::invalid_argument("Title view forms a cycle");if(handoff<0)insertSubviewBelow(_state->customTitle,_state->glass);}
     }
     const auto oldTitle=_state->title;const auto oldTitleInk=_state->titleInk;
+    const auto oldSearch=_state->searchBar;
     if(handoff>=0&&_state->interactiveTitle) {
         // The gesture already owns both title carriers and their reveal mask.
         // Retain those exact animations on the content's reversible clock;
@@ -303,8 +323,17 @@ void UINavigationBar::refresh(bool animated,int direction) {
     const auto largeHeight=Internal::NavigationBarAccess::requestsLargeTitle(*this,top)?_state->largeTitleRowHeight:0.f;
     if(largeHeight>0)_state->accessories.rows.push_back({_state->largeTitleClip,largeHeight,0});
     _state->largeTitleClip->setHidden(largeHeight<=0);
-    const auto search=top&&top->searchController()?top->searchController()->searchBarView():nullptr;
-    if(_state->searchBar!=search){if(_state->searchBar)_state->searchBar->removeFromSuperview();_state->searchBar=search;if(search)addSubview(search);}
+    const auto search=searchBarForItem(top);
+    if(animate&&stackTransition) {
+        // The title carriers already share the screen's slide and reveal mask.
+        if(oldSearch&&oldSearch!=search&&oldSearch->superview().lock()!=oldTitleInk)oldTitleInk->addSubview(oldSearch);
+        if(search&&search->superview().lock()!=_state->titleInk)_state->titleInk->addSubview(search);
+    }else {
+        if(oldSearch&&oldSearch!=search)oldSearch->removeFromSuperview();
+        if(search&&search->superview().lock().get()!=this)addSubview(search);
+    }
+    _state->searchBar=search;
+    _state->searchActive=Internal::NavigationBarAccess::isSearchActive(top);
     if(search){const auto height=search->sizeThatFits({bounds().width(),1000}).height;_state->accessories.rows.push_back({search,height,top->hidesSearchBarWhenScrolling()?0.f:height});}
     _state->title->setHidden(bool(_state->customTitle));
     const bool nextBack=!_state->left.buttons.empty()&&_state->left.buttons.front()->back;
@@ -319,7 +348,7 @@ void UINavigationBar::refresh(bool animated,int direction) {
             for(const auto& group:side->groups){group.view->layer()->removeAllAnimations();group.view->setAlpha(1);group.view->setTransform(NXAffineTransform::identity);}
             for(const auto& button:side->buttons){button->control->layer()->removeAllAnimations();button->ink->layer()->removeAllAnimations();button->ink->setAlpha(1);}
         }
-        _state->title->layer()->removeAllAnimations();_state->title->setAlpha(1);_state->title->setTransform(NXAffineTransform::identity);
+        _state->title->layer()->removeAllAnimations();_state->title->setAlpha(_state->searchActive?0:1);_state->title->setTransform(NXAffineTransform::identity);
         _state->titleInk->layer()->removeAllAnimations();_state->titleInk->setAlpha(1);_state->titleInk->setTransform(NXAffineTransform::identity);
         setNeedsLayout();return;
     }
@@ -362,7 +391,7 @@ void UINavigationBar::refresh(bool animated,int direction) {
     retirement->animationGroup=new_shared<UIViewAnimationGroup>(animationOptions,[weak,generation,retiring](bool){for(const auto& view:retiring)view->removeFromSuperview();if(const auto bar=weak.lock();bar&&bar->_state->generation==generation)bar->_state->transitioning=false;});
     _state->glass->layer()->add(retirement,"navigationRetirement");
     if(stackTransition) {
-        _state->title->setAlpha(1);_state->title->setTransform(NXAffineTransform::identity);_state->title->setFrame(titleTarget);
+        _state->title->setAlpha(_state->searchActive?0:1);_state->title->setTransform(NXAffineTransform::identity);_state->title->setFrame(titleTarget);
         if(handoff<0) {
             const auto width=bounds().width();
             const auto incoming=NXAffineTransform::translationBy(direction<0?-width*.3f:width,0);
@@ -386,9 +415,16 @@ void UINavigationBar::refresh(bool animated,int direction) {
             auto wipe=Internal::navigationAnimation("bounds");wipe->duration=Internal::navigationContentDuration;wipe->fromValue=NXRect{0,0,direction<0?width*.3f:width,height};wipe->toValue=NXRect{0,0,direction<0?width:width*.3f,height};wipe->timingFunction=new_shared<CAMediaTimingFunction>([](double fraction){return fraction>=1?1.:Internal::navigationContentProgress(fraction*Internal::navigationContentDuration);});clipped->layer()->add(wipe,"bounds");
         }
         auto gate=Internal::navigationAnimation("opacity");gate->fromValue=1.f;gate->toValue=1.f;gate->duration=Internal::navigationContentDuration;
-        gate->animationGroup=new_shared<UIViewAnimationGroup>(animationOptions,[weak,generation](bool){if(const auto bar=weak.lock();bar&&bar->_state->generation==generation)bar->_state->transitioning=false;});_state->titleInk->layer()->add(gate,"navigationInputGate");
+        gate->animationGroup=new_shared<UIViewAnimationGroup>(animationOptions,[weak,generation,handoff](bool){
+            if(const auto bar=weak.lock();bar&&bar->_state->generation==generation) {
+                bar->_state->transitioning=false;
+                // Return search above the glass so its normal hit testing resumes.
+                const auto search=bar->_state->searchBar;
+                if(handoff<0&&search&&search->superview().lock()==bar->_state->titleInk)bar->addSubview(search);
+            }
+        });_state->titleInk->layer()->add(gate,"navigationInputGate");
     } else {
-        UIView::animate(.35,0,animationOptions,[&]{_state->title->setFrame(titleTarget);_state->title->setTransform(NXAffineTransform::identity);_state->title->setAlpha(1);if(oldTitle!=_state->title)oldTitleInk->setAlpha(0);},[weak,generation](bool){if(const auto bar=weak.lock();bar&&bar->_state->generation==generation)bar->_state->transitioning=false;});
+        UIView::animate(.35,0,animationOptions,[&]{_state->title->setFrame(titleTarget);_state->title->setTransform(NXAffineTransform::identity);_state->title->setAlpha(_state->searchActive?0:1);if(oldTitle!=_state->title)oldTitleInk->setAlpha(0);},[weak,generation](bool){if(const auto bar=weak.lock();bar&&bar->_state->generation==generation)bar->_state->transitioning=false;});
     }
     for(const auto& ink:outgoingInk){
         const auto control=ink->superview().lock();const bool supplemental=leadingChange&&control&&before.contains(control)&&before.at(control).frame.midX()>60&&before.at(control).frame.midX()<bounds().width()*.5f;
@@ -507,11 +543,22 @@ void UINavigationBar::refresh(bool animated,int direction) {
 }
 void UINavigationBar::arrange() {
     if(!_state)return;auto& s=*_state;const auto size=bounds().size;const auto safe=safeAreaInsets();s.glass->setFrame(bounds());
-    // During a transition the bar may already have the destination's shorter
-    // model bounds while this carrier still displays the outgoing large row.
-    // Keep its content extent independent of that reservation. In particular,
-    // a retained interactive reveal mask must not clip the next pop's title.
-    s.titleInk->setFrame({0,0,size.width,std::max(size.height,Internal::NavigationBarAccess::inlineHeight(*this)+s.accessories.visibleHeight(s.accessoryOffset))});
+    const auto inlineHeight=Internal::NavigationBarAccess::inlineHeight(*this);
+    s.glass->setAlpha(s.searchActive?0:1);
+    if(s.largeTitleClip) {
+        if(s.searchActive)s.largeTitleClip->setAlpha(0);
+        const auto travel=s.searchActive?-(inlineHeight+s.largeTitleClip->bounds().height()):0.f;
+        s.largeTitleClip->setTransform(NXAffineTransform::translationBy(0,travel));
+    }
+    const auto accessoryHeight=s.searchActive?0.f:s.accessories.visibleHeight(s.accessoryOffset);
+    // The moving title carrier must include all of its own visible rows.
+    s.titleInk->setFrame({0,0,size.width,std::max(size.height,inlineHeight+accessoryHeight)});
+    if(s.searchActive&&s.searchBar) {
+        s.title->setAlpha(0);
+        if(s.customTitle)s.customTitle->setAlpha(0);
+        s.searchBar->setFrame({0,0,size.width,inlineHeight});
+        return;
+    }
     const auto margin=16.f,available=std::max(0.f,size.width-safe.left-safe.right-2*margin);
     auto layoutSide=[&](Internal::NavigationSide& side,bool right,NXFloat budget) {
         NXFloat used=0;
@@ -549,10 +596,11 @@ void UINavigationBar::arrange() {
     // otherwise it centers the title, shifting only to clear leading content.
     const auto centered=std::clamp((size.width-titleWidth)*.5f,titleLeft,std::max(titleLeft,titleRight-titleWidth));
     s.title->setFrame({trailingCount>=3?titleLeft:centered,0,titleWidth,44});
-    s.accessories.arrange(size.width,Internal::NavigationBarAccess::inlineHeight(*this),s.accessoryOffset);
+    s.accessories.arrange(size.width,inlineHeight,s.accessoryOffset);
+    if(s.largeTitleClip)s.largeTitleClip->setAlpha(s.largeTitleClip->bounds().height()>0?1:0);
     if(s.largeTitle&&s.largeTitleClip&&!s.largeTitleClip->isHidden()) {
         const auto expanded=s.largeTitleRowHeight;
-        const auto consumed=std::clamp(s.accessoryOffset,0.f,expanded);
+        const auto consumed=std::clamp(expanded-s.largeTitleClip->bounds().height(),0.f,expanded);
         const auto width=std::max(0.f,size.width-safe.left-safe.right-2*margin);
         if(s.largeTitleFittedWidth!=width) {
             s.largeTitleFittedWidth=width;s.largeTitle->setText(s.largeTitleSource);
@@ -588,7 +636,7 @@ bool UINavigationBar::applyXMLAttribute(const std::string& name,const std::strin
 void UINavigationBar::layoutSubviews(){UIView::layoutSubviews();arrange();}
 void UINavigationBar::tintColorDidChange(){UIView::tintColorDidChange();if(_state)refresh();}
 void UINavigationBar::traitCollectionDidChange(std::shared_ptr<UITraitCollection> previous){UIView::traitCollectionDidChange(std::move(previous));if(_state)refresh();}
-NXSize UINavigationBar::sizeThatFits(NXSize size){return {std::max(0.f,size.width),Internal::NavigationBarAccess::inlineHeight(*this)+_state->accessories.visibleHeight(_state->accessoryOffset)};}
+NXSize UINavigationBar::sizeThatFits(NXSize size){return {std::max(0.f,size.width),Internal::NavigationBarAccess::inlineHeight(*this)+(_state->searchActive?0.f:_state->accessories.visibleHeight(_state->accessoryOffset))};}
 bool UINavigationBar::point(NXPoint p,UIEvent*) {return bounds().contains(p)&&bool(topItem());}
 std::vector<std::shared_ptr<UIFocusEnvironment>> UINavigationBar::preferredFocusEnvironments(){std::vector<std::shared_ptr<UIFocusEnvironment>> views;for(const auto* side:{&_state->left,&_state->right})for(const auto& entry:side->buttons)if(entry->control->canBecomeFocused())views.push_back(entry->control);return views;}
 
@@ -627,7 +675,17 @@ void Internal::NavigationBarAccess::beginInteractivePop(UINavigationBar& bar,std
     // Its source metadata is unchanged; no target styling is installed yet.
     bar.refresh(false);
     auto measure=new_shared<UINavigationBar>(bar.bounds());std::map<const UIBarButtonItem*,std::shared_ptr<UIBarButtonItem>> originals;
-    std::vector<std::shared_ptr<UINavigationItem>> copies;for(const auto& item:items)copies.push_back(previewItem(item,originals));measure->setPrefersLargeTitles(bar.prefersLargeTitles());measure->setItems(std::move(copies));measure->_state->accessoryOffset=accessoryOffset;measure->layoutIfNeeded();
+    std::vector<std::shared_ptr<UINavigationItem>> copies;for(const auto& item:items)copies.push_back(previewItem(item,originals));measure->setPrefersLargeTitles(bar.prefersLargeTitles());measure->setItems(std::move(copies));
+    const auto targetSearch=searchBarForItem(items.back());
+    const auto targetSearchActive=isSearchActive(items.back());
+    std::shared_ptr<UIView> searchSlot;
+    if(targetSearch) {
+        // Measure the destination row without moving the live search control.
+        searchSlot=new_shared<UIView>();
+        const auto height=targetSearch->sizeThatFits({bar.bounds().width(),1000}).height;
+        measure->_state->accessories.rows.push_back({searchSlot,height,items.back()->hidesSearchBarWhenScrolling()?0.f:height});
+    }
+    measure->_state->accessoryOffset=accessoryOffset;measure->layoutIfNeeded();
     for(auto* side:{&measure->_state->left,&measure->_state->right})for(const auto& button:side->buttons)if(const auto found=originals.find(button->item.get());found!=originals.end())button->item=found->second;
     const auto& destination=*measure->_state;
     for(const auto& pair:{std::pair{&s.left,&destination.left},std::pair{&s.right,&destination.right}}) {
@@ -672,16 +730,21 @@ void Internal::NavigationBarAccess::beginInteractivePop(UINavigationBar& bar,std
     auto incoming=new_shared<Internal::NavigationInkView>();incoming->setUserInteractionEnabled(false);incoming->setFrame(bar.bounds());incoming->setClipsToBounds(true);
     auto title=new_shared<UILabel>();title->setText(bar.topItem()?bar.topItem()->title():"");title->setFontSize(17);title->setFontWeight(600);title->setTextAlignment(NSTextAlignment::center);title->setFrame(destination.title->frame());incoming->addSubview(title);
     s.interactiveLargeTitle.reset();s.interactiveLargeTitleClip.reset();
-    title->setHidden(destination.title->isHidden());title->setAlpha(destination.title->alpha());
-    if(destination.largeTitleClip&&!destination.largeTitleClip->isHidden()) {
+    title->setHidden(targetSearchActive||destination.title->isHidden());title->setAlpha(destination.title->alpha());
+    if(!targetSearchActive&&destination.largeTitleClip&&!destination.largeTitleClip->isHidden()) {
         auto clip=new_shared<UIView>(destination.largeTitleClip->frame());clip->setClipsToBounds(true);clip->setUserInteractionEnabled(false);
         auto large=new_shared<UILabel>();large->setFontSize(34);large->setFontWeight(700);large->setText(destination.largeTitle->text());large->setFrame(destination.largeTitle->frame());large->setUserInteractionEnabled(false);
         clip->addSubview(large);incoming->addSubview(clip);s.interactiveLargeTitle=large;s.interactiveLargeTitleClip=clip;
     }
     const auto targetCustom=bar.topItem()?bar.topItem()->titleView():nullptr;
-    if(targetCustom){title->setHidden(true);if(targetCustom!=s.customTitle){incoming->addSubview(targetCustom);targetCustom->setFrame(destination.customTitle->frame());}}
+    if(targetCustom){title->setHidden(true);if(!targetSearchActive&&targetCustom!=s.customTitle){incoming->addSubview(targetCustom);targetCustom->setFrame(destination.customTitle->frame());}}
     bar.insertSubviewBelow(incoming,s.titleInk);s.interactiveTitle=incoming;s.interactiveTitleLabel=title;
-    const auto width=bar.bounds().width(),height=std::max(bar.bounds().height(),inlineHeight(bar)+destination.accessories.visibleHeight(accessoryOffset));
+    if(s.searchBar&&s.searchBar!=targetSearch)s.titleInk->addSubview(s.searchBar);
+    if(targetSearch) {
+        incoming->addSubview(targetSearch);
+        targetSearch->setFrame(targetSearchActive?NXRect{0,0,bar.bounds().width(),inlineHeight(bar)}:searchSlot->frame());
+    }
+    const auto width=bar.bounds().width(),height=std::max(bar.bounds().height(),inlineHeight(bar)+(targetSearchActive?0.f:destination.accessories.visibleHeight(accessoryOffset)));
     UIView::performWithoutAnimation([&]{incoming->layer()->setAnchorPoint({0,0});incoming->layer()->setPosition({0,0});});
     interactiveProperty(incoming,"transform",NXTransform3DMakeAffineTransform(NXAffineTransform::translationBy(-width*.3f,0)),NXTransform3D::identity,span);
     interactiveProperty(incoming,"bounds",NXRect{0,0,width*.3f,height},NXRect{0,0,width,height},span);
@@ -707,4 +770,5 @@ void Internal::NavigationBarAccess::finishInteractivePop(UINavigationBar& bar) {
     // At rest, restore the ordinary titleView hierarchy without changing the
     // application's transform or frame. The visible carrier is at identity.
     if(s.customTitle&&s.customTitle->superview().lock()==s.titleInk)bar.insertSubviewBelow(s.customTitle,s.glass);
+    if(s.searchBar&&s.searchBar->superview().lock()==s.titleInk)bar.addSubview(s.searchBar);
 }

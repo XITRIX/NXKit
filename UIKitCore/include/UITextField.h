@@ -69,7 +69,9 @@ private:
   UIColor _textColor = UIColor::label;
   SDL_Window *_window = nullptr;
   bool _editing = false;
+  unsigned _caretBlinkGeneration = 0;
   void updateText();
+  void scheduleCaretBlink(unsigned generation);
 
 protected:
   void interactionDidBecomeUnavailable() override {

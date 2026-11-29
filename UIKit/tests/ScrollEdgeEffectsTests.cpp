@@ -23,8 +23,9 @@ void states() {
     scroll->setContentOffset({-safe.left,-safe.top},false);
     expect(!edge(scene,0).visible&&!edge(scene,1).visible,"resting top and leading edges are inactive");
     scroll->setContentOffset({-safe.left,1-safe.top},false);
-    expect(edge(scene,0).visible&&edge(scene,0).strength>0&&edge(scene,0).strength<1,
-        "entering the current safe area begins a gradual edge response");
+    const auto entering=edge(scene,0);
+    expect(entering.visible&&std::abs(entering.strength-1/safe.top)<.001f,
+        "the first point of occlusion activates the soft effect using the safe area");
     scroll->setContentOffset({120,180},false);
     expect(edge(scene,0).visible&&edge(scene,0).style==UIScrollEdgeEffectStyle::soft
         &&!edge(scene,2).visible&&edge(scene,2).style==UIScrollEdgeEffectStyle::none,
@@ -55,11 +56,12 @@ void liveGeometry(const std::shared_ptr<Context>& context) {
         for(const auto style:{UIScrollEdgeEffectStyle::automatic,UIScrollEdgeEffectStyle::soft,UIScrollEdgeEffectStyle::hard}) {
             scroll->topEdgeEffect()->setStyle(style);scroll->bottomEdgeEffect()->setStyle(style);
             const auto top=edge(scene,0),bottom=edge(scene,2);
-            expect(top.visible&&top.safeExtent==safe.top&&top.effectExtent==safe.top,
-                label+": top pocket follows the scroll view safe area in every style");
+            const auto padding=style==UIScrollEdgeEffectStyle::hard?0.f:12.f;
+            expect(top.visible&&top.safeExtent==safe.top&&top.effectExtent==safe.top+padding,
+                label+": top pocket follows live occlusion with an extra 12 points for soft rendering");
             expect(style==UIScrollEdgeEffectStyle::automatic
                 ? !bottom.visible&&bottom.style==UIScrollEdgeEffectStyle::none
-                : bottom.visible&&bottom.safeExtent==safe.bottom&&bottom.effectExtent==safe.bottom,
+                : bottom.visible&&bottom.safeExtent==safe.bottom&&bottom.effectExtent==safe.bottom+padding,
                 label+": automatic bottom is none; explicit bottom styles follow the live safe area");
         }
     };
@@ -100,17 +102,20 @@ void associatedContainerGeometry() {
     }
     settle(scene.window);
     for(int index=0;index<4;++index) {
-        expect(edge(scene,index).visible&&edge(scene,index).effectExtent==150,
+        const auto padding=index%2?0.f:12.f;
+        expect(edge(scene,index).visible&&edge(scene,index).safeExtent==150&&edge(scene,index).effectExtent==150+padding,
             "each associated edge container supplies its actual bounds");
         containers[index]->setFrame(bandRect(Internal::ScrollPocketSnapshot{.viewport={{},size},.effectExtent=200,.visible=true},index));
-        expect(edge(scene,index).effectExtent==200,"moving an attached container updates the existing pocket");
+        expect(edge(scene,index).safeExtent==200&&edge(scene,index).effectExtent==200+padding,
+            "moving an attached container updates the existing pocket");
         containers[index]->setFrame(bandRect(Internal::ScrollPocketSnapshot{.viewport={{},size},.effectExtent=1,.visible=true},index));
         const auto safe=scroll->safeAreaInsets();const NXFloat extents[]={safe.top,safe.left,safe.bottom,safe.right};
-        expect(edge(scene,index).effectExtent==extents[index],"small chrome cannot shrink an existing safe-area pocket");
+        expect(edge(scene,index).safeExtent==extents[index]&&edge(scene,index).effectExtent==extents[index]+padding,
+            "small chrome cannot shrink an existing safe-area pocket");
         containers[index]->setFrame(bandRect(Internal::ScrollPocketSnapshot{.viewport={{},size},.effectExtent=2000,.visible=true},index));
         expect(edge(scene,index).effectExtent==(index%2?size.width:size.height),"pocket extent is clipped to its viewport");
         containers[index]->removeFromSuperview();
-        expect(index%2?!edge(scene,index).visible:edge(scene,index).effectExtent==extents[index],
+        expect(index%2?!edge(scene,index).visible:edge(scene,index).effectExtent==extents[index]+padding,
             "removing attached chrome clears its contribution");
     }
 }
@@ -146,6 +151,39 @@ double difference(const SkBitmap& a,const SkBitmap& b,NXRect points,NXFloat scal
     double result=0;std::size_t count=0;
     for(int y=std::lround(points.minY()*scale);y<std::lround(points.maxY()*scale);++y)for(int x=std::lround(points.minX()*scale);x<std::lround(points.maxX()*scale);++x){const auto p=a.getColor(x,y),q=b.getColor(x,y);result+=std::abs(int(SkColorGetR(p))-int(SkColorGetR(q)))+std::abs(int(SkColorGetG(p))-int(SkColorGetG(q)))+std::abs(int(SkColorGetB(p))-int(SkColorGetB(q)));++count;}
     return result/(3*count);
+}
+void activeSearchExcludesSoftPocket() {
+    Scene scene;
+    const auto scroll=scene.screen->scroll;
+    const auto search=new_shared<UISearchController>();
+    scene.screen->navigationItem()->setSearchController(search);
+    search->setActive(true);
+    settle(scene.window);
+    scroll->setContentOffset({120,180},false);
+    const auto bar=scene.navigation->navigationBar();
+    const auto barTop=bar->convertToView(bar->bounds().origin,scene.window).y;
+    const auto active=edge(scene,0);
+    expect(active.visible&&active.effectExtent==barTop&&
+           scroll->safeAreaInsets().top==barTop+bar->bounds().height(),
+        "active search keeps the full scroll inset and ends the soft pocket above the search row");
+
+    // Compare the pixels behind search with its own glass out of the render.
+    bar->setAlpha(0);
+    const auto withPocket=render(scene.window);
+    scroll->topEdgeEffect()->setHidden(true);
+    const auto withoutPocket=render(scene.window);
+    expect(difference(withPocket,withoutPocket,{30,10,340,30})>1,
+        "active search keeps soft filtering in the status bar area");
+    expect(difference(withPocket,withoutPocket,{30,barTop,340,bar->bounds().height()})==0,
+        "the active search row has neither scroll-pocket blur nor fade beneath it");
+    scroll->topEdgeEffect()->setHidden(false);
+    bar->setAlpha(1);
+
+    search->setActive(false);
+    settle(scene.window);
+    const auto dismissed=edge(scene,0);
+    expect(dismissed.visible&&dismissed.effectExtent==scroll->safeAreaInsets().top+12,
+        "dismissing search restores the full top soft pocket");
 }
 void noneDisablesRendering(const std::shared_ptr<Context>& context) {
     for(bool dark:{false,true}) {
@@ -287,11 +325,11 @@ void mountedMaskTracksSafeArea() {
     auto red=new_shared<UIView>(NXRect{{},scroll->contentSize()});red->setBackgroundColor(UIColor::red);scroll->addSubview(red);
     scroll->setContentOffset({120,180},false);
     scene.screen->view()->superview().lock()->subviews().back()->setHidden(true);
-    const auto originalExtent=scroll->safeAreaInsets().top;
-    const int x=80,y=std::lround((originalExtent+1)*2);
+    const auto original=edge(scene,0);
+    const int x=80,y=std::lround((original.effectExtent+1)*2);
     const auto initial=render(scene.window).getColor(x,y);
     expect(SkColorGetG(initial)==0,"content beyond the current safe-area pocket remains unfaded");
-    scene.screen->setAdditionalSafeAreaInsets({originalExtent,32,0,32});
+    scene.screen->setAdditionalSafeAreaInsets({original.safeExtent,32,0,32});
     const auto expanded=render(scene.window).getColor(x,y);
     expect(SkColorGetG(expanded)>SkColorGetG(initial)+50,
         "the mounted content mask expands when attached UI enlarges the safe area");
@@ -323,6 +361,9 @@ void strongerPocketBlur() {
     };
     expect(contrast(fadeOnly,40)>90&&contrast(blurred,40)<10,
         "outer ScrollPocket blur strongly smooths two-point detail rather than merely fading it");
+    const auto chromeBoundary=std::lround(edge(scene,0).safeExtent*2);
+    expect(contrast(blurred,chromeBoundary)<contrast(fadeOnly,chromeBoundary)*.65,
+        "soft blur obscures high-contrast detail at the live chrome boundary");
     expect(difference(fadeOnly,blurred,{40,edge(scene,0).effectExtent+1,80,30})<.5,
         "ScrollPocket blur leaves content beyond its inner boundary sharp");
 }
@@ -395,10 +436,9 @@ void titleBandBlur(const std::shared_ptr<Context>& context) {
         };
         const auto outer=variance(edge(scene,0).effectExtent*.25f),title=variance(titleY);
         const auto label=std::to_string(scale)+"x "+(dark?"dark":"light");
-        // A title must have substantial blur behind it before the outer edge
-        // reaches its maximum. Check the mounted bar's actual center, rather
-        // than selecting a convenient point in the implementation's gradient.
-        expect(title/outer>.40&&title/outer<.85,
+        // The extended gradient retains most of the outer blur at the
+        // mounted title center, with room for the kernel to narrow.
+        expect(title/outer>.74&&title/outer<.88,
             "title-band kernel suppresses readable detail while retaining progression ("+label+", variance ratio="+std::to_string(title/outer)+")");
         expect(std::abs(outer/(scale*scale)-16)<2,
             "earlier blur onset retains the four-point maximum kernel ("+label+")");
@@ -518,7 +558,7 @@ void traits(const std::shared_ptr<Context>& context) {
 }
 int main(){
     auto context=std::make_shared<Context>();SkiaCtx::_main=context;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
-    states();noneDisablesRendering(context);liveGeometry(context);associatedContainerGeometry();selection();screenOwnership();runtimeSelectionMatchesInitialSelection();runtimeHierarchyMatchesInitialDiscovery();variableBlur();sparseContentHasNoInnerBoundaryMatte();contentCallbacksRunOncePerFrame();constantPocketMask(context);mountedMaskTracksSafeArea();strongerPocketBlur();pocketKernelNarrowsWithGradient();pocketFadeHasSoftTail(context);titleBandBlur(context);progressiveKernelProfile();kernelReferenceImages();adaptiveGlassKeepsLiveBackdropObservation();traits(context);
+    states();noneDisablesRendering(context);liveGeometry(context);associatedContainerGeometry();selection();screenOwnership();runtimeSelectionMatchesInitialSelection();runtimeHierarchyMatchesInitialDiscovery();variableBlur();sparseContentHasNoInnerBoundaryMatte();contentCallbacksRunOncePerFrame();constantPocketMask(context);mountedMaskTracksSafeArea();strongerPocketBlur();pocketKernelNarrowsWithGradient();pocketFadeHasSoftTail(context);titleBandBlur(context);activeSearchExcludesSoftPocket();progressiveKernelProfile();kernelReferenceImages();adaptiveGlassKeepsLiveBackdropObservation();traits(context);
     UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Scroll edge effects: "<<checks<<" checks passed\n";return failures?1:0;
 }

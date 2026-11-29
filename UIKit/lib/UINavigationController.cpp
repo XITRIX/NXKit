@@ -95,7 +95,7 @@ struct UINavigationController::ScrollLayout {
         std::weak_ptr<UIViewController> controller;
         std::weak_ptr<UIScrollView> scroll;
         NXFloat range=0,visible=0,referenceInset=0;
-        bool ready=false;
+        bool ready=false,searching=false;
     };
     std::list<Screen> screens;
     std::weak_ptr<UIScrollView> observed;
@@ -273,7 +273,7 @@ void UINavigationController::layout(bool scrolling) {
             const auto weak=weak_from_base<UINavigationController>();
             Internal::ScrollViewContainerAccess::observe(*scroll,shared_from_this(),[weak]{if(const auto self=weak.lock();self&&!self->_interactive)self->layout(true);},
                 [weak](NXPoint velocity,NXPoint& target,NXPoint& settlingRate) {
-                    const auto self=weak.lock();if(!self||self->_barHidden||self->_interactive||!self->_displayed)return;
+                    const auto self=weak.lock();if(!self||self->_barHidden||self->_interactive||!self->_displayed||Internal::NavigationBarAccess::state(*self->_bar).searchActive)return;
                     auto& screen=self->_scrollLayout->screen(self->_displayed);
                     if(!screen.ready||screen.range<=0)return;
                     const auto proposed=target.y;
@@ -285,7 +285,7 @@ void UINavigationController::layout(bool scrolling) {
                         settlingRate.y=target.y<scroll->contentOffset().y?12.1f:16.8f;
                     }
                 },[weak](NXRect& limits) {
-                    const auto self=weak.lock();if(!self||self->_barHidden||!self->_displayed)return;
+                    const auto self=weak.lock();if(!self||self->_barHidden||!self->_displayed||Internal::NavigationBarAccess::state(*self->_bar).searchActive)return;
                     const auto& screen=self->_scrollLayout->screen(self->_displayed);
                     if(!screen.ready||screen.range<=0)return;
                     const auto maximum=limits.maxY();limits.origin.y=std::min(limits.minY(),-screen.referenceInset);
@@ -300,6 +300,9 @@ void UINavigationController::layout(bool scrolling) {
     const auto children=_controllers;
     for(const auto& child:children) {
         auto& screen=_scrollLayout->screen(child);
+        const bool searching=Internal::NavigationBarAccess::isSearchActive(child->navigationItem());
+        const bool searchChanged=screen.searching!=searching;
+        screen.searching=searching;
         const auto range=_barHidden?0:Internal::NavigationBarAccess::expandedAccessoryHeight(*_bar,child->navigationItem());
         const bool changed=screen.range!=range;
         auto childScroll=child->viewIsLoaded()?Internal::ViewControllerContentScrollAccess::resolvedContentScrollView(*child,NSDirectionalRectEdge::top):nullptr;
@@ -309,32 +312,46 @@ void UINavigationController::layout(bool scrolling) {
             screen.range=range;screen.visible=scrolled?0:range;screen.ready=scrolled;
             if(scrolled)screen.referenceInset=childScroll->adjustedContentInset().top+range;
         }
-        if(screen.ready&&childScroll&&child==selected&&!_interactive) {
-            screen.referenceInset=childScroll->adjustedContentInset().top+screen.range-screen.visible;
-            screen.visible=screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,std::max(0.f,screen.range-Internal::NavigationBarAccess::minimumAccessoryHeight(*_bar,child->navigationItem())));
+        bool preserveSearchOffset=false;
+        if(screen.ready&&childScroll&&child==selected&&!searching) {
+            const auto inset=childScroll->adjustedContentInset().top;
+            const auto offset=childScroll->contentOffset().y;
+            const auto minimum=Internal::NavigationBarAccess::minimumAccessoryHeight(*_bar,child->navigationItem());
+            if(searchChanged) {
+                // Dismiss to the inline bar after any scroll away from the
+                // active search's adjusted top. Only expand at the top.
+                preserveSearchOffset=offset>-inset;
+                screen.visible=preserveSearchOffset?minimum:screen.range;
+            } else {
+                screen.referenceInset=inset+screen.range-screen.visible;
+                screen.visible=screen.range-std::clamp(offset+screen.referenceInset,0.f,std::max(0.f,screen.range-minimum));
+            }
         }
         const auto update=[&]{
-            Internal::ViewControllerContainerAccess::setChildSafeAreaInsets(shared_from_this(),child,{_barHidden?grabberInset:grabberInset+inlineHeight+screen.visible,0,0,0});
+            Internal::ViewControllerContainerAccess::setChildSafeAreaInsets(shared_from_this(),child,{_barHidden?grabberInset:grabberInset+inlineHeight+(searching?0.f:screen.visible),0,0,0});
             if(child->viewIsLoaded()&&child->view()->superview().lock()) {
                 child->view()->setFrame(_content->bounds());child->view()->layoutIfNeeded();
             }
         };
-        if(childScroll&&screen.ready&&!changed&&scrolling&&child==selected)Internal::ScrollViewContainerAccess::updateInsets(*childScroll,update);
+        if(preserveSearchOffset||(childScroll&&screen.ready&&!changed&&!searchChanged&&scrolling&&child==selected))
+            Internal::ScrollViewContainerAccess::updateInsets(*childScroll,update);
         else update();
+        if(preserveSearchOffset)
+            screen.referenceInset=childScroll->adjustedContentInset().top+screen.range-screen.visible;
         if(_displayed!=selected){view()->setNeedsLayout();return;}
         // A zero-sized collection can still expose provisional content/insets
         // from offscreen self-sizing. It has no user scroll position yet.
         if(childScroll&&!screen.ready&&child->view()->superview().lock()&&childScroll->bounds().width()>0&&childScroll->bounds().height()>0) {
             screen.referenceInset=childScroll->adjustedContentInset().top;
             screen.ready=true;
-            const auto visible=screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,screen.range);
+            const auto visible=searching?screen.range:screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,screen.range);
             if(screen.visible!=visible){screen.visible=visible;Internal::ScrollViewContainerAccess::updateInsets(*childScroll,update);}
         }
-        if(child==selected)selectedVisible=screen.visible;
+        if(child==selected)selectedVisible=searching?0.f:screen.visible;
     }
     if(selected) {
         const auto& screen=_scrollLayout->screen(selected);
-        Internal::NavigationBarAccess::setAccessoryOffset(*_bar,screen.range-selectedVisible);
+        Internal::NavigationBarAccess::setAccessoryOffset(*_bar,screen.range-screen.visible);
     }
     const auto height=inlineHeight+selectedVisible;
     _bar->setFrame({bounds.origin.x,_barHidden?-height:bounds.origin.y+safe.top+grabberInset,bounds.width(),height});_bar->setHidden(_barHidden);
@@ -393,7 +410,7 @@ void UINavigationController::beginInteractivePop() {
     auto& targetMetrics=_scrollLayout->screen(state.target);
     if(!targetMetrics.ready) {targetMetrics.range=Internal::NavigationBarAccess::expandedAccessoryHeight(*_bar,state.target->navigationItem());targetMetrics.visible=targetMetrics.range;}
     Internal::NavigationBarAccess::beginInteractivePop(*_bar,std::move(items),interactiveSpan,targetMetrics.range-targetMetrics.visible);
-    const auto newHeight=Internal::NavigationBarAccess::inlineHeight(*_bar)+targetMetrics.visible;
+    const auto newHeight=Internal::NavigationBarAccess::inlineHeight(*_bar)+(Internal::NavigationBarAccess::isSearchActive(state.target->navigationItem())?0.f:targetMetrics.visible);
     UIView::performWithoutAnimation([&]{_bar->setFrame({oldBarFrame.minX(),oldBarFrame.minY(),oldBarFrame.width(),newHeight});});
     const auto barLinear=new_shared<CAMediaTimingFunction>([](double f){return f;});
     for(const auto* key:{"bounds","position"}) {

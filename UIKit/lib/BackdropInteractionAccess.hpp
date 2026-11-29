@@ -8,6 +8,11 @@ namespace NXKit::Internal {
 // Rendering and spring ownership remain with the shared interactive material.
 class BackdropInteractionAccess {
 public:
+    // An ink sibling can receive touches while the material participates in
+    // a shared backdrop pass outside the ink's clipping boundary.
+    static void observeTouchesWithin(BackdropEffectView& material, UIView& host) {
+        material._observeTouchesWithin(host);
+    }
     static void setControlManaged(BackdropEffectView& view, bool managed) {
         view._setControlManagedInteraction(managed);
     }

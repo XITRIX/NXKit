@@ -1,4 +1,5 @@
 #include <SDL3/SDL_keyboard.h>
+#include <DispatchQueue.h>
 #include <UITextField.h>
 #include <algorithm>
 #include <tools/IBTools.h>
@@ -9,6 +10,7 @@ UITextField::UITextField(NXRect frame)
   _label->setUserInteractionEnabled(false);
   _caret->setUserInteractionEnabled(false);
   _caret->setBackgroundColor(UIColor::tint);
+  _caret->layer()->setCornerRadius(1);
   _caret->setHidden(true);
   addSubview(_label);
   addSubview(_caret);
@@ -38,7 +40,19 @@ void UITextField::updateText() {
     _label->setTextColor(value.empty() ? UIColor::placeholderText : _textColor);
   }
   _caret->setHidden(!_editing);
+  ++_caretBlinkGeneration;
+  if (_editing)
+    scheduleCaretBlink(_caretBlinkGeneration);
   setNeedsLayout();
+}
+void UITextField::scheduleCaretBlink(unsigned generation) {
+  DispatchQueue::main()->asyncAfter(.5, [weak = weak_from_base<UITextField>(), generation] {
+    const auto field = weak.lock();
+    if (!field || field->_caretBlinkGeneration != generation)
+      return;
+    field->_caret->setHidden(!field->_caret->isHidden());
+    field->scheduleCaretBlink(generation);
+  });
 }
 bool UITextField::becomeFirstResponder() {
   if (isFirstResponder())
@@ -105,10 +119,12 @@ void UITextField::insertReturn() {
 void UITextField::layoutSubviews() {
   UIControl::layoutSubviews();
   _label->setFrame(bounds());
-  auto caretX = std::min(bounds().width() - 1,
-                         _label->sizeThatFits({100000, 1000}).width);
+  constexpr NXFloat caretWidth = 2;
+  const auto textWidth = _text.empty() && _marked.empty()
+      ? 0.f : _label->sizeThatFits({100000, 1000}).width;
+  const auto caretX = std::min(bounds().width() - caretWidth, textWidth);
   _caret->setFrame({std::max(0.f, caretX),
-                    std::max(0.f, (bounds().height() - 22) / 2), 1.5f, 22});
+                    std::max(0.f, (bounds().height() - 22) / 2), caretWidth, 22});
 }
 NXSize UITextField::sizeThatFits(NXSize size) {
   auto measured = _label->sizeThatFits(size);

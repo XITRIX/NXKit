@@ -44,6 +44,7 @@ struct NavigationBarState {
     std::shared_ptr<UIView> largeTitleClip, searchBar;
     NavigationBarAccessoryLayout accessories;
     bool prefersLargeTitles=false;
+    bool searchActive=false;
     NXFloat accessoryOffset=0;
     std::function<void()> metricsChanged;
     std::weak_ptr<UINavigationItem> renderedItem;
@@ -69,6 +70,8 @@ public:
     static NXFloat inlineHeight(const UINavigationBar& bar);
     static NXFloat minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
+    static bool isSearchActive(const std::shared_ptr<UINavigationItem>& item);
+    static void updateSearchPresentation(UINavigationBar& bar,const UIView& search);
     static void setAccessoryOffset(UINavigationBar& bar,NXFloat offset) {bar._state->accessoryOffset=offset;bar.arrange();}
     static void beginInteractivePop(UINavigationBar&,std::vector<std::shared_ptr<UINavigationItem>>,double span,NXFloat accessoryOffset=0);
     static void endInteractivePop(UINavigationBar&,bool commit,double progress);

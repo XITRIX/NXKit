@@ -525,11 +525,17 @@ void search() {
   controller->delegate = observer;
   controller->searchResultsUpdater = observer;
   controller->searchBar()->setPlaceholder("Поиск");
+  const auto field=controller->searchBar()->searchTextField();
+  controller->searchBar()->setFrame({0,0,402,54});field->layoutIfNeeded();
+  const auto caret=field->subviews().back();
+  expect(caret->frame().minX()==0&&caret->frame().width()==2,
+         "the empty field's caret starts before the attributed placeholder");
   controller->setActive(true);
   controller->setActive(true);
   expect(observer->will == 1 && controller->searchBar()->showsCancelButton(),
          "search activates once with cancel chrome");
-  controller->searchBar()->searchTextField()->insertText("манга");
+  field->insertText("манга");field->layoutIfNeeded();
+  expect(caret->frame().minX()>0,"typed text moves the caret beyond the insertion origin");
   expect(observer->updates == 1 && controller->searchBar()->text() == "манга",
          "portable text events reach the results updater");
   controller->setActive(false);

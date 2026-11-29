@@ -4,6 +4,9 @@
 #include <UIView.h>
 
 namespace NXKit {
+class BackdropEffectView;
+class GlassContainerView;
+class UIButton;
 class UISearchBar;
 class UISearchBarDelegate {
 public:
@@ -47,11 +50,13 @@ public:
   bool applyXMLAttribute(const std::string &, const std::string &) override;
 
 private:
-  std::shared_ptr<UIView> _background;
+  std::shared_ptr<GlassContainerView> _glass;
+  std::shared_ptr<UIControl> _background;
+  std::shared_ptr<BackdropEffectView> _activeBackground;
   std::shared_ptr<UITextField> _textField;
   std::shared_ptr<UIImageView> _magnifier;
-  std::shared_ptr<UIControl> _clear, _cancel;
-  std::shared_ptr<UILabel> _cancelLabel;
+  std::shared_ptr<UIControl> _clear;
+  std::shared_ptr<UIButton> _cancel;
   bool _showsCancel = false;
 };
 } // namespace NXKit

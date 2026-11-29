@@ -487,6 +487,181 @@ void shortLargeTitle(const std::shared_ptr<UIWindow>& window){
  auto first=new_shared<LargeTitleScreen>("Catalog");auto secondary=new_shared<ShortScreen>();secondary->setTitle("Profile");auto firstNav=new_shared<UINavigationController>(first);firstNav->navigationBar()->setPrefersLargeTitles(true);auto secondNav=new_shared<UINavigationController>(secondary);secondNav->navigationBar()->setPrefersLargeTitles(true);auto tabs=new_shared<UITabBarController>();tabs->setViewControllers({firstNav,secondNav});window->setRootViewController(tabs);window->makeKeyAndVisible();frame();tabs->setSelectedIndex(1);frame();frame();expect(secondNav->navigationBar()->frame().height()==106,"switching to a previously loaded short-list tab retains its expanded title");
  auto root=new_shared<ShortScreen>();root->setTitle("Short list");auto nav=new_shared<UINavigationController>(root);nav->navigationBar()->setPrefersLargeTitles(true);window->setRootViewController(nav);window->makeKeyAndVisible();frame();frame();expect(nav->navigationBar()->frame().height()==106,"a non-bouncing short list initially retains its expanded title");expect(root->scroll->contentOffset().y==-root->scroll->adjustedContentInset().top,"a short list rests at its live adjusted top inset");
 }
+void searchCollapse(const std::shared_ptr<UIWindow>& window) {
+    auto root=new_shared<LargeTitleScreen>("Catalog");
+    auto controller=new_shared<UISearchController>();
+    root->navigationItem()->setSearchController(controller);
+    root->navigationItem()->setHidesSearchBarWhenScrolling(true);
+    auto nav=new_shared<UINavigationController>(root);
+    auto bar=nav->navigationBar();
+    bar->setPrefersLargeTitles(true);
+    window->setRootViewController(nav);window->makeKeyAndVisible();frame();
+
+    const auto& state=Internal::NavigationBarAccess::state(*bar);
+    const auto search=controller->searchBar();
+    const auto titleHeight=state.largeTitleClip->frame().height();
+    const auto expandedTitle=state.largeTitle->frame();
+    const auto searchHeight=search->frame().height();
+    const auto expandedInset=root->scroll->adjustedContentInset().top;
+    const auto scroll=[&](NXFloat distance){root->scroll->setContentOffset({0,-expandedInset+distance},false);frame();};
+    expect(searchHeight==54&&titleHeight==52&&search->frame().minY()==state.largeTitleClip->frame().maxY(),
+           "expanded search sits below the large title");
+
+    const auto text=search->searchTextField();
+    const auto field=text->superview().lock();
+    const auto magnifier=field->subviews()[1];
+    expect(field->bounds().height()==44&&text->alpha()==1&&magnifier->alpha()==1,
+           "the expanded field starts at full height and opacity");
+    scroll(1);
+    expect(field->bounds().height()<44&&text->alpha()<1&&magnifier->alpha()<1,
+           "the first point of scroll shrinks the visible field and starts the fade");
+
+    for(const auto [remaining,opacity]:{std::pair{40.5f,.5f},std::pair{27.f,0.f},std::pair{6.f,0.f}}) {
+        scroll(searchHeight-remaining);
+        expect(search->frame().height()==remaining&&state.largeTitleClip->frame().height()==titleHeight&&
+               state.largeTitle->frame()==expandedTitle&&state.title->isHidden(),
+               "search gives up height while the large title and inline title stay put");
+        const auto centerY=field->bounds().midY();
+        expect(field->clipsToBounds()&&std::abs(field->bounds().height()-44*remaining/searchHeight)<.01&&
+               text->frame().height()==44&&std::abs(text->frame().midY()-centerY)<.01&&
+               magnifier->frame().height()==20&&std::abs(magnifier->frame().midY()-centerY)<.01,
+               "the capsule clips full-size centered search text and magnifier evenly");
+        expect(text->alpha()==opacity&&magnifier->alpha()==opacity,
+               "search ink fades to zero halfway through collapse");
+    }
+
+    scroll(searchHeight);
+    expect(search->frame().height()==0&&field->isHidden()&&state.largeTitle->frame()==expandedTitle,
+           "search is fully hidden at the boundary before the title starts to collapse");
+    scroll(searchHeight+titleHeight/2);
+    expect(search->frame().height()==0&&state.largeTitleClip->frame().height()==titleHeight/2&&
+           state.largeTitle->frame().minY()==expandedTitle.minY()-titleHeight/2,
+           "the large title starts moving after search is fully hidden");
+    scroll(searchHeight+titleHeight);
+    expect(!state.title->isHidden()&&bar->frame().height()==54,"inline title appears at full collapse");
+    expect(state.accessories.snap(searchHeight-1,0)==searchHeight&&state.accessories.snap(searchHeight+1,0)==searchHeight,
+           "scroll settling uses the boundary between search and title collapse");
+    scroll(searchHeight-40.5f);
+    expect(search->frame().height()==40.5f&&state.largeTitle->frame()==expandedTitle&&text->alpha()==.5f,
+           "the large title expands before search reopens and restores its ink along the same curve");
+    scroll(0);
+    expect(text->frame().minY()==0&&text->alpha()==1&&search->frame().height()==searchHeight,
+           "returning to the top restores the search field at full size");
+
+    root->navigationItem()->setHidesSearchBarWhenScrolling(false);frame();
+    scroll(titleHeight);
+    expect(search->frame().height()==searchHeight&&text->alpha()==1&&!state.title->isHidden(),
+           "pinned search stays full size and opacity while the title collapses");
+}
+void searchTransitions(const std::shared_ptr<UIWindow>& window) {
+    auto catalog=new_shared<LargeTitleScreen>("Catalog");
+    auto details=new_shared<LargeTitleScreen>("Details");
+    auto searchController=new_shared<UISearchController>();
+    catalog->navigationItem()->setSearchController(searchController);
+    auto nav=new_shared<UINavigationController>(catalog);
+    auto bar=nav->navigationBar();bar->setPrefersLargeTitles(true);
+    window->setRootViewController(nav);window->makeKeyAndVisible();frame();
+    const auto search=searchController->searchBar();
+    const auto& state=Internal::NavigationBarAccess::state(*bar);
+    const auto searchFrame=search->frame();
+
+    const auto outgoing=state.titleInk;
+    nav->pushViewController(details,true);frame();
+    expect(search->superview().lock()==outgoing&&outgoing->clipsToBounds()&&outgoing->layer()->presentation(),
+           "push keeps the departing search inside the sliding, clipped title carrier");
+    expect(search->frame()==searchFrame&&!search->isActionDispatchAllowed(),
+           "outgoing search preserves its geometry without accepting actions during the push");
+    settle();frame();
+    expect(!search->window(),"search on the covered screen is no longer visible after push");
+
+    nav->popViewController(true);frame();
+    expect(search->superview().lock()==state.titleInk&&state.titleInk->clipsToBounds()&&state.titleInk->layer()->presentation(),
+           "pop reveals the incoming search through the same moving mask as the large title");
+    expect(search->frame()==searchFrame&&state.titleInk->layer()->presentationOrSelf()->bounds().maxY()>=searchFrame.maxY(),
+           "the incoming title carrier includes the full search row during the pop");
+    settle();frame();
+    expect(search->superview().lock()==bar&&search->isActionDispatchAllowed()&&
+           bar->hitTest({100,searchFrame.minY()+22},nullptr)==search->searchTextField(),
+           "settled search is mounted above the glass and its field receives hits");
+}
+void searchActivation(const std::shared_ptr<UIWindow>& window) {
+    auto catalog=new_shared<LargeTitleScreen>("Catalog");
+    auto controller=new_shared<UISearchController>();
+    catalog->navigationItem()->setSearchController(controller);
+    catalog->navigationItem()->setRightBarButtonItem(std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::add));
+    auto nav=new_shared<UINavigationController>(catalog);
+    auto bar=nav->navigationBar();bar->setPrefersLargeTitles(true);
+    window->setRootViewController(nav);window->makeKeyAndVisible();frame();
+    const auto search=controller->searchBar();
+    const auto& state=Internal::NavigationBarAccess::state(*bar);
+    const auto searchFrame=search->frame();
+    const auto expandedInset=catalog->scroll->adjustedContentInset().top;
+    controller->setActive(true);
+    expect(search->layer()->presentation()!=nullptr,"activating search animates its move to the inline row");
+    settle();frame();
+    expect(bar->frame().height()==54&&search->frame()==NXKit::NXRect{0,0,402,54}&&
+           state.largeTitleClip->alpha()==0&&state.glass->alpha()==0,
+           "active search takes over the inline bar and hides regular navigation chrome");
+    expect(catalog->scroll->adjustedContentInset().top==116&&catalog->scroll->contentOffset().y==-116,
+           "active search moves the catalog to the inline bar's content inset");
+    const auto glass=std::dynamic_pointer_cast<GlassContainerView>(search->subviews().front());
+    const auto text=search->searchTextField();
+    const auto field=text->superview().lock();
+    const auto close=std::dynamic_pointer_cast<UIButton>(glass->contentView()->subviews().back());
+    const auto fieldMaterial=std::dynamic_pointer_cast<BackdropEffectView>(glass->contentView()->subviews().front());
+    const auto closeMaterial=std::dynamic_pointer_cast<BackdropEffectView>(close->subviews().front());
+    expect(fieldMaterial->frame()==field->frame()&&field->frame().width()==315&&
+           field->superview().lock()==glass->contentView()&&
+           close->frame()==NXKit::NXRect{342,0,44,44}&&close->alpha()==1&&
+           !close->clipsToBounds()&&fieldMaterial->glassEffect()->isInteractive()&&
+           closeMaterial->glassEffect()->isInteractive(),
+           "search and the 44-point close button share a glass container");
+    const auto scroll=catalog->scroll;
+    const auto activeInset=scroll->adjustedContentInset().top;
+    scroll->setContentOffset({0,1-activeInset},false);frame();
+    const auto scrolledOffset=scroll->contentOffset();
+    expect(search->frame().minY()==0&&bar->frame().height()==54,"scrolling results keeps the focused search in place");
+
+    int fieldActions=0;
+    const UIAction fieldAction("",[&]{++fieldActions;});
+    text->addAction(fieldAction,UIControlEvent::primaryActionTriggered);
+    auto press=[&](const std::shared_ptr<UIView>& view,const std::shared_ptr<BackdropEffectView>& material,
+                   const std::shared_ptr<BackdropEffectView>& other) {
+        const auto point=view->convertToView({view->bounds().midX(),view->bounds().midY()},window);
+        const auto [touch,event]=UIGestureRecognizerTestHarness::begin(window,point);
+        GlassInteractionTestHarness::advance(material,.15);
+        expect(!material->interactionTransform().isIdentity()&&other->interactionTransform().isIdentity(),
+               "each control presses only its own glass surface");
+        UIGestureRecognizerTestHarness::send(window,touch,event,UITouchPhase::ended,point);
+        GlassInteractionTestHarness::advance(material,2);
+    };
+    press(text,fieldMaterial,closeMaterial);
+    text->removeAction(fieldAction,UIControlEvent::primaryActionTriggered);
+    expect(fieldActions==1&&controller->isActive(),"the field receives a touch without dismissing search");
+    press(close,closeMaterial,fieldMaterial);
+    const auto midDismissal=Timer(130);
+    scroll->layer()->animateAt(midDismissal);
+    state.largeTitleClip->layer()->animateAt(midDismissal);
+    expect(scroll->layer()->presentationOrSelf()->bounds().origin==scrolledOffset&&
+           state.largeTitleClip->layer()->presentationOrSelf()->opacity()==0,
+           "scrolled dismissal keeps the content stationary and never fades in the large title");
+    settle();frame();
+    expect(!controller->isActive()&&close&&close->alpha()==0&&state.glass->alpha()==1,
+           "glass close dismisses active search and restores the navigation chrome");
+    expect(!state.title->isHidden()&&search->bounds().height()==0&&
+           scroll->adjustedContentInset().top==activeInset&&scroll->contentOffset()==scrolledOffset,
+           "even one point of scroll dismisses to the inline title");
+
+    scroll->setContentOffset({0,12-expandedInset},false);frame();
+    expect(search->bounds().height()>0&&search->bounds().height()<searchFrame.height(),
+           "pulling down after dismissal can reveal the accessories again");
+    controller->setActive(true);settle();frame();
+    scroll->setContentOffset({0,-scroll->adjustedContentInset().top},false);frame();
+    controller->setActive(false);settle();frame();
+    expect(state.title->isHidden()&&search->frame()==searchFrame&&
+           scroll->adjustedContentInset().top==expandedInset&&scroll->contentOffset().y==-expandedInset,
+           "dismissing at the active top restores the fully expanded title and search");
+}
 void largeTitles(const std::shared_ptr<UIWindow>& window) {
     auto root=new_shared<LargeTitleScreen>("Collection");auto nav=new_shared<UINavigationController>(root);
     expect(!nav->navigationBar()->prefersLargeTitles(),"large titles opt in, matching UIKit's default");
@@ -600,12 +775,25 @@ int main(int argc,char**argv){
     standalone();
     {
         auto search = new_shared<UISearchBar>();
+        const auto searchField=search->searchTextField()->superview().lock();
         search->setFrame({0,0,402,0});search->layoutIfNeeded();
-        expect(search->subviews().front()->clipsToBounds() && search->subviews().front()->bounds().height()==0,
+        expect(searchField->clipsToBounds() && searchField->bounds().height()==0,
                "collapsed search clips its private content to the zero-height row");
         search->setFrame({0,0,402,54});search->layoutIfNeeded();
-        expect(search->subviews().front()->bounds().height()==44,
+        expect(searchField->bounds().height()==44,
                "expanded search restores the native field height");
+        search->setText("Search");search->setShowsCancelButton(true);
+        search->setFrame({0,0,402,22});search->layoutIfNeeded();
+        const auto clear=searchField->subviews().back();
+        const auto cancel=searchField->superview().lock()->subviews().back();
+        expect(clear->frame().midY()==11&&clear->subviews().front()->frame().height()==28&&
+               cancel->frame().height()==22&&cancel->frame().midY()==11,
+               "the clear icon stays centered and the glass close fits the standalone row");
+        expect(search->hitTest({searchField->frame().minX()+clear->frame().midX(),11},nullptr)==clear&&
+               search->hitTest({cancel->frame().midX(),11},nullptr)==cancel,
+               "clear and cancel remain tappable at their visible centers");
+        expect(search->searchTextField()->alpha()==1&&searchField->subviews()[1]->alpha()==1,
+               "a standalone search bar retains its content opacity when constrained");
         auto grouped = new_shared<UINavigationBar>(NXKit::NXRect{0,0,402,54});
         auto iconSurface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(78,78));
         auto icon = std::make_shared<UIImage>(std::make_shared<NXKit::CGImage>(iconSurface->makeImageSnapshot()),3);
@@ -712,6 +900,6 @@ int main(int argc,char**argv){
     for(float scale:{1.f,2.f,3.f})for(bool dark:{false,true}){ctx->density=scale;ctx->dark=dark;frame();bar->drawAndLayoutTreeIfNeeded();expect(bar->traitCollection()->displayScale()==scale,"bar inherits density and theme");}
     ctx->size={844,390};frame();expect(bar->frame().width()==844&&bar->sizeThatFits({844,390}).height==44,"compact-height layout uses the inline compact bar");
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);largeTitles(window);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }

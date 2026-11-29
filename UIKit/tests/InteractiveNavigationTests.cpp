@@ -264,6 +264,53 @@ void largeTitleTransitions() {
         expect(final.largeTitleClip&&final.largeTitleClip->superview().lock()==final.titleInk,"the retained large title belongs to the final title carrier");
     }
 }
+void searchTracking() {
+    for(bool commit:{false,true}) {
+        Fixture f;
+        auto sourceSearch=new_shared<UISearchController>();
+        auto targetSearch=new_shared<UISearchController>();
+        f.target->navigationItem()->setSearchController(targetSearch);
+        auto scroll=new_shared<UIScrollView>();
+        scroll->setContentSize({402,1800});scroll->setBounceVertically(true);f.target->setView(scroll);
+        f.nav->setViewControllers({f.root,f.target},false);
+        auto bar=f.nav->navigationBar();bar->setPrefersLargeTitles(true);f.window->drawAndLayoutTreeIfNeeded();
+        scroll->setContentOffset({0,-scroll->adjustedContentInset().top+13.5f},false);f.window->drawAndLayoutTreeIfNeeded();
+        const auto targetFrame=targetSearch->searchBar()->frame();
+        const auto targetOpacity=targetSearch->searchBar()->searchTextField()->alpha();
+        expect(close(targetFrame.height(),40.5f)&&close(targetOpacity,.5f),"interactive fixture starts with partially collapsed search");
+
+        f.source->navigationItem()->setSearchController(sourceSearch);
+        f.source->navigationItem()->setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::never);
+        f.nav->pushViewController(f.source,false);f.window->drawAndLayoutTreeIfNeeded();
+        auto& state=Internal::NavigationBarAccess::state(*bar);
+        const auto outgoing=state.titleInk;
+        UIGestureRecognizerTestHarness input(f.window);input.send(UITouchPhase::moved,{14,300},50);
+        double milliseconds=150;
+        for(float finger:{114.f,214.f,114.f}) {
+            input.send(UITouchPhase::moved,{finger,300},milliseconds);milliseconds+=100;
+            f.window->drawAndLayoutTreeIfNeeded();
+            const auto incoming=state.interactiveTitle;
+            const auto translation=[](const auto& host){return NXTransform3DGetAffineTransform(host->layer()->presentationOrSelf()->transform()).tX;};
+            expect(incoming&&targetSearch->searchBar()->superview().lock()==incoming&&sourceSearch->searchBar()->superview().lock()==outgoing,
+                   "both live search bars stay on their own screen's title carrier during the gesture");
+            expect(incoming&&close(translation(incoming),x(f.target))&&close(translation(outgoing),x(f.source)),
+                   "search carriers track their screens as swipe direction reverses");
+            expect(incoming&&incoming->layer()->presentationOrSelf()->bounds().maxY()>=targetFrame.maxY(),
+                   "interactive preview reveal includes search below the source bar's bottom edge");
+            expect(targetSearch->searchBar()->frame()==targetFrame&&close(targetSearch->searchBar()->searchTextField()->alpha(),targetOpacity),
+                   "interactive preview restores the target search's own height and opacity");
+        }
+        auto incoming=state.interactiveTitle;
+        if(commit)input.send(UITouchPhase::moved,{340,300},500);
+        input.send(commit?UITouchPhase::ended:UITouchPhase::cancelled,{commit?340.f:114.f,300},750);
+        expect(!commit||state.titleInk==incoming,"committing adopts the preview's search carrier without reparenting mid-slide");
+        settle();f.window->drawAndLayoutTreeIfNeeded();
+        const auto visible=commit?targetSearch:sourceSearch;
+        const auto hidden=commit?sourceSearch:targetSearch;
+        expect(visible->searchBar()->superview().lock()==bar&&visible->searchBar()->isActionDispatchAllowed()&&!hidden->searchBar()->window(),
+               "swipe completion or cancellation restores the visible search and removes the other from the window");
+    }
+}
 void successiveLargeTitlePops(const std::shared_ptr<Context>& ctx) {
     for(bool dark:{false,true})for(float density:{2.f,3.f})for(float collapse:{0.f,26.f})
     for(bool firstSwipe:{false,true})for(bool cancelSecond:{false,true}) {
@@ -323,7 +370,7 @@ void interruptions() {
 }
 }
 int main(){auto ctx=std::make_shared<Context>();SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
-    tracking(false);tracking(true);tracking(false,true);titleSettlement(ctx);admission();preview();independentApplicationAnimation();rootBoundary();interruptions();largeTitleTransitions();successiveLargeTitlePops(ctx);
+    tracking(false);tracking(true);tracking(false,true);titleSettlement(ctx);admission();preview();independentApplicationAnimation();rootBoundary();interruptions();largeTitleTransitions();searchTracking();successiveLargeTitlePops(ctx);
     UIApplication::shared->keyWindow.reset();UIApplication::shared->delegate->window.reset();UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Interactive navigation tests passed\n";return failures?1:0;
 }

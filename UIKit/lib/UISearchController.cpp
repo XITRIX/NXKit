@@ -1,15 +1,40 @@
+#include <BackdropEffectView.h>
+#include <GlassContainerView.h>
 #include <UIButton.h>
 #include <UICornerConfiguration.h>
+#include <UINavigationBar.h>
 #include <UISearchController.h>
+#include "BackdropInteractionAccess.hpp"
+#include "UINavigationBarInternal.hpp"
 namespace NXKit {
+namespace {
+constexpr NXFloat expandedSearchRowHeight = 54;
+constexpr NXFloat expandedFieldHeight = 44;
+constexpr NXFloat closeButtonGap = 11;
+}
+
 UISearchBar::UISearchBar()
-    : _background(new_shared<UIView>()), _textField(new_shared<UITextField>()),
-      _magnifier(new_shared<UIImageView>()), _clear(new_shared<UIControl>()),
-      _cancel(new_shared<UIControl>()), _cancelLabel(new_shared<UILabel>()) {
+    : _glass(new_shared<GlassContainerView>()), _background(new_shared<UIControl>()),
+      _textField(new_shared<UITextField>()),
+      _magnifier(new_shared<UIImageView>()), _clear(new_shared<UIControl>()) {
+  UIGlassContainerEffect grouping;
+  grouping.setSpacing(12);
+  _glass->setEffect(grouping);
+  addSubview(_glass);
+  const auto content = _glass->contentView();
+
   _background->setBackgroundColor(UIColor::tertiarySystemFill);
   _background->setCornerConfiguration(UICornerConfiguration::capsule());
   _background->setClipsToBounds(true);
-  addSubview(_background);
+  UIGlassEffect material;
+  material.setInteractive(true);
+  _activeBackground = new_shared<BackdropEffectView>(material);
+  _activeBackground->setCornerConfiguration(UICornerConfiguration::capsule());
+  _activeBackground->setUserInteractionEnabled(false);
+  _activeBackground->setAlpha(0);
+  content->addSubview(_activeBackground);
+  content->addSubview(_background);
+  Internal::BackdropInteractionAccess::observeTouchesWithin(*_activeBackground, *_background);
   _textField->setFont(UIFont::systemFontOfSize(17));
   _background->addSubview(_textField);
   _magnifier->setContentMode(UIViewContentMode::scaleAspectFit);
@@ -24,12 +49,19 @@ UISearchBar::UISearchBar()
   clearImage->setUserInteractionEnabled(false);
   _clear->addSubview(clearImage);
   _background->addSubview(_clear);
-  _cancelLabel->setText("Cancel");
-  _cancelLabel->setTextColor(UIColor::tint);
-  _cancelLabel->setUserInteractionEnabled(false);
-  _cancel->addSubview(_cancelLabel);
-  addSubview(_cancel);
+  auto configuration = UIButtonConfiguration::glassButtonConfiguration();
+  configuration.setCornerStyle(UIButtonConfigurationCornerStyle::capsule);
+  configuration.setBaseForegroundColor(UIColor::label);
+  configuration.setImage(UIImage::systemImageNamed(
+      "xmark", 22, 500, SkiaCtx::main() ? SkiaCtx::main()->getScaleFactor() : 1));
+  _cancel = UIButton::buttonWithConfiguration(configuration);
+  _cancel->setAlpha(0);
+  content->addSubview(_cancel);
   const auto weak = weak_from_base<UISearchBar>();
+  _background->addAction(UIAction("", [weak] {
+    if (const auto bar = weak.lock())
+      bar->becomeFirstResponder();
+  }), UIControlEvent::primaryActionTriggered);
   _clear->addAction(UIAction("",
                              [weak] {
                                if (auto bar = weak.lock()) {
@@ -91,34 +123,57 @@ void UISearchBar::setText(std::string value) {
   _textField->setText(std::move(value));
   setNeedsLayout();
 }
-NXSize UISearchBar::sizeThatFits(NXSize size) { return {size.width, 54}; }
+NXSize UISearchBar::sizeThatFits(NXSize size) {
+  return {size.width, expandedSearchRowHeight};
+}
 void UISearchBar::layoutSubviews() {
   UIView::layoutSubviews();
-  const auto safe = safeAreaInsets();
+  const auto parent = superview().lock();
+  const auto transitionHost = parent ? parent->superview().lock() : nullptr;
+  auto navigationBar = dynamic_cast<UINavigationBar*>(parent.get());
+  if (!navigationBar)
+    navigationBar = dynamic_cast<UINavigationBar*>(transitionHost.get());
+  const auto safe = navigationBar ? navigationBar->safeAreaInsets() : safeAreaInsets();
   const NXFloat margin = 16;
   auto width =
       std::max(0.f, bounds().width() - safe.left - safe.right - 2 * margin);
-  const auto cancelWidth =
-      _showsCancel ? _cancelLabel->sizeThatFits({1000, 44}).width + 8 : 0;
-  _background->setFrame(
-      {safe.left + margin, 0, std::max(0.f, width - cancelWidth),
-       std::min(44.f, std::max(0.f, bounds().height()))});
+  const auto cancelWidth = _showsCancel ? expandedFieldHeight + closeButtonGap : 0.f;
+  const auto rowHeight = std::max(0.f, bounds().height());
+  const auto visibleFraction = navigationBar
+      ? std::min(1.f, rowHeight / expandedSearchRowHeight) : 1.f;
+  // Consume field height and bottom padding together during navigation collapse.
+  const auto fieldHeight = std::min(rowHeight, expandedFieldHeight * visibleFraction);
+  const auto contentAlpha = std::max(0.f, 2 * visibleFraction - 1);
+  const auto centerY = fieldHeight / 2;
+  const auto textY = centerY - expandedFieldHeight / 2;
+  _glass->setFrame(bounds());
+  // Clip the collapsing field ink separately so the glass can be grouped.
+  const NXRect fieldFrame{safe.left + margin, 0,
+                          std::max(0.f, width - cancelWidth), fieldHeight};
+  _background->setHidden(fieldHeight == 0);
+  _background->setFrame(fieldFrame);
+  _background->setBackgroundColor(_showsCancel ? UIColor::clear : UIColor::tertiarySystemFill);
+  if (_showsCancel || _activeBackground->alpha()>0)
+    _activeBackground->setFrame(fieldFrame);
+  _activeBackground->setAlpha(_showsCancel ? 1.f : 0.f);
   _magnifier->setImage(UIImage::systemImageNamed(
       "magnifyingglass", 17, 400,
       traitCollection() ? traitCollection()->displayScale() : 1));
-  _magnifier->setFrame({14, 12, 20, 20});
+  _magnifier->setFrame({12, centerY - 10, 20, 20});
+  _magnifier->setAlpha(contentAlpha);
   const auto clearWidth = _textField->hasText() ? 28.f : 0.f;
   _clear->setHidden(clearWidth == 0);
-  _clear->setFrame({_background->bounds().width() - 36, 8, 28, 28});
+  _clear->setAlpha(contentAlpha);
+  _clear->setFrame({_background->bounds().width() - 36, centerY - 14, 28, 28});
   if (!_clear->subviews().empty())
     _clear->subviews().front()->setFrame(_clear->bounds());
   _textField->setFrame(
-      {40, 0, std::max(0.f, _background->bounds().width() - 52 - clearWidth),
-       44});
-  _cancel->setHidden(!_showsCancel || bounds().height() <= 0);
-  _cancel->setFrame(
-      {safe.left + margin + width - cancelWidth, 0, cancelWidth, 44});
-  _cancelLabel->setFrame(_cancel->bounds());
+      {40, textY, std::max(0.f, _background->bounds().width() - 52 - clearWidth),
+       expandedFieldHeight});
+  _textField->setAlpha(contentAlpha);
+  _cancel->setAlpha(_showsCancel ? contentAlpha : 0.f);
+  _cancel->setFrame({safe.left + margin + width + closeButtonGap - cancelWidth,
+                     0, expandedFieldHeight, fieldHeight});
 }
 bool UISearchBar::applyXMLAttribute(const std::string &name,
                                     const std::string &value) {
@@ -174,10 +229,23 @@ void UISearchController::setActive(bool active) {
       observer->willDismissSearchController(self);
   }
   _active = active;
-  _searchBar->setShowsCancelButton(active, true);
   if (!active) {
     _searchBar->setText("");
     _searchBar->resignFirstResponder();
+  }
+  const auto changePresentation = [&] {
+    _searchBar->setShowsCancelButton(active);
+    const auto bar = std::dynamic_pointer_cast<UINavigationBar>(_searchBar->superview().lock());
+    if (bar)
+      Internal::NavigationBarAccess::updateSearchPresentation(*bar, *_searchBar);
+    else
+      _searchBar->layoutIfNeeded();
+  };
+  if (_searchBar->window()) {
+    UIView::animate(.26, 0, UIViewAnimationOptions(curveEaseOut | beginFromCurrentState |
+                   allowUserInteraction | preferredFramesPerSecond120), changePresentation, [](bool) {});
+  } else {
+    changePresentation();
   }
   if (observer) {
     if (active)
