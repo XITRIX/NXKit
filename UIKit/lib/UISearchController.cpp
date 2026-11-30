@@ -240,7 +240,8 @@ void UISearchController::setActive(bool active) {
       _searchBar->layoutIfNeeded();
   };
   if (_searchBar->window()) {
-    UIView::animate(.26, 0, UIViewAnimationOptions(curveEaseOut | beginFromCurrentState |
+    const auto duration = active ? .22 : .26;
+    UIView::animate(duration, 0, UIViewAnimationOptions(curveEaseOut | beginFromCurrentState |
                    allowUserInteraction | preferredFramesPerSecond120), changePresentation, [](bool) {});
   } else {
     changePresentation();

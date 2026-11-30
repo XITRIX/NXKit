@@ -1,3 +1,4 @@
+#include "FramePacingInternal.hpp"
 #include <SkiaCtx.h>
 #include <algorithm>
 #include <chrono>
@@ -8,8 +9,7 @@
 
 using namespace NXKit;
 
-namespace {
-bool uncappedRendering() {
+bool Internal::framePacingIsUncapped() {
     // Profiling override shared by SDL event waits and the fallback sleeper.
     // Read once at launch; drawable acquisition can still apply display pacing.
     static const bool uncapped = [] {
@@ -18,10 +18,9 @@ bool uncappedRendering() {
     }();
     return uncapped;
 }
-}
 
 double SkiaCtx::remainingFrameMilliseconds(FrameClock::time_point now) {
-    if (uncappedRendering() || !_hasScheduledFrame) return 0;
+    if (Internal::framePacingIsUncapped() || !_hasScheduledFrame) return 0;
     const auto rate = float(targetFrameRate > 0 ? targetFrameRate : screenFrameRate());
     const auto elapsed = std::chrono::duration<double,std::milli>(now-_lastScheduledFrame).count();
     return std::max(0.0, 1000.0 / std::max(1.0f, rate) - elapsed);
@@ -29,7 +28,7 @@ double SkiaCtx::remainingFrameMilliseconds(FrameClock::time_point now) {
 
 bool SkiaCtx::beginScheduledFrame(FrameClock::time_point now) {
     if (remainingFrameMilliseconds(now) > .001) return false;
-    if (_hasScheduledFrame && !uncappedRendering()) {
+    if (_hasScheduledFrame && !Internal::framePacingIsUncapped()) {
         const auto rate = double(targetFrameRate > 0 ? targetFrameRate : screenFrameRate());
         const auto period = std::chrono::duration<double>(1.0 / std::max(1.0, rate));
         const auto elapsed = std::chrono::duration<double>(now - _lastScheduledFrame);

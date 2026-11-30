@@ -90,7 +90,7 @@ protected:
     // Input wakes may end an SDL wait early. They must not reset the render
     // deadline or submit another frame before the requested interval expires.
     using FrameClock = std::chrono::steady_clock;
-    bool beginScheduledFrame(FrameClock::time_point now = FrameClock::now());
+    virtual bool beginScheduledFrame(FrameClock::time_point now = FrameClock::now());
     double remainingFrameMilliseconds(FrameClock::time_point now = FrameClock::now());
     void renderImmediatelyForResize() { if (_immediateResizeFrame) _immediateResizeFrame(); }
 

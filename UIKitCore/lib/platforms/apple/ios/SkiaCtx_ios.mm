@@ -1,3 +1,4 @@
+#include "platforms/FramePacingInternal.hpp"
 #include "../AppleSystemFont.hpp"
 #include "../AppleGlassPreference.hpp"
 #include "../MetalPipelineCache.hpp"
@@ -78,6 +79,7 @@ SkiaCtx_ios::SkiaCtx_ios(): SkiaCtx_sdlBase() {
 }
 
 SkiaCtx_ios::~SkiaCtx_ios() {
+    if (_nativeAnimationInterval > 0) SDL_SetiOSAnimationCallback(window, 1, nullptr, nullptr);
     _windowGeometry.reset();
     destroyContext();
 }
@@ -318,17 +320,38 @@ void SkiaCtx_ios::setTargetFrameRate(int frameRate) {
     // The native transition is sampled in prepareFrame, after the outer loop
     // resets per-frame requests. Preserve its refresh request across early wakes.
     if (_frameGeometry && _frameGeometry->transitioning) frameRate = std::max(frameRate, screenFrameRate());
-    SkiaCtx::setTargetFrameRate(frameRate);
-    // SDL creates an otherwise empty high-refresh display link on ProMotion
-    // screens. Keep that refresh request during motion, but invalidate it at
-    // the idle target: even an empty display link drives native update cycles.
-    const auto interval = frameRate > 30 ? std::max(1, screenFrameRate() / frameRate) : 0;
+    const auto displayRate = screenFrameRate();
+    SkiaCtx::setTargetFrameRate(std::min(frameRate, displayRate));
+    // Use one clock for motion. Stop the native display link when idle so its
+    // refresh request does not keep ProMotion active on a static screen.
+    const auto interval = frameRate > 30 ? std::max(1, displayRate / frameRate) : 0;
     if (interval == _nativeAnimationInterval) return;
-    if (SDL_SetiOSAnimationCallback(window, std::max(1, interval),
-            interval ? +[](void*) {} : nullptr, nullptr)) _nativeAnimationInterval = interval;
+    if (SDL_SetiOSAnimationCallback(window, std::max(1, interval), interval ? +[](void* context) {
+        auto& renderer = *static_cast<SkiaCtx_ios*>(context);
+        renderer._displayFramePending = true;
+        if (renderer._waitingForDisplayTick) CFRunLoopStop(CFRunLoopGetCurrent());
+    } : nullptr, this)) {
+        _nativeAnimationInterval = interval;
+        _displayFramePending = false;
+    }
+}
+
+bool SkiaCtx_ios::beginScheduledFrame(FrameClock::time_point now) {
+    if (_nativeAnimationInterval <= 0 || Internal::framePacingIsUncapped())
+        return SkiaCtx::beginScheduledFrame(now);
+    // Multiple notifications during a long frame coalesce into one draw.
+    return std::exchange(_displayFramePending, false);
 }
 
 void SkiaCtx_ios::sleepForNextFrame() {
+    if (_nativeAnimationInterval > 0 && !Internal::framePacingIsUncapped()) {
+        if (_displayFramePending || SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST)) return;
+        _waitingForDisplayTick = true;
+        // Bound the wait so the main queue is still serviced if ticks pause.
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0 / 30, true);
+        _waitingForDisplayTick = false;
+        return;
+    }
     const auto milliseconds = remainingFrameMilliseconds();
     if (milliseconds <= 0 || SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST)) return;
     // SDL's UIKit backend has no native WaitEventTimeout: its fallback pumps

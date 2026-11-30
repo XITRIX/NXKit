@@ -2,7 +2,7 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-11-30** (Switch 2 Vulkan presentation)
+- Last audited: **2026-11-30** (search focus frame pacing and placeholder)
 - NXKit revision: **working tree after `792d60d`**
 
 The first glass container prepares its two-member SkSL program on a background
@@ -19,6 +19,11 @@ faces at startup. The kaiHEN ReManga NRO builds and embeds those faces.
 Physical Switch 2 rendering and font selection remain unverified.
 OunceVK's swapchain usage excludes sampling and input attachments. The
 Switch renderer uses a Graphite texture and a GPU copy for those swapchains.
+
+On iOS, active rendering follows SDL's native display link and coalesces
+missed ticks. The idle timer and private uncapped profiling override keep
+their existing behavior. Search focus takes 220 ms. `UITextField` retains an
+ink-sized placeholder raster and clips unscaled text when its width animates.
 
 Vertical soft scroll edges (2026-11-29): the blur and fade extend 12 points
 past the live chrome boundary, clipped to the scroll viewport. Activation

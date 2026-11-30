@@ -8,6 +8,8 @@ UITextField::UITextField(NXRect frame)
     : UIControl(frame), _label(new_shared<UILabel>()),
       _caret(new_shared<UIView>()) {
   _label->setUserInteractionEnabled(false);
+  _label->setContentMode(UIViewContentMode::left);
+  _label->setClipsToBounds(true);
   _caret->setUserInteractionEnabled(false);
   _caret->setBackgroundColor(UIColor::tint);
   _caret->layer()->setCornerRadius(1);
@@ -118,11 +120,16 @@ void UITextField::insertReturn() {
 }
 void UITextField::layoutSubviews() {
   UIControl::layoutSubviews();
-  _label->setFrame(bounds());
+  const auto hasInput = !_text.empty() || !_marked.empty();
+  const auto inkWidth = _label->sizeThatFits({100000, 1000}).width;
+  auto labelFrame = bounds();
+  // The placeholder uses an ink-sized backing image. A wider or narrower
+  // field can reuse it, and the label's contents gravity keeps it unscaled.
+  if (!hasInput)
+    labelFrame.size.width = std::min(labelFrame.width(), inkWidth);
+  _label->setFrame(labelFrame);
   constexpr NXFloat caretWidth = 2;
-  const auto textWidth = _text.empty() && _marked.empty()
-      ? 0.f : _label->sizeThatFits({100000, 1000}).width;
-  const auto caretX = std::min(bounds().width() - caretWidth, textWidth);
+  const auto caretX = std::min(bounds().width() - caretWidth, hasInput ? inkWidth : 0.f);
   _caret->setFrame({std::max(0.f, caretX),
                     std::max(0.f, (bounds().height() - 22) / 2), caretWidth, 22});
 }

@@ -38,6 +38,9 @@ public:
 
 private:
     int _nativeAnimationInterval = -1;
+    bool _displayFramePending = false;
+    bool _waitingForDisplayTick = false;
+    bool beginScheduledFrame(FrameClock::time_point now) override;
     void prepareFrame() override;
     std::unique_ptr<Internal::IOSWindowGeometry> _windowGeometry;
     std::unique_ptr<Internal::IOSWindowFrame> _frameGeometry;

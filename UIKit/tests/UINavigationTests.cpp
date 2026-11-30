@@ -54,7 +54,7 @@ void expect(bool value,const char* message){if(!value){++failures;std::cerr<<"FA
 template<class F>bool rejects(F action){try{action();return false;}catch(const std::invalid_argument&){return true;}catch(const std::logic_error&){return true;}}
 class Context final:public SkiaCtx {
 public:
-    NXKit::NXSize size{402,874};bool dark=false;float density=3;
+    NXKit::NXSize size{402,874};bool dark=false;float density=3;int requestedFrameRate=0;
     Context(){
 #ifdef __APPLE__
         fontMgr=SkFontMgr_New_CoreText(nullptr);
@@ -70,6 +70,7 @@ public:
     UIUserInterfaceStyle getThemeMode()override{return dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light;}
     sk_sp<SkSurface> getBackbufferSurface()override{return nullptr;}
     void swapBuffers()override{}void sleepForNextFrame()override{}
+    void setTargetFrameRate(int rate) override {requestedFrameRate=rate;SkiaCtx::setTargetFrameRate(rate);}
     bool platformRunLoop(std::function<bool()>)override{return false;}
 protected:
     skgpu::graphite::Context* graphiteContext()override{return nullptr;}
@@ -587,6 +588,7 @@ void searchTransitions(const std::shared_ptr<UIWindow>& window) {
 void searchActivation(const std::shared_ptr<UIWindow>& window) {
     auto catalog=new_shared<LargeTitleScreen>("Catalog");
     auto controller=new_shared<UISearchController>();
+    controller->searchBar()->setPlaceholder("Search");
     catalog->navigationItem()->setSearchController(controller);
     catalog->navigationItem()->setRightBarButtonItem(std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::add));
     auto nav=new_shared<UINavigationController>(catalog);
@@ -598,6 +600,10 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
     const auto expandedInset=catalog->scroll->adjustedContentInset().top;
     const auto glass=std::dynamic_pointer_cast<GlassContainerView>(search->subviews().front());
     const auto text=search->searchTextField();
+    const auto placeholder=text->subviews().front();
+    const auto placeholderImage=placeholder->layer()->contents();
+    const auto placeholderSize=placeholder->bounds().size;
+    const auto expandedFieldWidth=text->bounds().width();
     const auto field=text->superview().lock();
     const auto fieldMaterial=std::dynamic_pointer_cast<BackdropEffectView>(glass->contentView()->subviews().front());
     const auto materialOpacity=[&] {
@@ -607,6 +613,13 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
            "inactive search keeps its contents in the field with the backdrop disabled");
     controller->setActive(true);
     expect(search->layer()->presentation()!=nullptr,"activating search animates its move to the inline row");
+    frame();
+    expect(static_cast<Context&>(*SkiaCtx::main()).requestedFrameRate==120,
+           "search activation requests 120 fps");
+    expect(placeholderImage && text->bounds().width()<expandedFieldWidth &&
+           placeholder->layer()->contents()==placeholderImage &&
+           placeholder->layer()->presentationOrSelf()->bounds().size==placeholderSize,
+           "search reuses its full-size placeholder raster while the text field narrows");
     fieldMaterial->layer()->animateAt(Timer(130));
     expect(materialOpacity()>0&&materialOpacity()<1&&fieldMaterial->layer()->presentationOrSelf()->opacity()==1,
            "activation fades the glass backdrop while the field contents stay visible");
