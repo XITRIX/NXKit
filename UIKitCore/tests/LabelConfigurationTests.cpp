@@ -5,6 +5,7 @@
 #include "include/core/SkBitmap.h"
 #ifdef __APPLE__
 #include "include/ports/SkFontMgr_mac_ct.h"
+#include <TargetConditionals.h>
 #endif
 #include <cmath>
 #include <iostream>
@@ -87,6 +88,16 @@ void values() {
     expect(rejects([&]{(void)rasterImage->imageWithAlignmentRectInsets({0,std::numeric_limits<float>::infinity(),0,0});})&&rejects([&]{(void)rasterImage->imageWithBaselineOffsetFromBottom(std::numeric_limits<float>::quiet_NaN());}),"image metadata rejects nonfinite geometry");
 #ifdef __APPLE__
     auto small=UIImage::systemImageNamed("star.fill",symbol,3);
+#if TARGET_OS_IPHONE
+    const auto repeated = UIImage::systemImageNamed("star.fill", symbol, 3);
+    expect(small && repeated && small != repeated && small->cgImage() != repeated->cgImage()
+        && small->cgImage()->pointee == repeated->cgImage()->pointee,
+        "Repeated iOS symbols share raster pixels and have independent image wrappers");
+    expect(small && repeated && repeated->size() == small->size()
+        && repeated->alignmentRectInsets() == small->alignmentRectInsets()
+        && repeated->baselineOffsetFromBottom() == small->baselineOffsetFromBottom(),
+        "Cached iOS symbols retain their original logical alignment and baseline");
+#endif
     auto large=small?small->imageByApplyingSymbolConfiguration(UIImageSymbolConfiguration::configurationWithScale(UIImageSymbolScale::large)):nullptr;
     expect(small&&large&&small->isSymbolImage()&&large->size().width>small->size().width,"symbol reconfiguration reaches native symbol scale rather than stretching pixels");
     expect(large&&large->scale()==3&&large->symbolConfiguration()->pointSize()==25,"symbol reconfiguration preserves display density and point size");

@@ -23,6 +23,8 @@
 #include "include/gpu/vk/VulkanMutableTextureState.h"
 #include "include/gpu/vk/VulkanPreferredFeatures.h"
 #include "include/ports/SkFontMgr_data.h"
+// The pinned Graphite API exposes the VkImage of its backend textures here.
+#include "src/gpu/graphite/vk/VulkanGraphiteUtils.h"
 // Private implementation header stays inside this platform translation unit.
 // Use Skia's matching VMA implementation rather than compiling a second one.
 #include "src/gpu/vk/vulkanmemoryallocator/VulkanMemoryAllocatorWrapper.h"
@@ -78,7 +80,9 @@ bool hasExtension(const std::vector<VkExtensionProperties>& extensions, const ch
 #define DEVICE_PROCS(X) \
     X(DestroyDevice) X(GetDeviceQueue) X(DeviceWaitIdle) \
     X(CreateSwapchainKHR) X(DestroySwapchainKHR) X(GetSwapchainImagesKHR) \
-    X(AcquireNextImageKHR) X(QueuePresentKHR) X(CreateSemaphore) X(DestroySemaphore)
+    X(AcquireNextImageKHR) X(QueuePresentKHR) X(CreateSemaphore) X(DestroySemaphore) \
+    X(CreateCommandPool) X(DestroyCommandPool) X(AllocateCommandBuffers) \
+    X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) X(CmdCopyImage) X(QueueSubmit)
 
 struct VulkanFunctions {
 #define DECLARE(name) PFN_vk##name name = nullptr;
@@ -256,11 +260,14 @@ struct SkiaCtx_switch::GraphiteState {
     VkFormat format = VK_FORMAT_UNDEFINED;
     VkExtent2D extent{};
     VkImageUsageFlags imageUsage = 0;
+    VkCommandPool presentCopyPool = VK_NULL_HANDLE;
     struct Image {
-        VkImage image = VK_NULL_HANDLE;
         // Presentation consumes this semaphore before the same image can be
         // acquired again. Keep one per image, not one per CPU frame.
         VkSemaphore rendered = VK_NULL_HANDLE;
+        VkSemaphore readyForCopy = VK_NULL_HANDLE;
+        VkCommandBuffer copy = VK_NULL_HANDLE;
+        skgpu::graphite::BackendTexture intermediate;
         sk_sp<SkSurface> surface;
     };
     std::vector<Image> images;
@@ -274,7 +281,64 @@ struct SkiaCtx_switch::GraphiteState {
     std::unique_ptr<Internal::SwitchPipelineCache> pipelineCache;
     std::unique_ptr<skgpu::graphite::Context> context;
     std::unique_ptr<skgpu::graphite::Recorder> recorder;
+
+    bool recordPresentCopy(Image& image, VkImage swapchainImage);
+    bool submitPresentCopy(const Image& image);
 };
+
+bool SkiaCtx_switch::GraphiteState::recordPresentCopy(Image& image, VkImage swapchainImage) {
+    VkCommandBufferAllocateInfo allocate{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    allocate.commandPool = presentCopyPool;
+    allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocate.commandBufferCount = 1;
+    if (!checkVk(vk.AllocateCommandBuffers(device, &allocate, &image.copy),
+                 "allocate presentation copy")) return false;
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    // Acquire can return the index before its semaphore signals. The same
+    // recorded buffer may already be queued for another use of this image.
+    begin.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
+    if (!checkVk(vk.BeginCommandBuffer(image.copy, &begin), "begin presentation copy")) return false;
+
+    // The previous swapchain contents are discarded. Graphite transitions the
+    // intermediate to TRANSFER_SRC and signals readyForCopy after rendering.
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = swapchainImage;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vk.CmdPipelineBarrier(image.copy, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    VkImageCopy region{};
+    region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    region.extent = {extent.width, extent.height, 1};
+    vk.CmdCopyImage(image.copy, skgpu::graphite::BackendTextures::GetVkImage(image.intermediate),
+        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, swapchainImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        1, &region);
+
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = 0;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    vk.CmdPipelineBarrier(image.copy, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    return checkVk(vk.EndCommandBuffer(image.copy), "end presentation copy");
+}
+
+bool SkiaCtx_switch::GraphiteState::submitPresentCopy(const Image& image) {
+    const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.waitSemaphoreCount = 1;
+    submit.pWaitSemaphores = &image.readyForCopy;
+    submit.pWaitDstStageMask = &waitStage;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &image.copy;
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = &image.rendered;
+    return checkVk(vk.QueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "submit presentation copy");
+}
 
 SkiaCtx_switch::SkiaCtx_switch() {
     nxkitEnsureSwitchRuntimeLinked();
@@ -290,12 +354,7 @@ SkiaCtx_switch::SkiaCtx_switch() {
     }
 
     SkGraphics::Init();
-    std::vector<sk_sp<SkData>> fonts;
-    const bool standard = appendSharedFont(PlSharedFontType_Standard, "standard", fonts);
-    appendSharedFont(PlSharedFontType_NintendoExt, "Nintendo extended", fonts);
-    if (standard) {
-        if (auto manager = SkFontMgr_New_Custom_Data(SkSpan(fonts))) fontMgr = std::move(manager);
-    }
+    setPreferredFonts({});
 
     if (!initContext()) {
         // Keep partially initialized state owned so normal destruction can
@@ -303,6 +362,14 @@ SkiaCtx_switch::SkiaCtx_switch() {
         // rendering can dereference a missing context.
         graphite->failed = true;
         SkDebugf("Switch Graphite/Vulkan initialization failed.\n");
+    }
+}
+
+void SkiaCtx_switch::setPreferredFonts(std::vector<sk_sp<SkData>> fonts) {
+    appendSharedFont(PlSharedFontType_Standard, "standard", fonts);
+    appendSharedFont(PlSharedFontType_NintendoExt, "Nintendo extended", fonts);
+    if (!fonts.empty()) {
+        if (auto manager = SkFontMgr_New_Custom_Data(SkSpan(fonts))) fontMgr = std::move(manager);
     }
 }
 
@@ -487,9 +554,15 @@ void SkiaCtx_switch::destroySwapchain() {
     auto& g = *graphite;
     // Caller must first finish Graphite work and wait for device/presentation.
     surface.reset();
+    if (g.presentCopyPool) {
+        g.vk.DestroyCommandPool(g.device, g.presentCopyPool, nullptr);
+        g.presentCopyPool = VK_NULL_HANDLE;
+    }
     for (auto& image : g.images) {
         image.surface.reset();
+        if (image.intermediate.isValid()) g.recorder->deleteBackendTexture(image.intermediate);
         if (image.rendered) g.vk.DestroySemaphore(g.device, image.rendered, nullptr);
+        if (image.readyForCopy) g.vk.DestroySemaphore(g.device, image.readyForCopy, nullptr);
     }
     g.images.clear();
     if (g.acquired) g.vk.DestroySemaphore(g.device, g.acquired, nullptr);
@@ -540,15 +613,28 @@ bool SkiaCtx_switch::configureSurface() {
             std::clamp(static_cast<uint32_t>(size.height),
                        caps.minImageExtent.height, caps.maxImageExtent.height)};
     }
-    // Backdrop filters sample/copy the rendered surface; attachment-only
-    // swapchains are insufficient for NXKit's material rendering.
-    g.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT |
-                   VK_IMAGE_USAGE_SAMPLED_BIT |
-                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if ((caps.supportedUsageFlags & g.imageUsage) != g.imageUsage) {
-        SkDebugf("NVK swapchain lacks required sampling/copy usage flags.\n");
+    // Graphite needs input attachments, and backdrops need sampling and copies.
+    // OunceVK exposes transfer and color attachment on its swapchain. Use a
+    // Graphite-compatible image per swapchain slot when direct drawing cannot
+    // supply all those usages.
+    constexpr VkImageUsageFlags renderUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+        VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    const bool direct = (caps.supportedUsageFlags & renderUsage) == renderUsage;
+    g.imageUsage = direct ? renderUsage : VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+        SkDebugf("Switch swapchain does not support transfer destinations (usage 0x%x).\n",
+                 caps.supportedUsageFlags);
         return false;
     }
+    if (!direct) {
+        VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pool.queueFamilyIndex = g.queueFamily;
+        if (!checkVk(g.vk.CreateCommandPool(g.device, &pool, nullptr, &g.presentCopyPool),
+                     "create presentation copy pool")) return false;
+    }
+    SkDebugf("Switch swapchain usage 0x%x, presentation %s.\n",
+             caps.supportedUsageFlags, direct ? "direct" : "via GPU copy");
     uint32_t imageCount = std::max(caps.minImageCount, 3u);
     if (caps.maxImageCount) imageCount = std::min(imageCount, caps.maxImageCount);
     VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
@@ -577,18 +663,31 @@ bool SkiaCtx_switch::configureSurface() {
     g.images.resize(count);
     for (uint32_t index = 0; index < count; ++index) {
         auto& image = g.images[index];
-        image.image = images[index];
         VkSemaphoreCreateInfo semaphoreInfo{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         if (!checkVk(g.vk.CreateSemaphore(g.device, &semaphoreInfo, nullptr, &image.rendered),
                      "create render semaphore")) return false;
         skgpu::graphite::VulkanTextureInfo texture;
         texture.fFormat = g.format;
-        texture.fImageUsageFlags = g.imageUsage;
-        auto backendTexture = skgpu::graphite::BackendTextures::MakeVulkan(
-            SkISize::Make(g.extent.width, g.extent.height), texture,
-            VK_IMAGE_LAYOUT_UNDEFINED, g.queueFamily, image.image, {});
-        image.surface = SkSurfaces::WrapBackendTexture(g.recorder.get(), backendTexture,
-                                                        nullptr, nullptr);
+        texture.fImageUsageFlags = renderUsage;
+        const auto dimensions = SkISize::Make(g.extent.width, g.extent.height);
+        if (direct) {
+            const auto backendTexture = skgpu::graphite::BackendTextures::MakeVulkan(
+                dimensions, texture, VK_IMAGE_LAYOUT_UNDEFINED, g.queueFamily, images[index], {});
+            image.surface = SkSurfaces::WrapBackendTexture(g.recorder.get(), backendTexture,
+                                                            nullptr, nullptr);
+        } else {
+            image.intermediate = g.recorder->createBackendTexture(
+                dimensions, skgpu::graphite::TextureInfos::MakeVulkan(texture));
+            if (!image.intermediate.isValid()) {
+                SkDebugf("Switch failed to create a Graphite presentation intermediate.\n");
+                return false;
+            }
+            image.surface = SkSurfaces::WrapBackendTexture(
+                g.recorder.get(), image.intermediate, nullptr, nullptr);
+            if (!checkVk(g.vk.CreateSemaphore(g.device, &semaphoreInfo, nullptr, &image.readyForCopy),
+                         "create presentation copy semaphore") ||
+                !g.recordPresentCopy(image, images[index])) return false;
+        }
         if (!image.surface) return false;
     }
     return true;
@@ -627,10 +726,13 @@ sk_sp<SkSurface> SkiaCtx_switch::getBackbufferSurface() {
 void SkiaCtx_switch::flushAndSubmit(sk_sp<SkSurface> frameSurface) {
     auto& g = *graphite;
     if (!g.frameAcquired || g.failed || !frameSurface) return;
+    const auto& image = g.images[g.imageIndex];
     auto wait = skgpu::graphite::BackendSemaphores::MakeVulkan(g.acquired);
-    auto signal = skgpu::graphite::BackendSemaphores::MakeVulkan(g.images[g.imageIndex].rendered);
+    auto signal = skgpu::graphite::BackendSemaphores::MakeVulkan(
+        image.copy ? image.readyForCopy : image.rendered);
     auto state = skgpu::MutableTextureStates::MakeVulkan(
-        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, g.queueFamily);
+        image.copy ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        g.queueFamily);
     skgpu::graphite::InsertRecordingInfo info;
     info.fTargetSurface = frameSurface.get();
     info.fTargetTextureState = &state;
@@ -652,6 +754,7 @@ void SkiaCtx_switch::flushAndSubmit(sk_sp<SkSurface> frameSurface) {
     // in the submission helper's documented callback contract.
     g.acquired = VK_NULL_HANDLE;
     g.frameSubmitted = flushAndSubmitFrame(std::move(frameSurface), info);
+    if (g.frameSubmitted && image.copy) g.frameSubmitted = g.submitPresentCopy(image);
     if (!g.frameSubmitted) g.failed = true;
 }
 

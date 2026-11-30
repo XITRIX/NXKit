@@ -52,7 +52,7 @@ public:
 private:
   std::shared_ptr<GlassContainerView> _glass;
   std::shared_ptr<UIControl> _background;
-  std::shared_ptr<BackdropEffectView> _activeBackground;
+  std::shared_ptr<BackdropEffectView> _fieldGlass;
   std::shared_ptr<UITextField> _textField;
   std::shared_ptr<UIImageView> _magnifier;
   std::shared_ptr<UIControl> _clear;

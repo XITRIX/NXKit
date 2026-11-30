@@ -63,6 +63,12 @@ function(ios_bundle iosStoryBoard assets plist)
 endfunction()
 
 # Platform specific configs
+if (PLATFORM_SWITCH2)
+    if (PLATFORM_DESKTOP OR PLATFORM_IOS OR PLATFORM_ANDROID OR ANDROID)
+        message(FATAL_ERROR "Switch 2 cannot be combined with another NXKit platform")
+    endif ()
+    set(PLATFORM_SWITCH ON)
+endif ()
 if (PLATFORM_ANDROID OR ANDROID)
     # Gradle supplies the NDK toolchain. Direct CMake users pass it explicitly.
     if (PLATFORM_DESKTOP OR PLATFORM_IOS OR PLATFORM_SWITCH)
@@ -108,11 +114,25 @@ elseif (PLATFORM_SWITCH)
     # -ftls-model=local-exec. Overriding CMAKE_*_FLAGS here hides the cached
     # platform defaults on reconfigure and makes thread_local access use the
     # unsupported TPIDR_EL0 register instead of libnx's thread pointer.
-    include(${DEVKITPRO}/cmake/Switch.cmake REQUIRED)
+    if (PLATFORM_SWITCH2)
+        set(_switch2_toolchain "${DEVKITPRO}/libounce/cmake/Switch2.cmake")
+        if (NOT EXISTS "${_switch2_toolchain}")
+            message(FATAL_ERROR "Install ounce-devkit under DEVKITPRO for the Switch 2 target")
+        endif ()
+        set(CMAKE_TOOLCHAIN_FILE "${_switch2_toolchain}" CACHE FILEPATH "Switch 2 toolchain")
+        add_compile_definitions(PLATFORM_SWITCH2)
+    else ()
+        include(${DEVKITPRO}/cmake/Switch.cmake REQUIRED)
+    endif ()
     foreach(lang IN ITEMS C CXX)
-        list(APPEND CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES
-                "${DEVKITPRO}/libnx/include"
-                "${DEVKITPRO}/portlibs/switch/include")
+        if (PLATFORM_SWITCH2)
+            list(APPEND CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES
+                    "${DEVKITPRO}/libounce/include"
+                    "${DEVKITPRO}/portlibs/switch2/include")
+        else ()
+            list(APPEND CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES "${DEVKITPRO}/libnx/include")
+        endif ()
+        list(APPEND CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES "${DEVKITPRO}/portlibs/switch/include")
         list(REMOVE_DUPLICATES CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES)
         set(CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES
                 "${CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES}"
@@ -211,11 +231,16 @@ function(setup_project)
                 XCODE_ATTRIBUTE_SDKROOT "${ios_sdk}"
                 XCODE_ATTRIBUTE_INSTALL_PATH $(LOCAL_APPS_DIR))
     elseif (PLATFORM_SWITCH)
+        set(_nro_romfs)
+        if (PROJECT_NRO_ROMFS)
+            set(_nro_romfs "--romfsdir=${PROJECT_NRO_ROMFS}")
+        endif ()
         add_custom_target(${PROJECT_NAME}.nro DEPENDS ${PROJECT_NAME}
             COMMAND ${NX_NACPTOOL_EXE} --create "${PROJECT_NAME}" "${PROJECT_AUTHOR}" "${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_ALTER}" ${PROJECT_NAME}.nacp --titleid=${PROJECT_TITLEID}
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_RESOURCES} ${CMAKE_BINARY_DIR}/resources
 #            COMMAND ${CMAKE_COMMAND} -E remove_directory ${CMAKE_BINARY_DIR}/resources/font
-            COMMAND ${NX_ELF2NRO_EXE} ${PROJECT_NAME}.elf ${PROJECT_NAME}.nro --icon=${PROJECT_ICON} --nacp=${PROJECT_NAME}.nacp
+            COMMAND ${NX_ELF2NRO_EXE} ${PROJECT_NAME}.elf ${PROJECT_NAME}.nro --icon=${PROJECT_ICON} --nacp=${PROJECT_NAME}.nacp ${_nro_romfs}
+            VERBATIM
     )
     endif ()
 

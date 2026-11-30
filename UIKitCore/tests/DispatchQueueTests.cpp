@@ -91,5 +91,29 @@ int main() {
         std::cerr << "FAIL: self-removal destroyed the active callback or retained its captures\n";
         return 1;
     }
+
+    auto queue = NXKit::DispatchQueue::main();
+    constexpr int callbacksPerSource = 512;
+    int immediateCalls = 0, delayedCalls = 0;
+    for (int index = 0; index < callbacksPerSource; ++index)
+        queue->asyncAfter(.02, [&] { ++delayedCalls; });
+    std::atomic<bool> submitted = false;
+    std::thread producer([&] {
+        for (int index = 0; index < callbacksPerSource; ++index)
+            queue->async([&] { ++immediateCalls; });
+        submitted = true;
+    });
+    while (!submitted) NXKit::DispatchQueueTestHarness::pumpMain();
+    producer.join();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while ((immediateCalls < callbacksPerSource || delayedCalls < callbacksPerSource)
+            && std::chrono::steady_clock::now() < deadline) {
+        NXKit::DispatchQueueTestHarness::pumpMain();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    if (immediateCalls != callbacksPerSource || delayedCalls != callbacksPerSource) {
+        std::cerr << "FAIL: concurrent submissions interfered with delayed main-queue work\n";
+        return 1;
+    }
     std::cout << "Display-link main-queue confinement and callback-lifetime tests passed\n";
 }

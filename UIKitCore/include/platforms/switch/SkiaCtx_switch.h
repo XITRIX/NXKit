@@ -24,6 +24,9 @@ public:
 
     float getScaleFactor() override;
 
+    // Set the app's preferred faces before creating the view hierarchy.
+    void setPreferredFonts(std::vector<sk_sp<SkData>> fonts);
+
     bool platformRunLoop(std::function<bool ()> loop) override;
 
 protected:

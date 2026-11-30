@@ -77,7 +77,8 @@ void DispatchQueue::performAll() {
 
         // If task is delayed, put it back into queue
         if (now - task.delay < 0) {
-            _queue.push(task);
+            std::lock_guard<std::mutex> guard(_m_async_mutex);
+            _queue.push(std::move(task));
         } else {
             task.func();
         }

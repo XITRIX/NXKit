@@ -4,16 +4,19 @@
 #include "CABackdropEffectLayer.hpp"
 #include "BackdropShader.hpp"
 #include "LayerCornerGeometry.hpp"
+#include "NativeGlassShader.hpp"
 #include "include/effects/SkImageFilters.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkSamplingOptions.h"
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <future>
 #include <regex>
 #include <map>
 #include <tuple>
 #include <stdexcept>
+#include <system_error>
 
 using namespace NXKit;
 namespace {
@@ -26,7 +29,7 @@ constexpr MaterialInput materialInputs[] = {
 const std::vector<MaterialUniform>& materialUniforms() {
     static const auto uniforms = [] {
         std::vector<MaterialUniform> result;
-        const auto source = UIGlassEffect(UIGlassEffect::Style::clear).backdropEffect().shaderSource();
+        const std::string source(Internal::nativeGlassMaterialShaderSource());
         const std::regex declaration("uniform (float[234]?) ([A-Za-z0-9_]+);");
         for (auto i = std::sregex_iterator(source.begin(), source.end(), declaration); i != std::sregex_iterator(); ++i) {
             const std::string type = (*i)[1], name = (*i)[2];
@@ -68,7 +71,7 @@ std::vector<std::pair<std::string,std::string>> shaderFunctions(const std::strin
 }
 std::string shaderSource(size_t count, size_t first, size_t last, bool composite) {
     const auto n = std::to_string(count);
-    auto source = UIGlassEffect(UIGlassEffect::Style::clear).backdropEffect().shaderSource();
+    std::string source(Internal::nativeGlassMaterialShaderSource());
     // Shading runs in each item's actual local coordinates and with its exact
     // material. Discrete choices such as clear/regular and tintMode must never
     // pass through intermediate values at an ownership boundary.
@@ -260,16 +263,40 @@ half4 main(float2 filterXY) {
     main += "return result; }\n";
     return source + specialized + main;
 }
+sk_sp<SkRuntimeEffect> compileGroupProgram(size_t count, size_t first, size_t last, bool composite) {
+    auto compiled = Internal::makeRuntimeShader(SkString(shaderSource(count, first, last, composite)));
+    if (!compiled.effect) throw std::runtime_error("Glass container shader: " + std::string(compiled.errorText.c_str()));
+    return compiled.effect;
+}
+
+const std::shared_future<sk_sp<SkRuntimeEffect>>& preparedPairProgram() {
+    static const auto program = [] {
+        // Keep the shader's uniform declarations alive until preparation finishes.
+        materialUniforms();
+        try {
+            return std::async(std::launch::async, [] {
+                return compileGroupProgram(2, 0, 2, false);
+            }).share();
+        } catch (const std::system_error&) {
+            return std::shared_future<sk_sp<SkRuntimeEffect>>{};
+        }
+    }();
+    return program;
+}
+
 sk_sp<SkRuntimeEffect> groupProgram(size_t count,size_t first,size_t last,bool composite) {
+    if (count == 2 && first == 0 && last == 2 && !composite) {
+        const auto& prepared = preparedPairProgram();
+        if (prepared.valid()) return prepared.get();
+    }
     using Key=std::tuple<size_t,size_t,size_t,bool>;
     static thread_local std::map<Key,sk_sp<SkRuntimeEffect>> programs;
     const Key key{count,first,last,composite};
     if(auto it=programs.find(key);it!=programs.end()) return it->second;
-    auto compiled=NXKit::Internal::makeRuntimeShader(SkString(shaderSource(count,first,last,composite)));
-    if(!compiled.effect) throw std::runtime_error("Glass container shader: "+std::string(compiled.errorText.c_str()));
+    auto compiled = compileGroupProgram(count, first, last, composite);
     if(programs.size()>=64) programs.erase(programs.begin());
-    programs.emplace(key,compiled.effect);
-    return compiled.effect;
+    programs.emplace(key, compiled);
+    return compiled;
 }
 
 }
@@ -280,7 +307,10 @@ struct CAGlassContainerLayer::Item {
     NXFloat alpha;
     std::shared_ptr<const BackdropEffect> material;
 };
-CAGlassContainerLayer::CAGlassContainerLayer(const UIGlassContainerEffect& effect): _effect(effect) {}
+CAGlassContainerLayer::CAGlassContainerLayer(const UIGlassContainerEffect& effect): _effect(effect) {
+    // Prepare the two-member SkSL program before the first grouped draw.
+    preparedPairProgram();
+}
 CAGlassContainerLayer::CAGlassContainerLayer(CAGlassContainerLayer* layer):
     CALayer(layer), _effect(layer->_effect), _runtime(layer->_runtime), _runtimeCount(layer->_runtimeCount) {}
 std::shared_ptr<CALayer> CAGlassContainerLayer::copy() { return new_shared<CAGlassContainerLayer>(this); }
@@ -324,9 +354,10 @@ void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const
     SkMatrix inverse;
     if (!matrix.isFinite() || !matrix.invert(&inverse)) return;
     alpha *= layer->opacity();
-    if (glass && glass->_glassMaterial && std::isfinite(size.width) && std::isfinite(size.height)
+    if (glass && glass->_glassMaterial && glass->backdropOpacity() > 0
+        && std::isfinite(size.width) && std::isfinite(size.height)
         && size.width > 0 && size.height > 0) {
-        items.push_back({glass, matrix, inverse, alpha,
+        items.push_back({glass, matrix, inverse, alpha * glass->backdropOpacity(),
             glass->resolvedEffect(size)});
     }
     matrix.preTranslate(-layer->bounds().origin.x, -layer->bounds().origin.y);

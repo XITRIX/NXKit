@@ -113,7 +113,7 @@ elseif (PLATFORM_SWITCH)
                 ${SKIA_SWITCH_OUT_DIR}/libskunicode_icu.a
                 ${SKIA_SWITCH_OUT_DIR}/libicu.a
                 ${SKIA_SWITCH_OUT_DIR}/libskcms.a
-                ${NXKIT_SWITCH_NVK_ROOT}/lib/libvulkan.a
+                "${NXKIT_SWITCH_VULKAN_LIB}"
                 freetype
                 harfbuzz
                 expat

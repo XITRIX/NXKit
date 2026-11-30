@@ -1,9 +1,20 @@
 # Configure the native Vulkan dependency and an application-specific shader ABI.
 # Baked native pipelines are driver/Skia/shader specific; never reuse blindly.
-set(NXKIT_SWITCH_NVK_ROOT "${EXTERN_PATH}/nvk-switch" CACHE PATH "Horizon NVK SDK")
 set(NXKIT_SWITCH_SKIA_OUT "${EXTERN_PATH}/skia/out/horizon-vulkan" CACHE PATH "Graphite Vulkan archives")
-if(NOT EXISTS "${NXKIT_SWITCH_NVK_ROOT}/lib/libvulkan.a")
-    message(FATAL_ERROR "Horizon NVK is missing. Run python3 ${UIKIT_PATH}/scripts/switch/fetch_nvk.py")
+if(PLATFORM_SWITCH2)
+    set(_switch_vulkan_dir "${DEVKITPRO}/portlibs/switch2/lib")
+    # SDL's Switch video backend also links EGL. OunceVK's combined archive
+    # supplies both APIs and avoids linking a second copy of Vulkan.
+    set(NXKIT_SWITCH_VULKAN_LIB "${_switch_vulkan_dir}/libouncevk-gl.a")
+    if(NOT EXISTS "${NXKIT_SWITCH_VULKAN_LIB}")
+        message(FATAL_ERROR "OunceVK is missing from the Switch 2 devkit")
+    endif()
+else()
+    set(NXKIT_SWITCH_NVK_ROOT "${EXTERN_PATH}/nvk-switch" CACHE PATH "Horizon NVK SDK")
+    set(NXKIT_SWITCH_VULKAN_LIB "${NXKIT_SWITCH_NVK_ROOT}/lib/libvulkan.a")
+    if(NOT EXISTS "${NXKIT_SWITCH_VULKAN_LIB}")
+        message(FATAL_ERROR "Horizon NVK is missing. Run python3 ${UIKIT_PATH}/scripts/switch/fetch_nvk.py")
+    endif()
 endif()
 if(NOT EXISTS "${NXKIT_SWITCH_SKIA_OUT}/libskia.a")
     message(FATAL_ERROR "Graphite/Vulkan Skia is missing. Run sh ${UIKIT_PATH}/scripts/switch/build_skia.sh")
@@ -21,10 +32,13 @@ file(GLOB_RECURSE _nxkit_shader_inputs CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/app/*.cpp" "${CMAKE_SOURCE_DIR}/app/*.hpp"
         "${CMAKE_SOURCE_DIR}/app/*.h")
 list(APPEND _nxkit_shader_inputs ${NXKIT_SWITCH_SHADER_SOURCES}
-        "${NXKIT_SWITCH_NVK_ROOT}/lib/libvulkan.a"
+        "${NXKIT_SWITCH_VULKAN_LIB}"
         "${NXKIT_SWITCH_SKIA_OUT}/libskia.a")
 list(SORT _nxkit_shader_inputs)
 set(_nxkit_shader_identity "NXKit-Vulkan-cache-v1;${CMAKE_BUILD_TYPE};${CMAKE_CXX_FLAGS};${UIKIT_BUILD_UIKIT};${UIKIT_BUILD_NXKIT}")
+if(PLATFORM_SWITCH2)
+    string(APPEND _nxkit_shader_identity ";Switch2")
+endif()
 foreach(_input IN LISTS _nxkit_shader_inputs)
     file(SHA256 "${_input}" _digest)
     # Content hashes, not absolute checkout paths, allow reproducible packaging.

@@ -596,22 +596,30 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
     const auto& state=Internal::NavigationBarAccess::state(*bar);
     const auto searchFrame=search->frame();
     const auto expandedInset=catalog->scroll->adjustedContentInset().top;
+    const auto glass=std::dynamic_pointer_cast<GlassContainerView>(search->subviews().front());
+    const auto text=search->searchTextField();
+    const auto field=text->superview().lock();
+    const auto fieldMaterial=std::dynamic_pointer_cast<BackdropEffectView>(glass->contentView()->subviews().front());
+    const auto materialOpacity=[&] {
+        return std::any_cast<NXFloat>(*fieldMaterial->layer()->presentationOrSelf()->value("backdropOpacity"));
+    };
+    expect(field->superview().lock()==fieldMaterial&&materialOpacity()==0&&text->alpha()==1,
+           "inactive search keeps its contents in the field with the backdrop disabled");
     controller->setActive(true);
     expect(search->layer()->presentation()!=nullptr,"activating search animates its move to the inline row");
+    fieldMaterial->layer()->animateAt(Timer(130));
+    expect(materialOpacity()>0&&materialOpacity()<1&&fieldMaterial->layer()->presentationOrSelf()->opacity()==1,
+           "activation fades the glass backdrop while the field contents stay visible");
     settle();frame();
     expect(bar->frame().height()==54&&search->frame()==NXKit::NXRect{0,0,402,54}&&
            state.largeTitleClip->alpha()==0&&state.glass->alpha()==0,
            "active search takes over the inline bar and hides regular navigation chrome");
     expect(catalog->scroll->adjustedContentInset().top==116&&catalog->scroll->contentOffset().y==-116,
            "active search moves the catalog to the inline bar's content inset");
-    const auto glass=std::dynamic_pointer_cast<GlassContainerView>(search->subviews().front());
-    const auto text=search->searchTextField();
-    const auto field=text->superview().lock();
     const auto close=std::dynamic_pointer_cast<UIButton>(glass->contentView()->subviews().back());
-    const auto fieldMaterial=std::dynamic_pointer_cast<BackdropEffectView>(glass->contentView()->subviews().front());
     const auto closeMaterial=std::dynamic_pointer_cast<BackdropEffectView>(close->subviews().front());
-    expect(fieldMaterial->frame()==field->frame()&&field->frame().width()==315&&
-           field->superview().lock()==glass->contentView()&&
+    expect(fieldMaterial->bounds()==field->frame()&&field->frame().width()==315&&
+           field->superview().lock()==fieldMaterial&&materialOpacity()==1&&
            close->frame()==NXKit::NXRect{342,0,44,44}&&close->alpha()==1&&
            !close->clipsToBounds()&&fieldMaterial->glassEffect()->isInteractive()&&
            closeMaterial->glassEffect()->isInteractive(),
@@ -622,6 +630,27 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
     const auto scrolledOffset=scroll->contentOffset();
     expect(search->frame().minY()==0&&bar->frame().height()==54,"scrolling results keeps the focused search in place");
 
+    class InkProbeLayer final : public CALayer {
+    public:
+        SkPoint origin{0,0};
+        void draw(SkCanvas* canvas) override { origin=canvas->getTotalMatrix().mapPoint({0,0}); }
+    };
+    const auto probeLayer=new_shared<InkProbeLayer>();
+    const auto probe=new_shared<UIView>(NXRect{3,3,2,2},probeLayer);
+    probe->setUserInteractionEnabled(false);
+    text->addSubview(probe);
+    const auto captureInkOrigin=[&] {
+        auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(402,120));
+        window->layer()->skiaRender(surface->getCanvas());
+        return probeLayer->origin;
+    };
+    const auto restingInkOrigin=captureInkOrigin();
+    const auto checkInkMotion=[&](bool moving) {
+        const auto origin=captureInkOrigin();
+        const auto distance=std::hypot(origin.x()-restingInkOrigin.x(),origin.y()-restingInkOrigin.y());
+        expect(moving ? distance>0.1f : distance<0.01f,
+               "the search field's rendered text coordinates follow the glass and return to rest");
+    };
     int fieldActions=0;
     const UIAction fieldAction("",[&]{++fieldActions;});
     text->addAction(fieldAction,UIControlEvent::primaryActionTriggered);
@@ -632,12 +661,24 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
         GlassInteractionTestHarness::advance(material,.15);
         expect(!material->interactionTransform().isIdentity()&&other->interactionTransform().isIdentity(),
                "each control presses only its own glass surface");
+        if (material==fieldMaterial) checkInkMotion(true);
         UIGestureRecognizerTestHarness::send(window,touch,event,UITouchPhase::ended,point);
         GlassInteractionTestHarness::advance(material,2);
+        if (material==fieldMaterial) checkInkMotion(false);
     };
     press(text,fieldMaterial,closeMaterial);
     text->removeAction(fieldAction,UIControlEvent::primaryActionTriggered);
     expect(fieldActions==1&&controller->isActive(),"the field receives a touch without dismissing search");
+    search->setText("Manga");frame();
+    const auto clear=field->subviews().back();
+    const auto clearPoint=clear->convertToView({clear->bounds().midX(),clear->bounds().midY()},window);
+    const auto [clearTouch,clearEvent]=UIGestureRecognizerTestHarness::begin(window,clearPoint);
+    GlassInteractionTestHarness::advance(fieldMaterial,.15);
+    expect(!fieldMaterial->interactionTransform().isIdentity()&&closeMaterial->interactionTransform().isIdentity(),
+           "inline clear presses the field glass without pressing close");
+    UIGestureRecognizerTestHarness::send(window,clearTouch,clearEvent,UITouchPhase::ended,clearPoint);
+    GlassInteractionTestHarness::advance(fieldMaterial,2);
+    expect(search->text().empty()&&controller->isActive(),"inline clear still clears the query without dismissing search");
     press(close,closeMaterial,fieldMaterial);
     const auto midDismissal=Timer(130);
     scroll->layer()->animateAt(midDismissal);
@@ -785,12 +826,16 @@ int main(int argc,char**argv){
         search->setText("Search");search->setShowsCancelButton(true);
         search->setFrame({0,0,402,22});search->layoutIfNeeded();
         const auto clear=searchField->subviews().back();
-        const auto cancel=searchField->superview().lock()->subviews().back();
+        const auto fieldMaterial=searchField->superview().lock();
+        const auto cancel=fieldMaterial->superview().lock()->subviews().back();
         expect(clear->frame().midY()==11&&clear->subviews().front()->frame().height()==28&&
                cancel->frame().height()==22&&cancel->frame().midY()==11,
                "the clear icon stays centered and the glass close fits the standalone row");
-        expect(search->hitTest({searchField->frame().minX()+clear->frame().midX(),11},nullptr)==clear&&
-               search->hitTest({cancel->frame().midX(),11},nullptr)==cancel,
+        const auto centerInSearch=[&](const std::shared_ptr<UIView>& view) {
+            return view->convertToView({view->bounds().midX(),view->bounds().midY()},search);
+        };
+        expect(search->hitTest(centerInSearch(clear),nullptr)==clear&&
+               search->hitTest(centerInSearch(cancel),nullptr)==cancel,
                "clear and cancel remain tappable at their visible centers");
         expect(search->searchTextField()->alpha()==1&&searchField->subviews()[1]->alpha()==1,
                "a standalone search bar retains its content opacity when constrained");

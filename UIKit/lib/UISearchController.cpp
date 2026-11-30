@@ -28,13 +28,11 @@ UISearchBar::UISearchBar()
   _background->setClipsToBounds(true);
   UIGlassEffect material;
   material.setInteractive(true);
-  _activeBackground = new_shared<BackdropEffectView>(material);
-  _activeBackground->setCornerConfiguration(UICornerConfiguration::capsule());
-  _activeBackground->setUserInteractionEnabled(false);
-  _activeBackground->setAlpha(0);
-  content->addSubview(_activeBackground);
-  content->addSubview(_background);
-  Internal::BackdropInteractionAccess::observeTouchesWithin(*_activeBackground, *_background);
+  _fieldGlass = new_shared<BackdropEffectView>(material);
+  _fieldGlass->setCornerConfiguration(UICornerConfiguration::capsule());
+  Internal::BackdropInteractionAccess::setBackdropOpacity(*_fieldGlass, 0);
+  content->addSubview(_fieldGlass);
+  _fieldGlass->addSubview(_background);
   _textField->setFont(UIFont::systemFontOfSize(17));
   _background->addSubview(_textField);
   _magnifier->setContentMode(UIViewContentMode::scaleAspectFit);
@@ -147,15 +145,15 @@ void UISearchBar::layoutSubviews() {
   const auto centerY = fieldHeight / 2;
   const auto textY = centerY - expandedFieldHeight / 2;
   _glass->setFrame(bounds());
-  // Clip the collapsing field ink separately so the glass can be grouped.
+  // Clip the field's contents inside the deforming surface. The glass itself
+  // remains free to render its rim and join the close button's backdrop pass.
   const NXRect fieldFrame{safe.left + margin, 0,
                           std::max(0.f, width - cancelWidth), fieldHeight};
+  _fieldGlass->setFrame(fieldFrame);
+  Internal::BackdropInteractionAccess::setBackdropOpacity(*_fieldGlass, _showsCancel ? 1 : 0);
   _background->setHidden(fieldHeight == 0);
-  _background->setFrame(fieldFrame);
+  _background->setFrame(_fieldGlass->bounds());
   _background->setBackgroundColor(_showsCancel ? UIColor::clear : UIColor::tertiarySystemFill);
-  if (_showsCancel || _activeBackground->alpha()>0)
-    _activeBackground->setFrame(fieldFrame);
-  _activeBackground->setAlpha(_showsCancel ? 1.f : 0.f);
   _magnifier->setImage(UIImage::systemImageNamed(
       "magnifyingglass", 17, 400,
       traitCollection() ? traitCollection()->displayScale() : 1));

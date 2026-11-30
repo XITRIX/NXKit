@@ -28,6 +28,10 @@ public:
     void setEffect(const BackdropEffect& effect);
     void setEffect(const UIBlurEffect& effect);
     [[nodiscard]] BackdropEffect effect() const { return *_effect; }
+    // Fade the sampled backdrop independently of the content it carries.
+    void setBackdropOpacity(NXFloat opacity);
+    NXFloat backdropOpacity() const { return _backdropOpacity; }
+    std::optional<AnimatableProperty> value(std::string keyPath) override;
     [[nodiscard]] bool samplesOnlyLocalBackdrop() const {
         return !_variableBlur&&!_glassMaterial&&_effect&&_effect->maximumSampleRadius()==0
             &&_effect->backdropBlurRadius()==0&&_effect->backdropScale()==1
@@ -40,6 +44,7 @@ protected:
     NXAffineTransform renderingTransform() const override;
     NXFloat renderingOutset() const override { return _effect ? _effect->outputOutset() : 0; }
     void renderSublayers(SkCanvas* canvas) override;
+    void update(std::shared_ptr<CALayer> presentation, std::shared_ptr<CABasicAnimation> animation, float progress) override;
 
 private:
     friend class GlassInteractionTestHarness;
@@ -64,6 +69,7 @@ private:
     std::array<std::shared_ptr<const ResolvedMaterial>, 2> _resolvedMaterials;
 
     std::shared_ptr<const BackdropEffect> _effect;
+    NXFloat _backdropOpacity = 1;
     std::optional<UIBlurEffect> _variableBlur;
     sk_sp<SkRuntimeEffect> _runtimeEffect;
     sk_sp<SkImageFilter> _cachedImageFilter;

@@ -10,6 +10,7 @@
 #include "GlassForeground.hpp"
 #include "BackdropSampling.hpp"
 #include "LayerCornerGeometry.hpp"
+#include <CABasicAnimation.h>
 #include <DispatchQueue.h>
 #include <SkiaCtx.h>
 #include "include/core/SkSurface.h"
@@ -79,6 +80,7 @@ CABackdropEffectLayer::CABackdropEffectLayer(CABackdropEffectLayer* layer):
     CALayer(layer),
     _resolvedMaterials(layer->_resolvedMaterials),
     _effect(layer->_effect),
+    _backdropOpacity(layer->_backdropOpacity),
     _variableBlur(layer->_variableBlur),
     _runtimeEffect(layer->_runtimeEffect),
     _cachedImageFilter(layer->_cachedImageFilter),
@@ -94,6 +96,29 @@ CABackdropEffectLayer::CABackdropEffectLayer(CABackdropEffectLayer* layer):
     _glassMaterial(layer->_glassMaterial),
     _glassTraits(layer->_glassTraits)
 {}
+
+void CABackdropEffectLayer::setBackdropOpacity(NXFloat opacity) {
+    if (_backdropOpacity == opacity) return;
+    onWillSet("backdropOpacity");
+    _backdropOpacity = opacity;
+}
+
+std::optional<AnimatableProperty> CABackdropEffectLayer::value(std::string keyPath) {
+    if (keyPath == "backdropOpacity") return _backdropOpacity;
+    return CALayer::value(std::move(keyPath));
+}
+
+void CABackdropEffectLayer::update(std::shared_ptr<CALayer> presentation,
+                                  std::shared_ptr<CABasicAnimation> animation, float progress) {
+    if (animation->keyPath != "backdropOpacity") {
+        CALayer::update(std::move(presentation), std::move(animation), progress);
+        return;
+    }
+    if (!animation->fromValue) return;
+    if (const auto from = std::any_cast<NXFloat>(&*animation->fromValue))
+        std::static_pointer_cast<CABackdropEffectLayer>(presentation)->_backdropOpacity =
+            std::clamp(*from + (_backdropOpacity - *from) * progress, 0.f, 1.f);
+}
 
 void CABackdropEffectLayer::setGlassMaterial(std::optional<UIGlassEffect> glass,
                                            std::shared_ptr<UITraitCollection> traits) {
@@ -352,7 +377,7 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
 }
 
 void CABackdropEffectLayer::renderSublayers(SkCanvas* canvas) {
-    if(!_glassMaterial || !_glassMaterial->isContentVibrancyEnabled() || sublayers().empty()) {
+    if(_backdropOpacity <= 0 || !_glassMaterial || !_glassMaterial->isContentVibrancyEnabled() || sublayers().empty()) {
         CALayer::renderSublayers(canvas);return;
     }
     SkPaint paint;paint.setBlender(Internal::glassForegroundBlender(
@@ -364,10 +389,10 @@ void CABackdropEffectLayer::renderSublayers(SkCanvas* canvas) {
 }
 
 void CABackdropEffectLayer::draw(SkCanvas* context) {
+    if (_backdropOpacity <= 0 || CAGlassContainerLayer::contains(this)) return;
     auto* metrics = Internal::RenderPerformance::current;
     if (metrics) ++metrics->glass;
     Internal::RenderPerformanceScope timer(metrics ? &metrics->glassMs : nullptr);
-    if (CAGlassContainerLayer::contains(this)) return;
     const auto layerBounds = bounds();
     if (!_runtimeEffect
         || !std::isfinite(layerBounds.width())
@@ -383,6 +408,15 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
     if (!imageFilter) return;
 
     const auto rect = SkRect::MakeWH(layerBounds.width(), layerBounds.height());
+    SkAutoCanvasRestore restoreBackdropOpacity(context, false);
+    if (_backdropOpacity < 1) {
+        auto area = rect;
+        area.outset(renderingOutset(), renderingOutset());
+        SkPaint opacityPaint;
+        opacityPaint.setAlphaf(_backdropOpacity);
+        context->saveLayer(SkCanvas::SaveLayerRec(&area, &opacityPaint,
+            SkCanvas::kInitWithPrevious_SaveLayerFlag));
+    }
     const auto shape = Internal::layerCornerPath(layerBounds.size, renderingCornerRadius(), cornerCurve());
 
     SkPaint effectPaint;

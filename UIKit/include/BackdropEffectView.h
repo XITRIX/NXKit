@@ -60,7 +60,7 @@ private:
     std::optional<NXFloat> _backdropLuminance;
     struct InteractionState;
     void _configureInteraction();
-    void _observeTouchesWithin(UIView& host);
+    void _setBackdropOpacity(NXFloat opacity);
     void _setControlManagedInteraction(bool managed);
     void _setInteractionPressed(bool pressed);
     void _handleGlassTouch(UITouchPhase phase, const std::shared_ptr<UITouch>& touch);

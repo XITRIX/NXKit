@@ -244,9 +244,12 @@ void BackdropEffectView::_setControlManagedInteraction(bool managed) {
     if (_interaction->observer) _interaction->observer->setEnabled(!managed);
 }
 
-void BackdropEffectView::_observeTouchesWithin(UIView& host) {
-    if (_interaction && _interaction->observer)
-        host.addGestureRecognizer(_interaction->observer);
+void BackdropEffectView::_setBackdropOpacity(NXFloat opacity) {
+    const auto material = _backdropEffectLayer();
+    if (material->backdropOpacity() == opacity) return;
+    material->setBackdropOpacity(opacity);
+    if (opacity > 0) _updateGlassEffect();
+    else _resetInteraction();
 }
 
 void BackdropEffectView::_setInteractionPressed(bool pressed) {
@@ -285,7 +288,8 @@ void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared
     if (!_interaction || !_glassEffect || !_glassEffect->isInteractive() || !touch) return;
     auto& state = *_interaction;
     if (phase == UITouchPhase::began) {
-        if (!state.touch.expired() || isHidden() || alpha() < .01f) return;
+        if (!state.touch.expired() || isHidden() || alpha() < .01f
+            || _backdropEffectLayer()->backdropOpacity() < .01f) return;
         const auto local = touch->locationIn(shared_from_this());
         if (!std::isfinite(local.x) || !std::isfinite(local.y)) return;
         // A rounded glass corner outside the material must not light the lens.
@@ -337,15 +341,14 @@ void BackdropEffectView::_advanceInteraction(double seconds) {
     // Removal, reparenting, hiding or disabling anywhere above the effect must
     // never leave a held material or an active frame callback behind.
     if (!_glassEffect || !_glassEffect->isInteractive()
+        || _backdropEffectLayer()->backdropOpacity() < .01f
         || state.window.expired() || window() != state.window.lock()
         || state.parent.lock() != superview().lock()) {
         _resetInteraction();
         return;
     }
-    const auto observerHost = state.observer ? state.observer->view().lock() : nullptr;
-    const bool forwardsTouches = state.controlManaged || (observerHost && observerHost.get() != this);
     for (auto ancestor = shared_from_this(); ancestor; ancestor = ancestor->superview().lock()) {
-        const bool decorativeHost = forwardsTouches && ancestor.get() == this;
+        const bool decorativeHost = state.controlManaged && ancestor.get() == this;
         if (ancestor->isHidden() || (!decorativeHost && !ancestor->isUserInteractionEnabled()) || ancestor->alpha() < 0.01f) {
             _resetInteraction();
             return;
@@ -373,7 +376,7 @@ BackdropEffect BackdropEffectView::effect() const {
 }
 
 void BackdropEffectView::_updateGlassEffect(bool force) {
-    if (!_glassEffect) return;
+    if (!_glassEffect || _backdropEffectLayer()->backdropOpacity() <= 0) return;
 
     const auto size = bounds().size;
     const auto traits = traitsForSubviews();

@@ -2,8 +2,23 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-11-29** (vertical soft scroll-edge coverage)
-- NXKit revision: **working tree after `be5081a`**
+- Last audited: **2026-11-30** (Switch 2 Vulkan presentation)
+- NXKit revision: **working tree after `792d60d`**
+
+The first glass container prepares its two-member SkSL program on a background
+worker across platforms. The first grouped draw waits if preparation is still
+running. If the worker cannot start, rendering compiles and caches the shader
+on demand. Native SF Symbol lookups reuse a bounded cache of immutable rasters
+and alignment metrics keyed by size, scale, weight and native traits. Each
+lookup still returns independent image wrappers. Pending main-queue timers
+are requeued under the same lock as worker submissions.
+
+Switch 2 builds use libounce and OunceVK with the existing SDL and Graphite
+renderer. The Switch backend can register an application's preferred font
+faces at startup. The kaiHEN ReManga NRO builds and embeds those faces.
+Physical Switch 2 rendering and font selection remain unverified.
+OunceVK's swapchain usage excludes sampling and input attachments. The
+Switch renderer uses a Graphite texture and a GPU copy for those swapchains.
 
 Vertical soft scroll edges (2026-11-29): the blur and fade extend 12 points
 past the live chrome boundary, clipped to the scroll viewport. Activation
@@ -34,8 +49,10 @@ scrolling, dismissal restores the inline title at the same content offset
 and keeps the large title hidden throughout the transition.
 
 The active field and X share a `GlassContainerView`. Each surface responds to
-its own touch. The field's clipped content delivers typing and clear actions
-while its glass surface participates in the shared backdrop pass.
+its own touch. The editable text, caret, magnifier and inline Clear sit inside
+the field's glass view and inherit its touch deformation. The glass fades in
+independently of the field's contents as search activates. The contents keep
+their rounded clipping during scroll collapse.
 
 Idle button rendering (2026-11-28): drawing a button installs the inherited
 trait and tint environment without scheduling a configuration update. Trait,
