@@ -2,8 +2,8 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-11-30** (search focus frame pacing and placeholder)
-- NXKit revision: **working tree after `792d60d`**
+- Last audited: **2026-11-30** (landscape safe areas and navigation placement)
+- NXKit revision: **working tree after `6fd954e`**
 
 The first glass container prepares its two-member SkSL program on a background
 worker across platforms. The first grouped draw waits if preparation is still
@@ -24,6 +24,13 @@ On iOS, active rendering follows SDL's native display link and coalesces
 missed ticks. The idle timer and private uncapped profiling override keep
 their existing behavior. Search focus takes 220 ms. `UITextField` retains an
 ink-sized placeholder raster and clips unscaled text when its width animates.
+
+Shared compact-landscape navigation derives a floating bar region from window
+corners, hardware safe areas, local insets and control geometry. Bar placement
+sets the child scroll view's top inset. The rectangular safe-area layout
+applies when corner geometry is unavailable. Plain list rows retain full-width
+frames while their content uses the lateral safe area. Descendant safe areas
+project the scroll view's current bounds origin, including scroll adjustment.
 
 Vertical soft scroll edges (2026-11-29): the blur and fade extend 12 points
 past the live chrome boundary, clipped to the scroll viewport. Activation

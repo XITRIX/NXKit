@@ -121,6 +121,7 @@ public:
   void layoutMarginsDidChange() override;
 
 private:
+  void safeAreaInsetsDidChange() override;
   friend class UICollectionViewCell;
   using Key = std::pair<int, int>;
   static Key key(IndexPath p) { return {p.section(), p.item()}; }
@@ -140,6 +141,8 @@ private:
        _allowsMultipleSelection = false;
   bool _reloadPending = false;
   NXSize _lastViewport;
+  UIEdgeInsets _lastLayoutSafeArea;
+  UIEdgeInsets _lastHorizontalInset;
   bool valid(IndexPath);
   bool beginHighlight(const std::shared_ptr<UICollectionViewCell> &);
   void endHighlight(const std::shared_ptr<UICollectionViewCell> &);

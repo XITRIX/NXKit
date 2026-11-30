@@ -464,6 +464,13 @@ void UICollectionView::layoutMarginsDidChange() {
   UIScrollView::layoutMarginsDidChange();
   invalidateCollectionLayout();
 }
+void UICollectionView::safeAreaInsetsDidChange() {
+  UIScrollView::safeAreaInsetsDidChange();
+  const auto safe = safeAreaInsets();
+  if (safe.left != _lastLayoutSafeArea.left || safe.right != _lastLayoutSafeArea.right)
+    invalidateCollectionLayout();
+  _lastLayoutSafeArea = safe;
+}
 void UICollectionView::layoutSubviews() {
   if (_layingOut)
     return;
@@ -475,9 +482,12 @@ void UICollectionView::layoutSubviews() {
   UIScrollView::layoutSubviews();
   if (_backgroundView)
     _backgroundView->setFrame(bounds());
-  if (_invalid || _lastViewport != bounds().size) {
+  const auto adjusted = adjustedContentInset();
+  const UIEdgeInsets horizontalInset{0, adjusted.left, 0, adjusted.right};
+  if (_invalid || _lastViewport != bounds().size || _lastHorizontalInset != horizontalInset) {
     _invalid = false;
     _lastViewport = bounds().size;
+    _lastHorizontalInset = horizontalInset;
     _layout->prepareLayout();
     if (_reloadPending) {
       _reloadPending = false;

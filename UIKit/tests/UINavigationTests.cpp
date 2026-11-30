@@ -55,6 +55,8 @@ template<class F>bool rejects(F action){try{action();return false;}catch(const s
 class Context final:public SkiaCtx {
 public:
     NXKit::NXSize size{402,874};bool dark=false;float density=3;int requestedFrameRate=0;
+    UIEdgeInsets deviceInsets{62,0,34,0};
+    std::array<NXFloat,4> deviceCorners{62,54,46,38};
     Context(){
 #ifdef __APPLE__
         fontMgr=SkFontMgr_New_CoreText(nullptr);
@@ -65,8 +67,8 @@ public:
 #endif
     NXKit::NXSize getSize()override{return size;}
     float getScaleFactor()override{return density;}
-    std::array<NXFloat,4> windowCornerRadii()override{return {62,54,46,38};}
-    UIEdgeInsets deviceSafeAreaInsets()override{return {62,0,34,0};}
+    std::array<NXFloat,4> windowCornerRadii()override{return deviceCorners;}
+    UIEdgeInsets deviceSafeAreaInsets()override{return deviceInsets;}
     UIUserInterfaceStyle getThemeMode()override{return dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light;}
     sk_sp<SkSurface> getBackbufferSurface()override{return nullptr;}
     void swapBuffers()override{}void sleepForNextFrame()override{}
@@ -803,6 +805,85 @@ void largeTitles(const std::shared_ptr<UIWindow>& window) {
     manual->setContentScrollView(nullptr,NSDirectionalRectEdge::top);frame();expect(bar->frame().height()==106,"an obstructed automatic chain leaves a static expanded title after clearing manual selection");
     expect(rejects([&]{root->navigationItem()->setLargeTitleDisplayMode(static_cast<UINavigationItemLargeTitleDisplayMode>(99));}),"invalid large-title modes are rejected");
 }
+void landscapeSafeAreas(const std::shared_ptr<UIWindow>& window, const std::shared_ptr<Context>& ctx) {
+    auto home=new_shared<Screen>("Home");
+    auto detail=new_shared<UIViewController>();
+    auto list=UICollectionViewCompositionalLayout::list(UICollectionLayoutListConfiguration(
+        UICollectionLayoutListConfiguration::Appearance::plain));
+    auto collection=new_shared<UICollectionView>(NXRect{},list);
+    collection->setAlwaysBounceVertical(true);
+    auto background=new_shared<UIView>();
+    collection->setBackgroundView(background);
+    using Source=UICollectionViewDiffableDataSource<int,int>;
+    auto source=std::make_shared<Source>(collection,[](auto,auto,const int& row) -> std::shared_ptr<UICollectionViewCell> {
+        if(row==0)return new_shared<UICollectionViewListCell>();
+        auto cell=new_shared<UICollectionViewCell>();
+        cell->contentView()->setPreservesSuperviewLayoutMargins(true);
+        return cell;
+    });
+    collection->dataSource=source;
+    Source::Snapshot items;items.appendSections({0});items.appendItems({0,1},0);source->apply(items,false);
+    detail->setView(collection);
+    detail->navigationItem()->setRightBarButtonItem(std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::add));
+    auto nav=new_shared<UINavigationController>(home);
+    window->setRootViewController(nav);
+    window->makeKeyAndVisible();
+    nav->pushViewController(detail,false);
+    auto bar=nav->navigationBar();
+    const auto& state=Internal::NavigationBarAccess::state(*bar);
+
+    ctx->size={932,430};ctx->deviceInsets={0,59,21,49};ctx->deviceCorners={55,47,47,55};frame();
+    expect(bar->frame().minY()>0 && bar->frame().height()==54,
+           "rounded compact landscape reserves a floating row below the top edge");
+    expect(!state.left.backgrounds.empty() && state.left.backgrounds.front()->frame().midX()==59 &&
+           !state.right.backgrounds.empty() && bar->bounds().width()-state.right.backgrounds.front()->frame().midX()==49,
+           "each navigation capsule aligns with its side inset even when asymmetric");
+    expect(collection->safeAreaInsets().top==bar->frame().maxY() &&
+           collection->adjustedContentInset().top==bar->frame().maxY(),
+           "the child reserves the bar region down to its lower edge");
+    auto row=list->layoutAttributesForItemAtIndexPath({0,0});
+    const auto listCell=collection->cellForItemAtIndexPath({0,0});
+    const auto customCell=collection->cellForItemAtIndexPath({1,0});
+    expect(row && row->frame.minX()==0 && row->frame.width()==932 && background->frame()==collection->bounds(),
+           "plain list cells and the background keep edge-to-edge frames");
+    expect(listCell && listCell->contentView()->frame().minX()==59 && listCell->contentView()->frame().maxX()==883 &&
+           customCell && customCell->contentView()->layoutMargins().left==75 && customCell->contentView()->layoutMargins().right==65,
+           "list and custom cell content respect the lateral safe area");
+
+    collection->setInsetsLayoutMarginsFromSafeArea(false);
+    const auto initialBarTop=bar->frame().minY();
+    ctx->deviceInsets={0,49,21,59};ctx->deviceCorners={47,68,50,55};frame();
+    expect(bar->frame().minY()>initialBarTop && state.left.backgrounds.front()->frame().midX()==49 &&
+           bar->bounds().width()-state.right.backgrounds.front()->frame().midX()==68,
+           "window geometry changes move the bar down and recalculate both end anchors");
+    expect(listCell && listCell->contentView()->frame().minX()==49 && listCell->contentView()->frame().maxX()==873 &&
+           customCell && customCell->contentView()->layoutMargins().left==65 && collection->contentOffset().x==0,
+           "visible cells adapt to asymmetric safe area changes at the same viewport size");
+    collection->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::always);frame();
+    row=list->layoutAttributesForItemAtIndexPath({0,0});
+    expect(row && row->frame.minX()-collection->contentOffset().x==49 && row->frame.width()==824 &&
+           list->collectionViewContentSize().width==824 && listCell && listCell->contentView()->frame().minX()==0,
+           "horizontal scroll adjustment and list layout reserve the cutout only once");
+    nav->setNavigationBarHidden(true);frame();
+    expect(collection->safeAreaInsets().top==0 && collection->safeAreaInsets().left==49,
+           "hiding the compact bar removes its vertical reservation and keeps hardware insets");
+    nav->setNavigationBarHidden(false);frame();
+
+    ctx->deviceCorners={};nav->view()->setNeedsLayout();frame();
+    expect(bar->frame().minY()==0 && state.left.backgrounds.front()->frame().minX()==65 &&
+           collection->safeAreaInsets().top==44,
+           "a platform with only rectangular insets retains the full side safe area");
+    ctx->deviceInsets={0,0,21,0};frame();
+    expect(bar->frame().minY()==0 && state.left.backgrounds.front()->frame().minX()==16 &&
+           collection->safeAreaInsets().top==44,
+           "a compact window without side cutouts retains the normal inline layout");
+
+    ctx->size={402,874};ctx->deviceInsets={62,0,34,0};ctx->deviceCorners={62,54,46,38};frame();
+    row=list->layoutAttributesForItemAtIndexPath({0,0});
+    expect(bar->frame()==NXKit::NXRect{0,62,402,54} && collection->safeAreaInsets().top==116 &&
+           row && row->frame.minX()==0 && row->frame.width()==402,
+           "rotation restores portrait navigation and full-width list geometry");
+}
 }
 int main(int argc,char**argv){
     auto ctx=std::make_shared<Context>();if(argc>3)ctx->dark=std::string(argv[3])=="dark";SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
@@ -958,6 +1039,6 @@ int main(int argc,char**argv){
     for(float scale:{1.f,2.f,3.f})for(bool dark:{false,true}){ctx->density=scale;ctx->dark=dark;frame();bar->drawAndLayoutTreeIfNeeded();expect(bar->traitCollection()->displayScale()==scale,"bar inherits density and theme");}
     ctx->size={844,390};frame();expect(bar->frame().width()==844&&bar->sizeThatFits({844,390}).height==44,"compact-height layout uses the inline compact bar");
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }

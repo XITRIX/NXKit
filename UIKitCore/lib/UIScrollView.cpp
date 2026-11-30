@@ -1013,9 +1013,11 @@ void UIScrollView::setBounceVertically(bool bounceVertically) {
 }
 
 void UIScrollView::safeAreaInsetsDidChange() {
-    const auto delta = _lastSafeAreaInsets - safeAreaInsets();
+    // Move only on axes where this scroll view actually applies the inset.
+    // A vertical list can receive new side safe areas without horizontal scroll.
+    const auto delta = effectiveContentInsets(_lastSafeAreaInsets) - effectiveContentInsets();
     _lastSafeAreaInsets = safeAreaInsets();
-    if(!_coordinatedInsetChanges&&_contentInsetAdjustmentBehavior!=UIScrollViewContentInsetAdjustmentBehavior::never)
+    if (!_coordinatedInsetChanges && (delta.left != 0 || delta.top != 0))
         applyContentOffset(contentOffset()+NXPoint(delta.left,delta.top));
     reconcileScrollGeometry();
     layoutScrollIndicatorsIfNeeded();
@@ -1054,9 +1056,9 @@ UIEdgeInsets UIScrollView::adjustedContentInset() {
     return effectiveContentInsets();
 }
 
-UIEdgeInsets UIScrollView::effectiveContentInsets() {
+UIEdgeInsets UIScrollView::effectiveContentInsets(std::optional<UIEdgeInsets> safeArea) {
     auto allInsets = _contentInset;
-    auto automaticInsets = safeAreaInsets();
+    const auto automaticInsets = safeArea.value_or(safeAreaInsets());
 
     const bool contentWidthGreaterThanScrollBounds = contentSize().width > bounds().width() - _contentInset.left - _contentInset.right;
     const bool contentHeightGreaterThanScrollBounds = contentSize().height > bounds().height() - _contentInset.top - _contentInset.bottom;

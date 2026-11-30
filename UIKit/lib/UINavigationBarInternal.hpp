@@ -45,6 +45,8 @@ struct NavigationBarState {
     NavigationBarAccessoryLayout accessories;
     bool prefersLargeTitles=false;
     bool searchActive=false;
+    std::optional<UIEdgeInsets> floatingInsets;
+    std::optional<UIEdgeInsets> previewSafeArea;
     NXFloat accessoryOffset=0;
     std::function<void()> metricsChanged;
     std::weak_ptr<UINavigationItem> renderedItem;
@@ -68,6 +70,7 @@ public:
     static void setItems(UINavigationBar& bar,std::vector<std::shared_ptr<UINavigationItem>> items,bool animated,int direction) {bar.install(std::move(items),animated,direction);}
     static bool requestsLargeTitle(const UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat inlineHeight(const UINavigationBar& bar);
+    static std::optional<UIEdgeInsets> floatingInsets(UIView& container);
     static NXFloat minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static bool isSearchActive(const std::shared_ptr<UINavigationItem>& item);

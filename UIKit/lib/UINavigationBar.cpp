@@ -7,6 +7,7 @@
 #include <UIGlassEffect.h>
 #include <CABasicAnimation.h>
 #include <UITouch.h>
+#include <UIWindow.h>
 #include <tools/IBTools.h>
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <unordered_set>
 #include <map>
 #include <limits>
+#include <numbers>
 using namespace NXKit;
 namespace {
 // A capsule is the actual parent of its controls. The material's visual-only
@@ -61,6 +63,10 @@ constexpr auto animationOptions=UIViewAnimationOptions(curveEaseInOut|beginFromC
 // Keep transform decomposition invertible while the absorbed surface is
 // smaller than a raster pixel at every supported display scale.
 constexpr NXFloat collapsedLeadingScale=.0001f;
+constexpr NXFloat navigationControlHeight=44;
+constexpr NXFloat navigationRowHeight=54;
+constexpr NXFloat navigationMargin=16;
+constexpr NXFloat navigationGroupPadding=4;
 
 std::shared_ptr<UIView> searchBarForItem(const std::shared_ptr<UINavigationItem>& item) {
     const auto controller=item?item->searchController():nullptr;
@@ -95,7 +101,42 @@ bool Internal::NavigationBarAccess::requestsLargeTitle(const UINavigationBar& ba
     return target->largeTitleDisplayMode()!=UINavigationItemLargeTitleDisplayMode::never;
 }
 NXFloat Internal::NavigationBarAccess::inlineHeight(const UINavigationBar& bar) {
-    return bar.traitCollection()&&bar.traitCollection()->verticalSizeClass()==UIUserInterfaceSizeClass::compact?44.f:54.f;
+    const auto traits=bar.traitCollection();
+    return !bar._state->floatingInsets && traits && traits->verticalSizeClass()==UIUserInterfaceSizeClass::compact
+        ? navigationControlHeight : navigationRowHeight;
+}
+std::optional<UIEdgeInsets> Internal::NavigationBarAccess::floatingInsets(UIView& container) {
+    const auto bounds=container.bounds();
+    const auto traits=container.traitCollection();
+    if (bounds.width()<=bounds.height() || !traits || traits->verticalSizeClass()!=UIUserInterfaceSizeClass::compact)
+        return {};
+    const auto window=container.window();
+    if (!window || bounds.size!=window->bounds().size ||
+        container.convertToView(bounds.origin,window)!=window->bounds().origin) return {};
+
+    const auto device=window->safeAreaInsets();
+    if (device.left<=0 && device.right<=0) return {};
+    const auto radiusLimit=std::min(bounds.width(),bounds.height())/2;
+    const auto leftRadius=std::clamp(window->effectiveRadius(UIRectCorner::topLeft),0.f,radiusLimit);
+    const auto rightRadius=std::clamp(window->effectiveRadius(UIRectCorner::topRight),0.f,radiusLimit);
+    const auto radius=std::max(leftRadius,rightRadius);
+    if (radius<=0) return {};
+
+    const auto safe=container.safeAreaInsets();
+    // Follow the corner at its diagonal, then leave the chrome's own margin.
+    // The bar's avoidance region is independent of the content safe area.
+    const auto scale=std::max(1.f,traits->displayScale());
+    const auto cornerMargin=radius*(1-1/std::numbers::sqrt2_v<NXFloat>)+navigationMargin/2;
+    const auto top=std::max(safe.top,std::round(cornerMargin*scale)/scale);
+    if (top+navigationRowHeight>bounds.height()-safe.bottom) return {};
+    const auto edge=[&](NXFloat inset,NXFloat deviceInset,NXFloat cornerRadius) {
+        if (deviceInset<=0 || cornerRadius<=0) return inset+navigationMargin;
+        // Align the end capsule's center with the inset edge or corner center.
+        // Keep additional controller insets outside this hardware adjustment.
+        return std::max(navigationMargin,std::max(cornerRadius,deviceInset)-navigationControlHeight/2)
+            + std::max(0.f,inset-deviceInset);
+    };
+    return UIEdgeInsets{top,edge(safe.left,device.left,leftRadius),0,edge(safe.right,device.right,rightRadius)};
 }
 NXFloat Internal::NavigationBarAccess::minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item) {
     const auto search=searchBarForItem(item);
@@ -542,7 +583,7 @@ void UINavigationBar::refresh(bool animated,int direction) {
     setNeedsLayout();
 }
 void UINavigationBar::arrange() {
-    if(!_state)return;auto& s=*_state;const auto size=bounds().size;const auto safe=safeAreaInsets();s.glass->setFrame(bounds());
+    if(!_state)return;auto& s=*_state;const auto size=bounds().size;const auto safe=s.previewSafeArea.value_or(safeAreaInsets());s.glass->setFrame(bounds());
     const auto inlineHeight=Internal::NavigationBarAccess::inlineHeight(*this);
     s.glass->setAlpha(s.searchActive?0:1);
     if(s.largeTitleClip) {
@@ -559,11 +600,14 @@ void UINavigationBar::arrange() {
         s.searchBar->setFrame({0,0,size.width,inlineHeight});
         return;
     }
-    const auto margin=16.f,available=std::max(0.f,size.width-safe.left-safe.right-2*margin);
+    constexpr auto margin=navigationMargin;
+    const auto leading=s.floatingInsets?s.floatingInsets->left:safe.left+margin;
+    const auto trailing=s.floatingInsets?s.floatingInsets->right:safe.right+margin;
+    const auto available=std::max(0.f,size.width-leading-trailing);
     auto layoutSide=[&](Internal::NavigationSide& side,bool right,NXFloat budget) {
         NXFloat used=0;
         for(auto& group:side.groups) {
-            const auto padding=4.f;NXFloat width=2*padding;
+            const auto padding=navigationGroupPadding;NXFloat width=2*padding;
             for(const auto& entry:group.buttons) {
                 const auto item=entry->item;const auto image=entry->image->image();
                 entry->width=item->width()>0?item->width():(entry->custom?std::max(36.f,entry->custom->sizeThatFits({1000,44}).width):(entry->back?36.f:(image?(group.buttons.size()==1?36.f:std::max(36.f,image->size().width+14)):std::max(36.f,std::ceil(entry->label->sizeThatFits({1000,44}).width*3)/3+24))));
@@ -573,8 +617,8 @@ void UINavigationBar::arrange() {
             // Independent sides may use all space until they meet the center.
             const bool visible=used+width<=budget;
             group.view->setHidden(!visible);if(!visible)continue;
-            const auto x=right?size.width-safe.right-margin-used-width:safe.left+margin+used;
-            group.view->setFrame({x,0,width,44});NXFloat offset=padding;
+            const auto x=right?size.width-trailing-used-width:leading+used;
+            group.view->setFrame({x,0,width,navigationControlHeight});NXFloat offset=padding;
             for(const auto& entry:group.buttons) {
                 const auto localX=right?width-offset-entry->width:offset;
                 entry->control->setFrame({localX,0,entry->width,44});entry->control->setHidden(false);
@@ -589,7 +633,8 @@ void UINavigationBar::arrange() {
         return used>0?used-12:0.f;
     };
     const auto right=layoutSide(s.right,true,available*.7f),left=layoutSide(s.left,false,std::max(0.f,available-right-20));
-    const auto titleLeft=safe.left+margin+left+(left>0?12:0),titleRight=size.width-safe.right-margin-right-(right>0?12:0);
+    const auto titleLeft=std::max(safe.left+margin,leading+left+(left>0?12:0));
+    const auto titleRight=size.width-std::max(safe.right+margin,trailing+right+(right>0?12:0));
     const auto room=std::max(0.f,titleRight-titleLeft),titleWidth=std::min(room,s.title->sizeThatFits({10000,44}).width);
     const auto trailingCount=std::count_if(s.right.buttons.begin(),s.right.buttons.end(),[](const auto& item){return !item->spacer&&!item->control->isHidden();});
     // UIKit adopts leading title alignment for a dense trailing button row;
@@ -675,6 +720,8 @@ void Internal::NavigationBarAccess::beginInteractivePop(UINavigationBar& bar,std
     // Its source metadata is unchanged; no target styling is installed yet.
     bar.refresh(false);
     auto measure=new_shared<UINavigationBar>(bar.bounds());std::map<const UIBarButtonItem*,std::shared_ptr<UIBarButtonItem>> originals;
+    measure->_state->floatingInsets=s.floatingInsets;
+    measure->_state->previewSafeArea=bar.safeAreaInsets();
     std::vector<std::shared_ptr<UINavigationItem>> copies;for(const auto& item:items)copies.push_back(previewItem(item,originals));measure->setPrefersLargeTitles(bar.prefersLargeTitles());measure->setItems(std::move(copies));
     const auto targetSearch=searchBarForItem(items.back());
     const auto targetSearchActive=isSearchActive(items.back());

@@ -62,9 +62,12 @@ The compatibility references are Apple's [UINavigationBar](https://developer.app
 - Plain content follows modern UIKit's label color, with explicit item tint
   overriding its ink. Bar/ancestor accent colors apply to prominent glass fills;
   prominent buttons keep white ink. See the [color follow-up](cycle/README.md#navigation-ink-color-follow-up).
-- Portrait inline bars reserve 54 points with 44-point controls at their top;
-  compact-height bars reserve 44. Device and application additional safe areas
-  remain independent. Hiding/showing removes/restores only the bar reservation.
+- Portrait inline bars reserve 54 points with 44-point controls at their top.
+  The compact-height bar normally reserves 44. A full-window compact
+  landscape host with rounded corners and side insets places its floating
+  row from the corner geometry and anchors each end capsule independently.
+  The space down to the bar's lower edge contributes to the child safe area.
+  Window geometry is an input to the shared C++ layout.
 - A standalone navigation bar may pop its last item. A veto returns the attempted
   item while leaving its stack unchanged. A navigation controller preserves its
   root. These behaviors were measured rather than inferred from shared names.

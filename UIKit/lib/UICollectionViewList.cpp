@@ -60,7 +60,6 @@ UICollectionViewListCell::UICollectionViewListCell()
   _label->setNumberOfLines(0);
   _image->setContentMode(UIViewContentMode::scaleAspectFit);
   setLayoutMargins({0, 16, 0, 16});
-  setInsetsLayoutMarginsFromSafeArea(false);
   contentView()->setLayoutMargins({0, 8, 0, 8});
   contentView()->setPreservesSuperviewLayoutMargins(true);
   setClipsToBounds(true);
@@ -239,9 +238,11 @@ void UICollectionViewListCell::layoutSubviews() {
       trailing += width;
     }
   }
-  contentView()->setFrame({leading - m.left, 0,
-                           std::max(0.f, b.width() - (leading - m.left) -
-                                             (hasTrailing ? trailing : 0)),
+  const auto safe = safeAreaInsets();
+  const auto contentLeft = safe.left + leading - m.left;
+  const auto contentRight = hasTrailing ? trailing : safe.right;
+  contentView()->setFrame({contentLeft, 0,
+                           std::max(0.f, b.width() - contentLeft - contentRight),
                            b.height()});
   const auto cb = contentView()->bounds();
   const auto cm = contentView()->layoutMargins();
@@ -275,9 +276,16 @@ void UICollectionViewCompositionalLayout::prepareLayout() {
   }
   if (!_provider)
     throw std::logic_error("Missing section provider");
-  const auto width = view->bounds().width();
+  const auto safe = view->safeAreaInsets();
+  const auto adjusted = view->adjustedContentInset();
+  const auto width = std::max(0.f, view->bounds().width() - adjusted.left - adjusted.right);
+  // The scroll view may already apply part of the horizontal safe area via
+  // its content offset. Apply only the remaining insets to layout coordinates.
+  const auto remainingLeft = [&](NXFloat inset) { return std::max(0.f, inset - adjusted.left); };
+  const auto remainingRight = [&](NXFloat inset) { return std::max(0.f, inset - adjusted.right); };
+  const auto safeWidth = std::max(0.f, width - remainingLeft(safe.left) - remainingRight(safe.right));
   NXFloat y = 0;
-  NSCollectionLayoutEnvironment env({width, view->bounds().height()});
+  NSCollectionLayoutEnvironment env({safeWidth, view->bounds().height()});
   for (int section = 0; section < view->numberOfSections(); ++section) {
     auto description = _provider(section, env);
     if (!description)
@@ -303,9 +311,12 @@ void UICollectionViewCompositionalLayout::prepareLayout() {
           break;
         }
     }
-    const auto left = inset ? margins.left : 0.f;
-    const auto usable =
-        std::max(0.f, width - left - (inset ? margins.right : 0.f));
+    // Plain and grouped rows keep a full-width frame. Their margins and
+    // list content view keep text and controls inside the lateral safe area.
+    const auto left = inset ? remainingLeft(std::max(safe.left, margins.left)) : 0.f;
+    const auto right = inset ? remainingRight(std::max(safe.right, margins.right)) : 0.f;
+    const auto rowWidth = std::max(0.f, width - left - right);
+    const auto fittingWidth = inset ? rowWidth : safeWidth;
     const bool header =
         c.headerMode() ==
         UICollectionLayoutListConfiguration::HeaderMode::supplementary;
@@ -319,17 +330,17 @@ void UICollectionViewCompositionalLayout::prepareLayout() {
       measure->setText("Ag");
       measure->setFont(UIFont::systemFontOfSize(17, UIFontWeightSemibold));
       const auto headerHeight =
-          measure->sizeThatFits({usable, 10000}).height + 20;
+          measure->sizeThatFits({fittingWidth, 10000}).height + 20;
       _attributes.push_back({{0, section},
-                             {left, y, usable, headerHeight},
+                             {left, y, rowWidth, headerHeight},
                              UICollectionView::elementKindSectionHeader});
       y += headerHeight;
     }
     for (int item = 0; item < view->numberOfItemsInSection(section); ++item) {
       auto attributes = view->preferredLayoutAttributesForItemAtIndexPath(
-          {item, section}, {usable, 44});
+          {item, section}, {fittingWidth, 44});
       attributes.frame.origin = {left, y};
-      attributes.frame.size.width = usable;
+      attributes.frame.size.width = rowWidth;
       _attributes.push_back(attributes);
       y += attributes.frame.height();
     }
@@ -345,7 +356,6 @@ void UICollectionViewCompositionalLayout::configureCell(
   if (path.section() < 0 || size_t(path.section()) >= _sections.size())
     return;
   cell->setLayoutMargins({0, 16, 0, 16});
-  cell->setInsetsLayoutMarginsFromSafeArea(false);
   auto list = std::dynamic_pointer_cast<UICollectionViewListCell>(cell);
   if (!list)
     return;

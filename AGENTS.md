@@ -56,6 +56,7 @@ When borrowing an algorithm or porting code, check its license, preserve require
 ## Compatibility rules
 
 - Reproduce semantics, state transitions, lifecycle ordering, defaults, and edge cases—not just UIKit class names.
+- Design systematically for all supported platforms. Implement component behavior and layout in shared NXKit code. Use native UIKit and reverse engineering as development references and test oracles only, never as runtime layout engines or hidden control probes. Platform backends may supply raw environment inputs such as window bounds, insets, display shape and scale. Derive the result in NXKit and handle missing inputs portably.
 - Keep application-specific assets, strings, dimensions, and navigation behavior out of `UIKitCore`.
 - Never hardcode layout geometry for layout components. Derive it from current bounds, safe-area insets, intrinsic sizes, and the actual attached elements. Scroll pockets must follow their scroll view's live safe area and associated edge-container geometry; do not add fixed extensions or assume a navigation-bar height from a reference device.
 - Do not expose a public API until its behavior is usable. If a necessary API must land incrementally, mark it clearly as incomplete and update `UIKIT_API_PROGRESS.md`.

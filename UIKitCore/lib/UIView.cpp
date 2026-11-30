@@ -143,7 +143,11 @@ void UIView::setBounds(NXRect bounds) {
     }
     const auto changedOrigin=this->bounds().origin!=bounds.origin;
     _layer->setBounds(bounds);
-    if(changedOrigin)for(const auto& child:_subviews)if(child->_preservesSuperviewLayoutMargins)child->setNeedsUpdateLayoutMargins();
+    if (changedOrigin) {
+        updateSafeAreaInsetsInChilds();
+        for (const auto& child : _subviews)
+            if (child->_preservesSuperviewLayoutMargins) child->setNeedsUpdateLayoutMargins();
+    }
     updateCornerConfigurationTree();
 }
 
@@ -265,16 +269,15 @@ void UIView::updateSafeAreaInsets() {
         else return setSafeAreaInsets(UIEdgeInsets::zero);
     }
 
-    auto parentSafeArea = _superview.lock()->_safeAreaInsets;
-    auto parentSize = _superview.lock()->bounds().size;
-
-    auto frame = this->frame();
-
-
-    auto newSafeArea = UIEdgeInsets(fmaxf(0, parentSafeArea.top - fmaxf(0, frame.minY())),
-                                    fmaxf(0, parentSafeArea.left - fmaxf(0, frame.minX())),
-                                    fmaxf(0, parentSafeArea.bottom - fmaxf(0, (parentSize.height - frame.maxY()))),
-                                    fmaxf(0, parentSafeArea.right - fmaxf(0, (parentSize.width - frame.maxX()))));
+    const auto parent = _superview.lock();
+    const auto parentSafeArea = parent->_safeAreaInsets;
+    const auto parentBounds = parent->bounds();
+    const auto frame = this->frame();
+    auto newSafeArea = UIEdgeInsets(
+        fmaxf(0, parentSafeArea.top - fmaxf(0, frame.minY() - parentBounds.minY())),
+        fmaxf(0, parentSafeArea.left - fmaxf(0, frame.minX() - parentBounds.minX())),
+        fmaxf(0, parentSafeArea.bottom - fmaxf(0, parentBounds.maxY() - frame.maxY())),
+        fmaxf(0, parentSafeArea.right - fmaxf(0, parentBounds.maxX() - frame.maxX())));
 
     if (!_parentController.expired()) {
         newSafeArea += _parentController.lock()->additionalSafeAreaInsets();

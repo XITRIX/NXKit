@@ -261,7 +261,7 @@ private:
     bool _naturalFocusScrollRequested = false;
     bool _naturalFocusScrollActive = false;
 
-    UIEdgeInsets effectiveContentInsets();
+    UIEdgeInsets effectiveContentInsets(std::optional<UIEdgeInsets> safeArea = {});
 
     std::shared_ptr<UIFocusItem> searchForFocus() override;
     std::shared_ptr<UIView> findFocusableDescendant(bool visibleOnly);
