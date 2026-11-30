@@ -95,7 +95,7 @@ private:
     void arrange() {
         const auto safe=safeAreaInsets();const auto top=safe.top+8;
         const auto offset=_topInset<0?0:_scroll->contentOffset().y+_topInset;
-        _scroll->setFrame(bounds());_scroll->setContentInset({top,0,safe.bottom+16,0});_scroll->setVerticalScrollIndicatorInsets({safe.top,0,safe.bottom,safe.right});
+        _scroll->setFrame(bounds());_scroll->setContentInset({top,0,safe.bottom+16,0});
         if(_topInset!=top){_topInset=top;_scroll->setContentOffset({0,offset-top},false);}
     }
     size_t _arrangement;

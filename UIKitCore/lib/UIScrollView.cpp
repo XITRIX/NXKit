@@ -968,6 +968,12 @@ void UIScrollView::setScrollIndicatorInsets(UIEdgeInsets insets) {
     layoutScrollIndicatorsIfNeeded();
 }
 
+void UIScrollView::setAutomaticallyAdjustsScrollIndicatorInsets(bool adjusts) {
+    if (_automaticallyAdjustsScrollIndicatorInsets == adjusts) return;
+    _automaticallyAdjustsScrollIndicatorInsets = adjusts;
+    layoutScrollIndicatorsIfNeeded();
+}
+
 void UIScrollView::flashScrollIndicators() {
     showScrollIndicators();
     scheduleScrollIndicatorHide(kScrollIndicatorFlashDuration);
@@ -1247,22 +1253,38 @@ void UIScrollView::onPanGestureStateChanged() {
 
 void UIScrollView::layoutScrollIndicatorsIfNeeded() {
     const auto viewport = bounds();
-    const auto safeArea = safeAreaInsets();
-    const auto horizontalInsets = UIEdgeInsets(
-        std::max(_horizontalScrollIndicatorInsets.top, safeArea.top),
-        std::max(_horizontalScrollIndicatorInsets.left, safeArea.left),
-        std::max(_horizontalScrollIndicatorInsets.bottom, safeArea.bottom),
-        std::max(_horizontalScrollIndicatorInsets.right, safeArea.right)
-    );
-    const auto verticalInsets = UIEdgeInsets(
-        std::max(_verticalScrollIndicatorInsets.top, safeArea.top),
-        std::max(_verticalScrollIndicatorInsets.left, safeArea.left),
-        std::max(_verticalScrollIndicatorInsets.bottom, safeArea.bottom),
-        std::max(_verticalScrollIndicatorInsets.right, safeArea.right)
-    );
     const auto offsetBounds = contentOffsetBounds();
     const bool horizontalScrollable = offsetBounds.width() > 0;
     const bool verticalScrollable = offsetBounds.height() > 0;
+    auto horizontalInsets = _horizontalScrollIndicatorInsets;
+    auto verticalInsets = _verticalScrollIndicatorInsets;
+    if (_automaticallyAdjustsScrollIndicatorInsets) {
+        // Project window obstructions into the viewport. A content safe area
+        // can be larger because a controller reserves space for floating bars.
+        UIEdgeInsets screenInsets;
+        const auto containingWindow = window();
+        if (containingWindow && (horizontalScrollable || verticalScrollable)) {
+            const auto windowBounds = containingWindow->bounds();
+            const auto device = containingWindow->safeAreaInsets();
+            const auto origin = convertToView(viewport.origin, containingWindow);
+            const auto overlap = [](NXFloat inset, NXFloat distanceFromEdge) {
+                return std::max(0.f, inset - std::max(0.f, distanceFromEdge));
+            };
+            screenInsets = {
+                overlap(device.top, origin.y - windowBounds.minY()),
+                overlap(device.left, origin.x - windowBounds.minX()),
+                overlap(device.bottom, windowBounds.maxY() - origin.y - viewport.height()),
+                overlap(device.right, windowBounds.maxX() - origin.x - viewport.width())
+            };
+        }
+        // The horizontal thumb belongs to its own viewport, including in
+        // carousels that scroll behind a floating tab bar. The vertical track
+        // can still end at the top and bottom chrome of its containing screen.
+        horizontalInsets += screenInsets;
+        const auto safe = safeAreaInsets();
+        verticalInsets += {std::max(safe.top, screenInsets.top), screenInsets.left,
+                           std::max(safe.bottom, screenInsets.bottom), screenInsets.right};
+    }
     const bool horizontalHasVisibleCrossAxisSpace =
         viewport.height()
             - horizontalInsets.top
@@ -1604,6 +1626,11 @@ bool UIScrollView::applyXMLAttribute(const std::string& name, const std::string&
         showsHorizontalScrollIndicator,
         valueToBool,
         setShowsHorizontalScrollIndicator
+    )
+    REGISTER_XIB_ATTRIBUTE(
+        automaticallyAdjustsScrollIndicatorInsets,
+        valueToBool,
+        setAutomaticallyAdjustsScrollIndicatorInsets
     )
 
     return false;

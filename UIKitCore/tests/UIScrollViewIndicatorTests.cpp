@@ -1,4 +1,6 @@
 #include <UIScrollView.h>
+#include <UIViewController.h>
+#include <UIWindow.h>
 
 #include <cmath>
 #include <iostream>
@@ -70,11 +72,12 @@ public:
         scrollView->hideScrollIndicators();
     }
 
-    static void setSafeAreaInsets(
-        const std::shared_ptr<UIScrollView>& scrollView,
-        UIEdgeInsets insets
-    ) {
-        scrollView->setSafeAreaInsets(insets);
+    static void setWindowInsets(const std::shared_ptr<UIWindow>& window, UIEdgeInsets insets) {
+        window->setSafeAreaInsets(insets);
+    }
+
+    static NXPoint clampedOffset(const std::shared_ptr<UIScrollView>& scrollView, NXPoint offset) {
+        return scrollView->getBoundsCheckedContentOffset(offset);
     }
 };
 
@@ -313,73 +316,76 @@ int main() {
         "the content-offset block shows only axes whose offset changed"
     );
 
-    auto safeAreaScrollView = new_shared<UIScrollView>(
-        NXRect(0, 0, 100, 100)
-    );
+    auto window = new_shared<UIWindow>();
+    window->setFrame({0, 0, 200, 160});
+    UIScrollViewIndicatorTestHarness::setWindowInsets(window, {0, 18, 0, 0});
+    auto controller = new_shared<UIViewController>();
+    controller->setAdditionalSafeAreaInsets({12, 0, 36, 30});
+    window->setRootViewController(controller);
+    window->addSubview(controller->view());
+
+    auto safeAreaScrollView = new_shared<UIScrollView>(NXRect(0, 0, 200, 160));
     safeAreaScrollView->setContentInsetAdjustmentBehavior(
         UIScrollViewContentInsetAdjustmentBehavior::never
     );
-    safeAreaScrollView->setContentSize(NXSize(400, 400));
-    safeAreaScrollView->layoutIfNeeded();
-    UIScrollViewIndicatorTestHarness::setSafeAreaInsets(
-        safeAreaScrollView,
-        UIEdgeInsets(12, 18, 24, 30)
-    );
-    UIScrollViewIndicatorTestHarness::show(safeAreaScrollView);
-    const auto safeHorizontal =
-        UIScrollViewIndicatorTestHarness::horizontalFrame(safeAreaScrollView);
-    const auto safeVertical =
-        UIScrollViewIndicatorTestHarness::verticalFrame(safeAreaScrollView);
-    expect(
-        nearlyEqual(safeHorizontal.minX(), 20)
-            && nearlyEqual(safeHorizontal.minY(), 71)
-            && nearlyEqual(safeVertical.minX(), 65)
-            && nearlyEqual(safeVertical.minY(), 14),
-        "indicator tracks stay inside every safe-area edge"
-    );
-    expect(
-        safeHorizontal.minX() >= 18
-            && safeHorizontal.maxX() <= 70
-            && safeHorizontal.minY() >= 12
-            && safeHorizontal.maxY() <= 76
-            && safeVertical.minX() >= 18
-            && safeVertical.maxX() <= 70
-            && safeVertical.minY() >= 12
-            && safeVertical.maxY() <= 76,
-        "both indicator thumbs remain entirely within visible bounds"
-    );
+    safeAreaScrollView->setContentSize({400, 400});
+    controller->view()->addSubview(safeAreaScrollView);
+    window->layoutIfNeeded();
+    expect(safeAreaScrollView->automaticallyAdjustsScrollIndicatorInsets(),
+           "automatic indicator inset adjustment defaults to enabled");
+    const auto horizontal = [&] {
+        return UIScrollViewIndicatorTestHarness::horizontalFrame(safeAreaScrollView);
+    };
+    const auto vertical = [&] {
+        return UIScrollViewIndicatorTestHarness::verticalFrame(safeAreaScrollView);
+    };
+    expect(safeAreaScrollView->safeAreaInsets() == UIEdgeInsets(12, 18, 36, 30),
+           "the scroll view's content safe area includes the surrounding chrome");
+    expect(nearlyEqual(horizontal().minX(), 20) && nearlyEqual(horizontal().minY(), 155),
+           "the horizontal track clears the cutout but can run behind bottom chrome");
+    expect(nearlyEqual(vertical().minX(), 195) && nearlyEqual(vertical().minY(), 14),
+           "the vertical track stays at an unobstructed side and clears top chrome");
 
-    safeAreaScrollView->setVerticalScrollIndicatorInsets(
-        UIEdgeInsets(20, 0, 0, 35)
-    );
-    safeAreaScrollView->setHorizontalScrollIndicatorInsets(
-        UIEdgeInsets(0, 25, 30, 0)
-    );
-    const auto explicitlyInsetHorizontal =
-        UIScrollViewIndicatorTestHarness::horizontalFrame(safeAreaScrollView);
-    const auto explicitlyInsetVertical =
-        UIScrollViewIndicatorTestHarness::verticalFrame(safeAreaScrollView);
-    expect(
-        nearlyEqual(explicitlyInsetHorizontal.minX(), 27)
-            && nearlyEqual(explicitlyInsetHorizontal.minY(), 65)
-            && nearlyEqual(explicitlyInsetVertical.minX(), 60)
-            && nearlyEqual(explicitlyInsetVertical.minY(), 22),
-        "larger explicit indicator insets remain effective inside the safe area"
-    );
+    safeAreaScrollView->setHorizontalScrollIndicatorInsets({0, 6, 5, 0});
+    safeAreaScrollView->setVerticalScrollIndicatorInsets({2, 0, 0, 7});
+    expect(nearlyEqual(horizontal().minX(), 26) && nearlyEqual(horizontal().minY(), 150)
+            && nearlyEqual(vertical().minX(), 188) && nearlyEqual(vertical().minY(), 16),
+           "client indicator insets are added to their automatic edge clearances");
+    safeAreaScrollView->setAutomaticallyAdjustsScrollIndicatorInsets(false);
+    expect(nearlyEqual(horizontal().minX(), 8) && nearlyEqual(horizontal().minY(), 150)
+            && nearlyEqual(vertical().minX(), 188) && nearlyEqual(vertical().minY(), 4),
+           "disabling automatic adjustment leaves client indicator insets in effect");
+    safeAreaScrollView->setAutomaticallyAdjustsScrollIndicatorInsets(true);
 
-    UIScrollViewIndicatorTestHarness::setSafeAreaInsets(
-        safeAreaScrollView,
-        UIEdgeInsets(98, 0, 0, 0)
-    );
-    expect(
-        UIScrollViewIndicatorTestHarness::horizontalIsHidden(
-            safeAreaScrollView
-        )
-            && UIScrollViewIndicatorTestHarness::verticalIsHidden(
-                safeAreaScrollView
-            ),
-        "indicators hide instead of crossing a fully occluded visible axis"
-    );
+    safeAreaScrollView->setFrame({30, 60, 170, 100});
+    window->layoutIfNeeded();
+    expect(nearlyEqual(horizontal().minX(), 8) && nearlyEqual(horizontal().minY(), 90),
+           "an inset viewport uses only obstructions that reach its own frame");
+    UIScrollViewIndicatorTestHarness::setWindowInsets(window, {0, 18, 10, 24});
+    window->layoutIfNeeded();
+    expect(nearlyEqual(horizontal().minY(), 80) && nearlyEqual(vertical().minX(), 134),
+           "new bottom and trailing hardware insets update visible indicators");
+
+    auto outer = new_shared<UIScrollView>(NXRect(0, 0, 200, 160));
+    outer->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);
+    outer->setContentSize({200, 600});
+    controller->view()->addSubview(outer);
+    auto carousel = new_shared<UIScrollView>(NXRect(0, 180, 200, 80));
+    carousel->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes);
+    carousel->setContentInset({0, 16, 0, 16});
+    carousel->setContentSize({500, 80});
+    outer->addSubview(carousel);
+    outer->setContentOffset({0, 120}, false);
+    window->layoutIfNeeded();
+    expect(carousel->adjustedContentInset() == UIEdgeInsets(0, 34, 0, 70)
+            && nearlyEqual(carousel->contentOffset().x, -34),
+           "a full-width nested carousel applies the side safe areas once and starts at its leading margin");
+    const auto carouselThumb = UIScrollViewIndicatorTestHarness::horizontalFrame(carousel);
+    expect(nearlyEqual(carouselThumb.minY(), 75),
+           "a nested horizontal indicator uses its viewport bottom even inside the tab-bar reservation");
+    const auto end = UIScrollViewIndicatorTestHarness::clampedOffset(carousel, {1000, 0});
+    expect(nearlyEqual(end.x, 370) && nearlyEqual(end.y, 0),
+           "the carousel can expose its last item and trailing margin without scrolling vertically");
 
     auto verticalOnly = new_shared<UIScrollView>(NXRect(0, 0, 100, 100));
     verticalOnly->setContentInsetAdjustmentBehavior(

@@ -140,6 +140,11 @@ public:
     }
     void setShowsHorizontalScrollIndicator(bool showsHorizontalScrollIndicator);
 
+    [[nodiscard]] bool automaticallyAdjustsScrollIndicatorInsets() const {
+        return _automaticallyAdjustsScrollIndicatorInsets;
+    }
+    void setAutomaticallyAdjustsScrollIndicatorInsets(bool adjusts);
+
     [[nodiscard]] UIScrollViewIndicatorStyle indicatorStyle() const {
         return _indicatorStyle;
     }
@@ -243,6 +248,7 @@ private:
 
     bool _showsVerticalScrollIndicator = true;
     bool _showsHorizontalScrollIndicator = true;
+    bool _automaticallyAdjustsScrollIndicatorInsets = true;
     UIScrollViewIndicatorStyle _indicatorStyle =
         UIScrollViewIndicatorStyle::defaultStyle;
     UIEdgeInsets _verticalScrollIndicatorInsets;

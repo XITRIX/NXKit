@@ -85,7 +85,7 @@ void GlassStressView::layoutSubviews() {
     const NXFloat top = safe.top+112;
     _content->setFrame({0,0,size.width,top+railCount*sectionHeight+safe.bottom+24});
     _vertical->setContentSize(_content->bounds().size);
-    _vertical->setVerticalScrollIndicatorInsets({top,0,safe.bottom,0});
+    _vertical->setVerticalScrollIndicatorInsets({top-safe.top,0,0,0});
     for (int row = 0; row < railCount; ++row) {
         _headings[row]->setFrame({20,top+row*sectionHeight,size.width-40,32});
         _rails[row]->setFrame({0,top+row*sectionHeight+34,size.width,railHeight});

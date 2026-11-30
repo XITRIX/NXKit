@@ -98,7 +98,6 @@ void GlassScreenView::arrange() {
     // Let UIScrollView coordinate changing bar safe areas. Reapplying a
     // manual top inset/offset here would cancel every collapse/deceleration tick.
     _topInset=top;
-    _scroll->setVerticalScrollIndicatorInsets({top,0,safe.bottom,safe.right});
 }
 void GlassScreenView::layoutSubviews() { UIView::layoutSubviews(); if(_content->frame().width()!=bounds().width()) rebuild(); else arrange(); }
 void GlassScreenView::safeAreaInsetsDidChange() { UIView::safeAreaInsetsDidChange(); if(_scroll) rebuild(); }
