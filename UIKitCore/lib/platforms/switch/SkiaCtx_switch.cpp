@@ -8,6 +8,7 @@
 #include <switch.h>
 
 #include "SwitchPipelineCache.hpp"
+#include "include/core/SkCanvas.h"
 #include "include/core/SkGraphics.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -343,7 +344,7 @@ bool SkiaCtx_switch::GraphiteState::submitPresentCopy(const Image& image) {
     return checkVk(vk.QueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "submit presentation copy");
 }
 
-SkiaCtx_switch::SkiaCtx_switch() {
+SkiaCtx_switch::SkiaCtx_switch(DeferredContext) {
     nxkitEnsureSwitchRuntimeLinked();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         throw std::runtime_error(std::string("SDL initialization failed: ") + SDL_GetError());
@@ -370,7 +371,9 @@ SkiaCtx_switch::SkiaCtx_switch() {
 
     SkGraphics::Init();
     setPreferredFonts({});
+}
 
+SkiaCtx_switch::SkiaCtx_switch() : SkiaCtx_switch(DeferredContext{}) {
     if (!initContext()) {
         // Keep partially initialized state owned so normal destruction can
         // release the Vulkan objects. The run loop fails cleanly, before UI
@@ -416,7 +419,41 @@ SkiaCtx_switch::~SkiaCtx_switch() {
     SDL_Quit();
 }
 
-bool SkiaCtx_switch::initContext() {
+bool SkiaCtx_switch::bakeShaderPipelines(std::span<const ShaderBakeScene> scenes) {
+    if (scenes.empty() || SkiaCtx::main()) return false;
+    const auto context = std::shared_ptr<SkiaCtx_switch>(new SkiaCtx_switch(DeferredContext{}));
+    SkiaCtx::_main = context;
+    struct ReleaseMain { ~ReleaseMain() { SkiaCtx::_main.reset(); } } releaseMain;
+    return context->initContext(scenes);
+}
+
+bool SkiaCtx_switch::drawShaderBakeScenes(std::span<const ShaderBakeScene> scenes) {
+    auto& g = *graphite;
+    for (const auto color : {kRGBA_8888_SkColorType, kBGRA_8888_SkColorType}) {
+        for (const float scale : {1.f, 1.5f}) {
+            shaderBakeScale = scale;
+            const auto info = SkImageInfo::Make(int(640 * scale), int(384 * scale),
+                                              color, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
+            for (const auto& draw : scenes) {
+                auto target = SkSurfaces::RenderTarget(g.recorder.get(), info);
+                if (!target) return false;
+                auto* canvas = target->getCanvas();
+                canvas->clear(SK_ColorTRANSPARENT);
+                canvas->scale(scale, scale);
+                auto root = new_shared<UIWindow>();
+                root->setFrame({0, 0, 640, 384});
+                root->updateTraitsFromPlatform();
+                draw(*canvas, root);
+                skgpu::graphite::InsertRecordingInfo insert;
+                if (!flushAndSubmitFrame(std::move(target), insert)) return false;
+            }
+        }
+    }
+    shaderBakeScale = 0;
+    return finishGraphiteWork(g.context.get(), g.recorder.get());
+}
+
+bool SkiaCtx_switch::initContext(std::span<const ShaderBakeScene> scenes) {
     graphite = std::make_unique<GraphiteState>();
     auto& g = *graphite;
     auto enumerateExtensions = reinterpret_cast<PFN_vkEnumerateInstanceExtensionProperties>(
@@ -552,15 +589,39 @@ bool SkiaCtx_switch::initContext() {
     backend.fMemoryAllocator = g.allocator;
     VkPhysicalDeviceProperties properties{};
     g.vk.GetPhysicalDeviceProperties(g.physicalDevice, &properties);
-    g.pipelineCache = std::make_unique<Internal::SwitchPipelineCache>(properties);
+    const bool baking = !scenes.empty();
     skgpu::graphite::ContextOptions options;
     options.fInternalMultisampleCount = skgpu::graphite::SampleCount::k1;
     options.fRequireOrderedRecordings = true;
+    const auto makeContext = [&] {
+        g.context = skgpu::graphite::ContextFactory::MakeVulkan(backend, options);
+        if (!g.context) return false;
+        g.recorder = createGraphiteRecorder(g.context.get());
+        return bool(g.recorder);
+    };
+    if (baking) {
+        // Discover the runtime SkSL that the effects author during rendering.
+        // The second context assigns stable keys to those same effect objects.
+        if (!makeContext() || !drawShaderBakeScenes(scenes)) return false;
+        g.recorder.reset();
+        g.context.reset();
+    }
+    g.pipelineCache = std::make_unique<Internal::SwitchPipelineCache>(properties, baking);
+    if (baking) g.pipelineCache->registerDiscoveredEffects();
     g.pipelineCache->configure(options);
-    g.context = skgpu::graphite::ContextFactory::MakeVulkan(backend, options);
-    if (!g.context) return false;
-    g.recorder = createGraphiteRecorder(g.context.get());
-    if (!g.recorder || !configureSurface()) return false;
+    if (!makeContext()) return false;
+    if (baking) {
+        g.pipelineCache->prewarm(g.context.get(), VK_FORMAT_R8G8B8A8_UNORM);
+        g.pipelineCache->prewarm(g.context.get(), VK_FORMAT_B8G8R8A8_UNORM);
+        if (!drawShaderBakeScenes(scenes)) return false;
+        g.context->syncPipelineData();
+        const bool saved = g.pipelineCache->saveKeys();
+        g.recorder.reset();
+        g.context.reset();
+        g.pipelineCache.reset();
+        return saved;
+    }
+    if (!configureSurface()) return false;
     g.pipelineCache->prewarm(g.context.get(), g.format);
     SkDebugf("Switch Graphite/Vulkan ready (%ux%u), logical %.0fx%.0f at %.3gx.\n",
              g.extent.width, g.extent.height, _size.width, _size.height, getScaleFactor());
@@ -842,6 +903,7 @@ void SkiaCtx_switch::prepareFrame() {
 }
 
 float SkiaCtx_switch::getScaleFactor() {
+    if (shaderBakeScale > 0) return shaderBakeScale;
 #ifdef __SWITCH2__
     if (graphite && _size.width > 0 && _size.height > 0 && graphite->extent.width && graphite->extent.height)
         return std::min(graphite->extent.width / _size.width, graphite->extent.height / _size.height);

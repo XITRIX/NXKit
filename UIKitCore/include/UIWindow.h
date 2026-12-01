@@ -46,6 +46,7 @@ private:
     friend bool applicationRunLoop();
     friend void renderApplicationFrame();
     friend class SizeClassTestHarness;
+    friend class SkiaCtx_switch;
     void updateTraitsFromPlatform();
 
     std::shared_ptr<UIViewController> _rootViewController;

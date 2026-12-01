@@ -1,4 +1,4 @@
-#include "../../RuntimeEffectFactory.hpp"
+#include "RuntimeEffectFactory.hpp"
 #include <algorithm>
 #include <mutex>
 
@@ -39,6 +39,12 @@ SkRuntimeEffect::Result makeRuntimeBlender(SkString source) { return make(std::m
 std::vector<RuntimeEffectSource> runtimeEffectSources() {
     std::lock_guard lock(mutex);
     return sources;
+}
+void snapshotRuntimeEffects(std::vector<RuntimeEffectSource>& catalog,
+                            std::vector<sk_sp<SkRuntimeEffect>>& prepared) {
+    std::lock_guard lock(mutex);
+    catalog = sources;
+    prepared = effects;
 }
 void installRuntimeEffectSources(std::vector<RuntimeEffectSource>& restored,
                                 std::vector<sk_sp<SkRuntimeEffect>>& prepared) {

@@ -32,6 +32,12 @@ int main() {
     for (auto& thread : threads) thread.join();
     for (const auto& effect : parallel) require(effect && effect == parallel.front());
     require(runtimeEffectSources().size() == 4);
+    std::vector<RuntimeEffectSource> snapshot;
+    std::vector<sk_sp<SkRuntimeEffect>> snapshotEffects;
+    snapshotRuntimeEffects(snapshot, snapshotEffects);
+    require(snapshot == runtimeEffectSources() && snapshotEffects.size() == snapshot.size());
+    require(snapshotEffects[0] == prepared.effect && snapshotEffects[1] == early.effect);
+    require(snapshotEffects[2] == blender.effect && snapshotEffects[3] == parallel.front());
     const auto live = runtimeEffectSources();
     std::vector<RuntimeEffectSource> reordered{{true, blend.c_str()}, catalog.front()};
     std::vector<sk_sp<SkRuntimeEffect>> reorderedEffects{blender.effect, prepared.effect};

@@ -2,6 +2,7 @@
 #include "SwitchCacheFormat.hpp"
 #include "SwitchCacheFile.hpp"
 #include "SwitchShaderABI.hpp"
+#include "../VulkanRuntimeEffectCache.hpp"
 #include "include/core/SkData.h"
 #include "include/gpu/graphite/Context.h"
 #include "include/gpu/graphite/ContextOptions.h"
@@ -21,9 +22,12 @@ extern const unsigned char switchBakedPipelineCache[];
 extern const std::size_t switchBakedPipelineCacheSize;
 extern const unsigned char switchBakedPipelineKeys[];
 extern const std::size_t switchBakedPipelineKeysSize;
+extern const unsigned char switchBakedRuntimeEffects[];
+extern const std::size_t switchBakedRuntimeEffectsSize;
 
 namespace {
 using namespace SwitchCacheFormat;
+using namespace VulkanRuntimeEffectCache;
 constexpr std::string_view abi = NXKIT_SWITCH_SHADER_ABI;
 
 bool bundledOnly() {
@@ -78,9 +82,12 @@ bool writeFile(const std::string& path, std::span<const uint8_t> bytes) {
 }
 } // namespace
 
-SwitchPipelineCache::SwitchPipelineCache(const VkPhysicalDeviceProperties& properties)
-    : device(properties), directory("sdmc:/switch/NXKit/shaders/" + std::string(abi)) {
-    if (const auto* id = std::getenv("NXKIT_SWITCH_SHADER_BAKE_ID"); id) {
+SwitchPipelineCache::SwitchPipelineCache(const VkPhysicalDeviceProperties& properties, bool bake)
+    : device(properties), directory("sdmc:/switch/NXKit/shaders/" + std::string(abi)),
+      capture(bake), sharedBake(bake) {
+    if (sharedBake) {
+        directory = "sdmc:/switch/NXKit/shader-bake/" + std::string(abi) + "/shared";
+    } else if (const auto* id = std::getenv("NXKIT_SWITCH_SHADER_BAKE_ID"); id) {
         const std::string_view run(id);
         if (run.size() == 32 && std::ranges::all_of(run, [](char c) {
                 return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -90,10 +97,33 @@ SwitchPipelineCache::SwitchPipelineCache(const VkPhysicalDeviceProperties& prope
             directory = "sdmc:/switch/NXKit/shader-bake/" + std::string(abi) + "/" + id;
         }
     }
-    if (verify) return;
-    std::error_code error;
-    std::filesystem::create_directories(directory, error);
-    if (error) SkDebugf("Switch shader cache directory unavailable: %s\n", error.message().c_str());
+    if (!verify) {
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        if (error) SkDebugf("Switch shader cache directory unavailable: %s\n", error.message().c_str());
+    }
+    if (!sharedBake) {
+        const auto bytes = decode({switchBakedRuntimeEffects, switchBakedRuntimeEffectsSize}, catalogMagic, abi);
+        if (bytes.size() >= 8 && decodeSources(bytes.subspan(8), catalog) &&
+            read64(bytes.first(8)) == catalog.size()) {
+            for (const auto& source : catalog) {
+                auto result = source.blender ? SkRuntimeEffect::MakeForBlender(SkString(source.source))
+                                             : SkRuntimeEffect::MakeForShader(SkString(source.source));
+                if (!result.effect) { catalog.clear(); effects.clear(); break; }
+                effects.push_back(std::move(result.effect));
+            }
+        } else catalog.clear();
+        const auto bundledCount = catalog.size();
+        if (bundledCount) {
+            installRuntimeEffectSources(catalog, effects);
+            catalog.resize(bundledCount);
+            effects.resize(bundledCount);
+        }
+    }
+}
+
+void SwitchPipelineCache::registerDiscoveredEffects() {
+    snapshotRuntimeEffects(catalog, effects);
 }
 
 sk_sp<SkData> SwitchPipelineCache::load() {
@@ -150,12 +180,20 @@ void SwitchPipelineCache::remember(sk_sp<SkData> data) {
 
 void SwitchPipelineCache::configure(skgpu::graphite::ContextOptions& options) {
     options.fPersistentPipelineStorage = this;
+    options.fUserDefinedKnownRuntimeEffects = {effects.data(), effects.size()};
     options.fPipelineCallbackContext = this;
     options.fPipelineCachingCallback = [](void* context,
-            skgpu::graphite::ContextOptions::PipelineCacheOp operation, const std::string&,
-            uint32_t, bool, sk_sp<SkData> data) {
-        if (operation == skgpu::graphite::ContextOptions::PipelineCacheOp::kAddingPipeline)
-            static_cast<SwitchPipelineCache*>(context)->remember(std::move(data));
+            skgpu::graphite::ContextOptions::PipelineCacheOp operation, const std::string& label,
+            uint32_t hash, bool fromPrecompile, sk_sp<SkData> data) {
+        if (operation != skgpu::graphite::ContextOptions::PipelineCacheOp::kAddingPipeline) return;
+        auto& self = *static_cast<SwitchPipelineCache*>(context);
+        if (!fromPrecompile) {
+            ++self.runtimePipelines;
+            if (!data) ++self.unkeyedPipelines;
+            if (self.verify)
+                SkDebugf("NXKit shader coverage miss %08x %s%s\n", hash, label.c_str(), data ? "" : " (unkeyed)");
+        }
+        if (!self.verify) self.remember(std::move(data));
     };
 }
 
@@ -168,21 +206,20 @@ void SwitchPipelineCache::prewarm(skgpu::graphite::Context* context, VkFormat fo
     if (payload.empty() && !capture)
         payload = decode({switchBakedPipelineKeys, switchBakedPipelineKeysSize}, keysMagic, abi);
     size_t warmed = 0;
-    // Validate all key lengths before creating pipelines from any of them.
-    std::vector<sk_sp<SkData>> saved;
-    while (!payload.empty()) {
-        if (payload.size() < 8 || saved.size() >= 4096) { saved.clear(); break; }
-        const auto size = read64(payload.first(8));
-        payload = payload.subspan(8);
-        if (!size || size > 1024 * 1024 || size > payload.size()) { saved.clear(); break; }
-        saved.push_back(SkData::MakeWithCopy(payload.data(), static_cast<size_t>(size)));
-        payload = payload.subspan(static_cast<size_t>(size));
-    }
+    // Key indices depend on the exact runtime effect catalog used to bake them.
+    std::vector<std::vector<uint8_t>> saved;
+    decodeCatalogKeys(payload, catalog, saved);
     size_t replayed = 0;
-    for (const auto& key : saved) {
+    for (const auto& bytes : saved) {
         if (bundledOnly())
             SkDebugf("Switch Vulkan replaying pipeline key %zu/%zu.\n", ++replayed, saved.size());
-        if (precompile->precompile(key)) { ++warmed; remember(key); }
+        auto key = SkData::MakeWithCopy(bytes.data(), bytes.size());
+        if (precompile->precompile(key)) { ++warmed; if (!verify) remember(std::move(key)); }
+    }
+    if (verify) {
+        if (!saved.empty() && warmed == saved.size())
+            SkDebugf("Switch Vulkan verified all bundled pipeline keys: %zu.\n", warmed);
+        return;
     }
     RenderPassProperties passes[2];
     for (auto& pass : passes)
@@ -207,31 +244,49 @@ void SwitchPipelineCache::prewarm(skgpu::graphite::Context* context, VkFormat fo
         static_cast<DrawTypeFlags>(DrawTypeFlags::kBitmapText_Mask |
             DrawTypeFlags::kBitmapText_Color | DrawTypeFlags::kSDFText), passes);
     SkDebugf("Switch Vulkan prewarmed %zu saved pipeline keys plus common UI pipelines.\n", warmed);
-    if (verify && !saved.empty() && warmed == saved.size())
-        SkDebugf("Switch Vulkan verified all bundled pipeline keys: %zu.\n", warmed);
 }
 
-void SwitchPipelineCache::saveKeys() {
-    if (verify) return;
+bool SwitchPipelineCache::saveKeys() {
+    if (verify) {
+        SkDebugf("NXKit shader coverage: runtime=%zu unkeyed=%zu.\n",
+                 runtimePipelines.load(), unkeyedPipelines.load());
+        return true;
+    }
     // An entirely warm run may not call PersistentPipelineStorage::store().
     // Install the bundled native cache on first exit even when no compilation
     // was needed, so later cache extraction does not depend on a cache miss.
     if (!hasPersistentCache && loadedCache) store(*loadedCache);
+    const auto sources = encodeSources(catalog);
+    if (sharedBake) {
+        std::vector<uint8_t> payload;
+        append64(payload, catalog.size());
+        payload.insert(payload.end(), sources.begin(), sources.end());
+        if (!writeFile(directory + "/runtime.effects", encode(payload, catalogMagic, abi))) {
+            SkDebugf("Switch runtime effect catalog could not be saved.\n");
+            return false;
+        }
+    }
     std::vector<uint8_t> payload;
+    append64(payload, catalog.size());
+    append64(payload, checksum(sources));
     {
         std::lock_guard lock(mutex);
+        if (keys.empty()) return !sharedBake;
         for (const auto& key : keys) {
             append64(payload, key->size());
             const auto* begin = static_cast<const uint8_t*>(key->data());
             payload.insert(payload.end(), begin, begin + key->size());
         }
     }
-    if (payload.empty()) return;
     const auto bytes = encode(payload, keysMagic, abi);
-    if (!writeFile(directory + "/pipeline.keys", bytes))
+    if (!writeFile(directory + "/pipeline.keys", bytes)) {
         SkDebugf("Switch Graphite pipeline keys could not be saved.\n");
-    else if (capture)
-        SkDebugf("Switch Graphite saved %zu pipeline-key bytes.\n", payload.size());
+        return false;
+    }
+    if (capture)
+        SkDebugf("Switch Graphite saved %zu pipeline-key bytes for %zu runtime effects (%zu unkeyed pipelines).\n",
+                 payload.size(), catalog.size(), unkeyedPipelines.load());
+    return !sharedBake || hasPersistentCache;
 }
 
 } // namespace NXKit::Internal

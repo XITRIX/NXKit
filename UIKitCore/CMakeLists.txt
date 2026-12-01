@@ -188,11 +188,12 @@ elseif (ANDROID)
             lib/platforms/SkiaCtx_sdlBase.cpp
             lib/platforms/android/SkiaCtx_android.cpp
             lib/platforms/android/AndroidPipelineCache.cpp
-            lib/platforms/android/RuntimeEffectFactory.cpp
+            lib/RuntimeEffectFactory.cpp
     )
     target_compile_definitions(UIKitCore PUBLIC PLATFORM_ANDROID)
 elseif (PLATFORM_SWITCH)
     target_sources(UIKitCore PRIVATE
+            lib/RuntimeEffectFactory.cpp
             lib/platforms/switch/SkiaCtx_switch.cpp
             lib/platforms/switch/SwitchPipelineCache.cpp
             lib/platforms/switch/SwitchPipelineCache.hpp
@@ -221,7 +222,7 @@ if (UIKITCORE_BUILD_TESTS)
     add_test(NAME UIKitCoreLabelConfigurationTests COMMAND UIKitCoreLabelConfigurationTests)
     enable_testing()
     add_executable(NXKitRuntimeEffectFactoryTests tests/RuntimeEffectFactoryTests.cpp
-        lib/platforms/android/RuntimeEffectFactory.cpp)
+        lib/RuntimeEffectFactory.cpp)
     target_compile_definitions(NXKitRuntimeEffectFactoryTests PRIVATE PLATFORM_ANDROID)
     target_include_directories(NXKitRuntimeEffectFactoryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
     target_link_libraries(NXKitRuntimeEffectFactoryTests PRIVATE UIKitCore)

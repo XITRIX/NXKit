@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate seed data for this application/Skia/driver/shader ABI only."""
+"""Generate seed data for this renderer/Skia/driver ABI only."""
 import argparse
 from pathlib import Path
 
@@ -11,7 +11,8 @@ def main():
     args = parser.parse_args()
     lines = ["#include <cstddef>", "namespace NXKit::Internal {"]
     for filename, symbol in (("pipeline.cache", "switchBakedPipelineCache"),
-                             ("pipeline.keys", "switchBakedPipelineKeys")):
+                             ("pipeline.keys", "switchBakedPipelineKeys"),
+                             ("runtime.effects", "switchBakedRuntimeEffects")):
         path = args.directory / filename
         data = path.read_bytes() if path.exists() else b""
         if len(data) > 32 * 1024 * 1024:

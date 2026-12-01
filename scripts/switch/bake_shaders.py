@@ -54,16 +54,20 @@ def run_device(command, log):
             os.close(slave)
 
 
+def cache_checksum(payload):
+    value = 14695981039346656037
+    for byte in payload:
+        value = ((value ^ byte) * 1099511628211) & ((1 << 64) - 1)
+    return value
+
+
 def validate_cache(data, abi, magic):
     if len(data) < 88 or len(data) > 32 * 1024 * 1024 + 88:
         raise ValueError("Invalid shader cache size")
     if data[:8] != magic or data[8:72] != abi.encode("ascii"):
         raise ValueError("Shader cache ABI mismatch; no stale cache will be bundled")
     length, expected_hash = struct.unpack_from("<QQ", data, 72)
-    value = 14695981039346656037
-    for byte in data[88:]:
-        value = ((value ^ byte) * 1099511628211) & ((1 << 64) - 1)
-    if length != len(data) - 88 or not length or value != expected_hash:
+    if length != len(data) - 88 or not length or cache_checksum(data[88:]) != expected_hash:
         raise ValueError("Shader cache truncated or corrupt")
     if magic == b"NXVKP001" and length <= 32:
         raise ValueError("Driver returned only a Vulkan cache header, with no compiled pipeline data")

@@ -151,3 +151,7 @@ if (UIKIT_BUILD_TESTS AND TARGET Xitrix::UIKit AND TARGET NXKit)
     target_link_libraries(UIKitModuleCompositionTests PRIVATE Xitrix::UIKit NXKit)
     add_test(NAME UIKitModuleCompositionTests COMMAND UIKitModuleCompositionTests)
 endif ()
+
+if(PLATFORM_SWITCH)
+    add_subdirectory(Tools/SwitchShaderBaker EXCLUDE_FROM_ALL)
+endif()

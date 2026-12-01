@@ -65,70 +65,60 @@ alignment, mapping, protected-memory requirements and noncoherent
 flush/invalidation metadata. Its Skia-derived allocation metadata handling is
 attributed under `licenses/Skia-Vulkan-Allocator-LICENSE`.
 
-## Shader compilation target
+## Shared shader baker
+
+In a configured Switch consumer build tree:
 
 ```sh
-cmake -S Demo -B Demo/build/switch -DPLATFORM_SWITCH=ON \
-    -DNXKIT_SWITCH_ADDRESS=192.168.1.148
-export NXKIT_SWITCH_FTP_USER=your-ftp-user
-export NXKIT_SWITCH_FTP_PASSWORD='your-ftp-password'
-cmake --build Demo/build/switch --target ThorVGApp.switch-shaders -j8
+cmake --build <build-dir> --target NXKitShaderBaker.nro
+# Copy NXKitShaderBaker.nro to /switch/ and launch it from the homebrew menu.
+cmake --build <build-dir> --target NXKit.switch-shader-import
+cmake --build <build-dir> --target <app>.nro
 ```
 
-The target builds an NRO, launches it using `--nxkit-shader-bake`, and renders
-28 stages through the actual GPU path. These include every gallery entry,
-changing glass group joins, clear/regular/tinted materials, circular/continuous
-corners, blur/shadow/contour filters, lens variants and lifted/resting states,
-the stress screen, Apple tabs, and text/XML content. The fixture exits through
-normal teardown. The build retrieves its Vulkan cache and serialized Graphite
-pipeline keys over FTP, verifies integrity and ABI, and embeds them in a
-second NRO build. That NRO then reruns all stages with
-`--nxkit-bundled-cache-only`, ignoring SD caches. Only after both hardware
-passes succeed does the target publish the package. A missing completion or
-presentation marker, empty native cache or cache-write failure fails the
-target. Credentials stay in the environment and are not saved
-in the CMake cache or package.
+Configure `NXKIT_SWITCH_ADDRESS` for FTP import or `NXKIT_SWITCH_SD_ROOT`
+for a mounted card. FTP defaults to `NXKIT_SWITCH_FTP_PORT=5000`. Set
+`NXKIT_SWITCH_FTP_USER` and `NXKIT_SWITCH_FTP_PASSWORD` in the environment
+when required.
 
-The package is `Demo/build/switch/switch-package/`, containing the NRO,
-attribution, and shader manifest. Per-ABI bake data and the log remain under
-`Demo/build/switch-shaders/<ABI>/`. Use the ordinary `.nro` target for development
-when no Switch is available; it embeds any matching seed already present.
+The standalone tool renders primitives, gradients, images and text, plus
+regular and clear glass, grouped glass, lens and variable blur when UIKit is
+enabled. It uses both RGBA and BGRA render targets at 1× and 1.5×. The first
+offscreen pass discovers runtime effects. A second Graphite context registers
+those effects with stable IDs, batches the base precompile list, runs the
+same cases, and exports the Vulkan cache, the effect catalog, and Graphite keys.
+The importer checks the completed run and validates the three files together.
 
-Consumers that launch from a file-based loader can set the private
-`NXKIT_SWITCH_SHADER_BAKE_ID` environment variable to a fresh 32-digit lowercase
-hexadecimal ID before initializing NXKit. This starts with an empty cache and
-writes both exports to `/switch/NXKit/shader-bake/<ABI>/<ID>/` on orderly exit.
-Setting `NXKIT_SWITCH_BUNDLED_CACHE_ONLY=1` with that ID instead enables
-read-only verification of the embedded data. The Switch 2 ReManga port uses
-this path and stages launch requests and result imports on the host.
+The seed root defaults to `<source-dir>/build/switch-shaders`. Several apps
+can select the same path with `NXKIT_SWITCH_SHADER_SEED_ROOT`. Each bundle
+lives in its renderer ABI directory. The ABI covers the selected renderer
+sources, recipes, component flags, Skia library, and Vulkan driver archive.
+Ordinary application sources and assets are outside that fingerprint.
 
-## Runtime behavior and limits
+Apps with their own rendering can set
+`NXKIT_SWITCH_SHADER_BAKE_RECIPE_SOURCES` to an absolute, semicolon-separated
+list of translation units. Supply
+`NXKit::appendSwitchShaderBakeScenes(std::vector<SkiaCtx_switch::ShaderBakeScene>&)`
+in those sources. Each callback receives the offscreen canvas and a prepared
+window for that render target. The configured recipes participate in the ABI.
 
-At context creation, Graphite loads a matching SD cache or its bundled seed.
-It additionally verifies the Vulkan vendor/device/cache UUID. Startup
-precompiles captured serializable Graphite keys plus common shape, image and
-text pipelines before interaction begins. During rendering, callbacks collect
-keys in bounded RAM only. Native cache and key files are written on orderly
-exit using temporary files followed by rename. Since fsdev cannot rename over
-an existing SD file, replacement preserves the previous destination until the
-new file is installed, rolls back on failure, and reads the preserved backup
-if a replacement was interrupted.
+## Runtime behavior and coverage
 
-The cache envelope validates its kind, 64-character content ABI, size and
-checksum. Shader implementation, app source, selected component kits, Skia
-archive and driver changes invalidate the seed. Custom application shader
-sources outside the scanned `app/` directory can be supplied through
-`NXKIT_SWITCH_SHADER_SOURCES` in CMake. Invalid/truncated/stale files are ignored
-and rebuilt; file size and key count limits bound memory use.
+At context creation Graphite checks matching SD or bundled seed data. Vulkan
+also checks the vendor, device, and pipeline cache UUID. Graphite key replay
+requires the matching runtime effect catalog. The normal renderer can compile
+any missing variants and records serializable keys during rendering.
 
-This is ahead-of-interaction compilation on the target GPU, not an assertion
-that every possible Skia pipeline is host-compiled. Runtime effects with
-unregistered/dynamic combinations cannot all be represented as serialized
-Graphite keys. Their native NVK machine code can still be cached when the bake
-exercises them, but Skia may still generate SkSL/SPIR-V and create a pipeline
-object on later runs. Application-provided effects and unexercised group sizes,
-formats, filters or drawing combinations can miss the cache. Extend the bake
-fixture when adding such combinations. Zero stutter is not guaranteed.
+The coverage mode ignores writable caches and the base precompile list.
+Set `NXKIT_SWITCH_BUNDLED_CACHE_ONLY=1` with a fresh 32-digit hexadecimal
+`NXKIT_SWITCH_SHADER_BAKE_ID` before initializing NXKit. The log reports
+successful bundled key replay, pipelines compiled during the app run, and
+which misses have no serializable key. ReManga uses its offline UI replay
+for this check. Private app effects and unexercised filter, clip, group-size,
+or target combinations can produce misses.
+
+The earlier Demo `ThorVGApp.switch-shaders` target remains available for
+its gallery-specific coverage workflow.
 
 ## Verification
 

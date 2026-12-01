@@ -2,7 +2,7 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-12-01** (scroll indicator visibility after touch release)
+- Last audited: **2026-12-01** (shared Switch shader baker)
 - NXKit revision: **working tree after `23f327e`**
 
 The first glass container prepares its two-member SkSL program on a background
@@ -19,12 +19,11 @@ faces at startup. The kaiHEN ReManga NRO builds and embeds those faces.
 Physical Switch 2 rendering and font selection remain unverified.
 OunceVK's swapchain usage excludes sampling and input attachments. The
 Switch renderer uses a Graphite texture and a GPU copy for those swapchains.
-The shared Switch Vulkan backend now accepts an isolated cold shader capture
-and a bundled-only verification run. Native cache headers must match the
-selected Vulkan device before use. Verification reports whether every
-bundled Graphite key replays and leaves the normal writable cache alone.
-The Switch 2 ReManga NRO builds with this path. OunceVK capture and replay on
-physical hardware remain unverified.
+The standalone Switch shader baker discovers runtime effects offscreen,
+registers their stable IDs, and exports a shared Vulkan cache and Graphite
+keys with their catalog. Application-only changes do not affect the seed
+fingerprint. Bundled-only verification replays those keys and reports
+runtime pipeline misses without updating the writable cache.
 
 Switch 2 keeps its SDL window at 1280×720 logical points and requests the native
 handheld resolution from libounce. Docked rendering targets 1920×1080. The Vulkan

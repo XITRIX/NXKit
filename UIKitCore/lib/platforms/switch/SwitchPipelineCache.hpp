@@ -2,6 +2,8 @@
 
 #include "include/gpu/graphite/PersistentPipelineStorage.h"
 #include "include/private/gpu/vk/SkiaVulkan.h"
+#include "../../RuntimeEffectFactory.hpp"
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -12,10 +14,11 @@ namespace NXKit::Internal {
 
 class SwitchPipelineCache final : public skgpu::graphite::PersistentPipelineStorage {
 public:
-    explicit SwitchPipelineCache(const VkPhysicalDeviceProperties&);
+    explicit SwitchPipelineCache(const VkPhysicalDeviceProperties&, bool sharedBake = false);
+    void registerDiscoveredEffects();
     void configure(skgpu::graphite::ContextOptions&);
     void prewarm(skgpu::graphite::Context*, VkFormat);
-    void saveKeys();
+    bool saveKeys();
     sk_sp<SkData> load() override;
     void store(const SkData&) override;
 private:
@@ -23,6 +26,11 @@ private:
     std::string directory;
     bool capture = false;
     bool verify = false;
+    bool sharedBake = false;
+    std::vector<RuntimeEffectSource> catalog;
+    std::vector<sk_sp<SkRuntimeEffect>> effects;
+    std::atomic_size_t runtimePipelines = 0;
+    std::atomic_size_t unkeyedPipelines = 0;
     std::mutex mutex;
     std::vector<sk_sp<SkData>> keys;
     size_t keysBytes = 0;

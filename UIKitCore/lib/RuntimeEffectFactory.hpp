@@ -14,10 +14,11 @@ struct RuntimeEffectSource {
     std::string source;
     bool operator==(const RuntimeEffectSource&) const = default;
 };
-#ifdef PLATFORM_ANDROID
+#if defined(PLATFORM_ANDROID) || defined(__SWITCH__)
 SkRuntimeEffect::Result makeRuntimeShader(SkString);
 SkRuntimeEffect::Result makeRuntimeBlender(SkString);
 std::vector<RuntimeEffectSource> runtimeEffectSources();
+void snapshotRuntimeEffects(std::vector<RuntimeEffectSource>&, std::vector<sk_sp<SkRuntimeEffect>>&);
 // Updates both vectors to the installed catalog, preserving live stable indices.
 void installRuntimeEffectSources(std::vector<RuntimeEffectSource>&, std::vector<sk_sp<SkRuntimeEffect>>&);
 #else

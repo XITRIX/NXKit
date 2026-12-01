@@ -1,4 +1,4 @@
-# Configure the native Vulkan dependency and an application-specific shader ABI.
+# Configure the native Vulkan dependency and the shared renderer shader ABI.
 # Baked native pipelines are driver/Skia/shader specific; never reuse blindly.
 set(NXKIT_SWITCH_SKIA_OUT "${EXTERN_PATH}/skia/out/horizon-vulkan" CACHE PATH "Graphite Vulkan archives")
 if(PLATFORM_SWITCH2)
@@ -20,22 +20,35 @@ if(NOT EXISTS "${NXKIT_SWITCH_SKIA_OUT}/libskia.a")
     message(FATAL_ERROR "Graphite/Vulkan Skia is missing. Run sh ${UIKIT_PATH}/scripts/switch/build_skia.sh")
 endif()
 
+# Track shader sources, their renderer call sites, the bake recipes and backend
+# libraries. Application sources and assets do not participate in this ABI.
 file(GLOB_RECURSE _nxkit_shader_inputs CONFIGURE_DEPENDS
-        "${UIKIT_PATH}/UIKitCore/include/*.h" "${UIKIT_PATH}/UIKitCore/include/*.hpp"
-        "${UIKIT_PATH}/UIKitCore/lib/*.cpp" "${UIKIT_PATH}/UIKitCore/lib/*.hpp"
-        "${UIKIT_PATH}/UIKitCore/lib/*.h"
-        "${UIKIT_PATH}/UIKit/include/*.h" "${UIKIT_PATH}/UIKit/include/*.hpp"
-        "${UIKIT_PATH}/UIKit/lib/*.cpp" "${UIKIT_PATH}/UIKit/lib/*.hpp"
-        "${UIKIT_PATH}/UIKit/lib/*.h"
-        "${UIKIT_PATH}/NXKit/include/*.h" "${UIKIT_PATH}/NXKit/include/*.hpp"
-        "${UIKIT_PATH}/NXKit/lib/*.cpp" "${UIKIT_PATH}/NXKit/lib/*.hpp"
-        "${CMAKE_SOURCE_DIR}/app/*.cpp" "${CMAKE_SOURCE_DIR}/app/*.hpp"
-        "${CMAKE_SOURCE_DIR}/app/*.h")
-list(APPEND _nxkit_shader_inputs ${NXKIT_SWITCH_SHADER_SOURCES}
-        "${NXKIT_SWITCH_VULKAN_LIB}"
-        "${NXKIT_SWITCH_SKIA_OUT}/libskia.a")
+        "${UIKIT_PATH}/UIKitCore/lib/*Shader*"
+        "${UIKIT_PATH}/UIKitCore/lib/*Effect*"
+        "${UIKIT_PATH}/UIKitCore/lib/CA*.cpp"
+        "${UIKIT_PATH}/UIKitCore/lib/CGImage.cpp"
+        "${UIKIT_PATH}/UIKitCore/lib/UIImage.cpp"
+        "${UIKIT_PATH}/UIKitCore/lib/*Rendering*"
+        "${UIKIT_PATH}/UIKitCore/lib/UILabel.cpp"
+        "${UIKIT_PATH}/UIKitCore/lib/platforms/SkiaCtx.cpp"
+        "${UIKIT_PATH}/UIKitCore/lib/platforms/Vulkan*.hpp"
+        "${UIKIT_PATH}/UIKitCore/lib/platforms/switch/*.cpp"
+        "${UIKIT_PATH}/UIKitCore/lib/platforms/switch/*.hpp"
+        "${UIKIT_PATH}/UIKit/lib/*Shader*"
+        "${UIKIT_PATH}/UIKit/lib/*Effect*"
+        "${UIKIT_PATH}/UIKit/lib/*Glass*"
+        "${UIKIT_PATH}/UIKit/lib/*Lens*"
+        "${UIKIT_PATH}/UIKit/lib/ProgressiveBlur*"
+        "${UIKIT_PATH}/UIKit/include/*Effect*"
+        "${UIKIT_PATH}/Tools/SwitchShaderBaker/*.cpp"
+        "${UIKIT_PATH}/Tools/SwitchShaderBaker/CMakeLists.txt")
+list(REMOVE_DUPLICATES _nxkit_shader_inputs)
 list(SORT _nxkit_shader_inputs)
-set(_nxkit_shader_identity "NXKit-Vulkan-cache-v1;${CMAKE_BUILD_TYPE};${CMAKE_CXX_FLAGS};${UIKIT_BUILD_UIKIT};${UIKIT_BUILD_NXKIT}")
+set(NXKIT_SWITCH_SHADER_BAKE_RECIPE_SOURCES "" CACHE STRING "Optional Switch baker recipe translation units")
+list(APPEND _nxkit_shader_inputs ${NXKIT_SWITCH_SHADER_BAKE_RECIPE_SOURCES}
+        "${NXKIT_SWITCH_VULKAN_LIB}" "${NXKIT_SWITCH_SKIA_OUT}/libskia.a")
+string(TOUPPER "${CMAKE_BUILD_TYPE}" _nxkit_shader_config)
+set(_nxkit_shader_identity "NXKit-Vulkan-cache-v2;${CMAKE_BUILD_TYPE};${CMAKE_CXX_FLAGS};${CMAKE_CXX_FLAGS_${_nxkit_shader_config}};${UIKIT_BUILD_UIKIT};${UIKIT_BUILD_NXKIT}")
 if(PLATFORM_SWITCH2)
     string(APPEND _nxkit_shader_identity ";Switch2")
 endif()
@@ -47,7 +60,10 @@ endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_nxkit_shader_inputs})
 string(SHA256 NXKIT_SWITCH_SHADER_ABI "${_nxkit_shader_identity}")
 set(NXKIT_SWITCH_SHADER_ABI "${NXKIT_SWITCH_SHADER_ABI}" CACHE INTERNAL "Current Switch shader ABI" FORCE)
-set(NXKIT_SWITCH_SHADER_CACHE_DIR "${CMAKE_SOURCE_DIR}/build/switch-shaders/${NXKIT_SWITCH_SHADER_ABI}")
+set(NXKIT_SWITCH_SHADER_SEED_ROOT "${CMAKE_SOURCE_DIR}/build/switch-shaders" CACHE PATH
+    "Root containing shared Switch cache bundles indexed by NXKit shader ABI")
+set(NXKIT_SWITCH_SHADER_CACHE_DIR "${NXKIT_SWITCH_SHADER_SEED_ROOT}/${NXKIT_SWITCH_SHADER_ABI}")
+set(NXKIT_SWITCH_SHADER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(WRITE "${CMAKE_BINARY_DIR}/switch-shader-abi.txt" "${NXKIT_SWITCH_SHADER_ABI}\n")
 file(WRITE "${CMAKE_BINARY_DIR}/switch-shader-cache-dir.txt" "${NXKIT_SWITCH_SHADER_CACHE_DIR}\n")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/SwitchShaderABI.hpp"
@@ -60,7 +76,8 @@ file(MAKE_DIRECTORY "${NXKIT_SWITCH_SHADER_CACHE_DIR}")
 # picked up by the next ordinary NRO build, without editing source resources.
 file(GLOB _nxkit_seed_files CONFIGURE_DEPENDS
         "${NXKIT_SWITCH_SHADER_CACHE_DIR}/pipeline.cache"
-        "${NXKIT_SWITCH_SHADER_CACHE_DIR}/pipeline.keys")
+        "${NXKIT_SWITCH_SHADER_CACHE_DIR}/pipeline.keys"
+        "${NXKIT_SWITCH_SHADER_CACHE_DIR}/runtime.effects")
 add_custom_command(OUTPUT "${_nxkit_seed_cpp}"
         COMMAND "${NXKIT_HOST_PYTHON}" "${UIKIT_PATH}/scripts/switch/embed_pipeline_cache.py"
                 --directory "${NXKIT_SWITCH_SHADER_CACHE_DIR}" --output "${_nxkit_seed_cpp}"
