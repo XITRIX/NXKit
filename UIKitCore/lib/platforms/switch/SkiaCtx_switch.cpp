@@ -1,4 +1,6 @@
 #include <platforms/switch/SkiaCtx_switch.h>
+#include <UIApplication.h>
+#include <UIWindow.h>
 
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_VI_NN
@@ -259,6 +261,7 @@ struct SkiaCtx_switch::GraphiteState {
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     VkFormat format = VK_FORMAT_UNDEFINED;
     VkExtent2D extent{};
+    NXSize drawableRequest;
     VkImageUsageFlags imageUsage = 0;
     VkCommandPool presentCopyPool = VK_NULL_HANDLE;
     struct Image {
@@ -345,13 +348,25 @@ SkiaCtx_switch::SkiaCtx_switch() {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         throw std::runtime_error(std::string("SDL initialization failed: ") + SDL_GetError());
 
-    // SDL owns lifecycle/input/window sizing. Vulkan presentation uses libnx's
-    // NWindow directly because SDL's Switch driver has no Vulkan surface hook.
-    window = SDL_CreateWindow("NXKit", 1280, 720, SDL_WINDOW_RESIZABLE);
+    // Keep Switch 2's logical UI and SDL input at their existing size. SDL's
+    // automatic dock resize would replace the native window's display policy.
+#ifdef __SWITCH2__
+    constexpr SDL_WindowFlags flags = 0;
+#else
+    constexpr SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
+#endif
+    window = SDL_CreateWindow("NXKit", 1280, 720, flags);
     if (!window) {
         SDL_Quit();
         throw std::runtime_error(std::string("SDL window creation failed: ") + SDL_GetError());
     }
+#ifdef __SWITCH2__
+    // A zero handheld extent follows the panel. Keep TV rendering at Full HD
+    // so a 4K output mode does not quadruple the render target allocation.
+    const auto result = nwindowSetModeDimensions(nwindowGetDefault(), 0, 0, 1920, 1080);
+    if (R_FAILED(result))
+        SkDebugf("Switch 2 native display sizing unavailable (0x%x).\n", result);
+#endif
 
     SkGraphics::Init();
     setPreferredFonts({});
@@ -535,7 +550,9 @@ bool SkiaCtx_switch::initContext() {
     g.allocator = SwitchAllocator::Make(backend);
     if (!g.allocator) return false;
     backend.fMemoryAllocator = g.allocator;
-    g.pipelineCache = std::make_unique<Internal::SwitchPipelineCache>();
+    VkPhysicalDeviceProperties properties{};
+    g.vk.GetPhysicalDeviceProperties(g.physicalDevice, &properties);
+    g.pipelineCache = std::make_unique<Internal::SwitchPipelineCache>(properties);
     skgpu::graphite::ContextOptions options;
     options.fInternalMultisampleCount = skgpu::graphite::SampleCount::k1;
     options.fRequireOrderedRecordings = true;
@@ -545,7 +562,8 @@ bool SkiaCtx_switch::initContext() {
     g.recorder = createGraphiteRecorder(g.context.get());
     if (!g.recorder || !configureSurface()) return false;
     g.pipelineCache->prewarm(g.context.get(), g.format);
-    SkDebugf("Switch Graphite/Vulkan ready (%ux%u).\n", g.extent.width, g.extent.height);
+    SkDebugf("Switch Graphite/Vulkan ready (%ux%u), logical %.0fx%.0f at %.3gx.\n",
+             g.extent.width, g.extent.height, _size.width, _size.height, getScaleFactor());
     return true;
 }
 
@@ -605,12 +623,13 @@ bool SkiaCtx_switch::configureSurface() {
     const auto size = getSize();
     if (size.width <= 0 || size.height <= 0) return false;
     _size = size;
+    g.drawableRequest = drawableRequest();
     g.extent = caps.currentExtent;
     if (g.extent.width == std::numeric_limits<uint32_t>::max()) {
         g.extent = {
-            std::clamp(static_cast<uint32_t>(size.width),
+            std::clamp(static_cast<uint32_t>(g.drawableRequest.width),
                        caps.minImageExtent.width, caps.maxImageExtent.width),
-            std::clamp(static_cast<uint32_t>(size.height),
+            std::clamp(static_cast<uint32_t>(g.drawableRequest.height),
                        caps.minImageExtent.height, caps.maxImageExtent.height)};
     }
     // Graphite needs input attachments, and backdrops need sampling and copies.
@@ -770,17 +789,19 @@ void SkiaCtx_switch::swapBuffers() {
     const auto result = g.vk.QueuePresentKHR(g.queue, &info);
     surface.reset();
     g.frameAcquired = g.frameSubmitted = false;
+    // No SD-card writes in frame submission. Persist on orderly shutdown and
+    // in the explicit shader-bake mode; compilation callbacks only collect RAM.
+    if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
+        ++g.frames;
+        if (g.frames == 1 || g.frames % 600 == 0)
+            SkDebugf("Switch Vulkan presented frame %llu.\n",
+                     static_cast<unsigned long long>(g.frames));
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
         if (!configureSurface()) g.failed = true;
     } else if (!checkVk(result, "present")) {
         g.failed = true;
     }
-    ++g.frames;
-    // No SD-card writes in frame submission. Persist on orderly shutdown and
-    // in the explicit shader-bake mode; compilation callbacks only collect RAM.
-    if (g.frames == 1 || g.frames % 600 == 0)
-        SkDebugf("Switch Vulkan presented frame %llu.\n",
-                 static_cast<unsigned long long>(g.frames));
 }
 
 skgpu::graphite::Context* SkiaCtx_switch::graphiteContext() {
@@ -799,7 +820,34 @@ NXSize SkiaCtx_switch::getSize() {
     if (window) SDL_GetWindowSize(window, &width, &height);
     return {static_cast<NXFloat>(width), static_cast<NXFloat>(height)};
 }
-float SkiaCtx_switch::getScaleFactor() { return 1; }
+NXSize SkiaCtx_switch::drawableRequest() {
+#ifdef __SWITCH2__
+    u32 width = 0, height = 0;
+    if (R_SUCCEEDED(nwindowGetDimensions(nwindowGetDefault(), &width, &height)) && width && height)
+        return {static_cast<NXFloat>(width), static_cast<NXFloat>(height)};
+#endif
+    return getSize();
+}
+
+void SkiaCtx_switch::prepareFrame() {
+#ifdef __SWITCH2__
+    if (!graphite || graphite->failed || drawableRequest() == graphite->drawableRequest) return;
+    if (!configureSurface()) {
+        graphite->failed = true;
+        return;
+    }
+    if (UIApplication::shared)
+        if (const auto window = UIApplication::shared->keyWindow.lock()) window->setNeedsDisplay();
+#endif
+}
+
+float SkiaCtx_switch::getScaleFactor() {
+#ifdef __SWITCH2__
+    if (graphite && _size.width > 0 && _size.height > 0 && graphite->extent.width && graphite->extent.height)
+        return std::min(graphite->extent.width / _size.width, graphite->extent.height / _size.height);
+#endif
+    return 1;
+}
 bool SkiaCtx_switch::platformRunLoop(std::function<bool()> loop) {
     if (!graphite || graphite->failed) return false;
     currentRunLoopStartTimer = Timer();

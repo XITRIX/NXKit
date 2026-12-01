@@ -870,15 +870,38 @@ void landscapeSafeAreas(const std::shared_ptr<UIWindow>& window, const std::shar
     nav->setNavigationBarHidden(false);frame();
 
     ctx->deviceCorners={};nav->view()->setNeedsLayout();frame();
-    expect(bar->frame().minY()==0 && state.left.backgrounds.front()->frame().minX()==65 &&
-           collection->safeAreaInsets().top==44,
-           "a platform with only rectangular insets retains the full side safe area");
+    expect(bar->frame().minY()==16 && state.left.backgrounds.front()->frame().minX()==65 &&
+           collection->safeAreaInsets().top==60,
+           "rectangular insets preserve the full side safe area and add top glass clearance");
     ctx->deviceInsets={0,0,21,0};frame();
-    expect(bar->frame().minY()==0 && state.left.backgrounds.front()->frame().minX()==16 &&
-           collection->safeAreaInsets().top==44,
-           "a compact window without side cutouts retains the normal inline layout");
+    expect(bar->frame().minY()==16 && state.left.backgrounds.front()->frame().minX()==16 &&
+           collection->safeAreaInsets().top==60,
+           "compact navigation uses the same edge margin at the top and sides");
 
-    ctx->size={402,874};ctx->deviceInsets={62,0,34,0};ctx->deviceCorners={62,54,46,38};frame();
+    ctx->size={1280,720};ctx->deviceInsets={};ctx->density=1;frame();
+    expect(bar->frame()==NXRect{0,16,1280,54} &&
+           collection->adjustedContentInset().top==bar->frame().maxY(),
+           "regular-height fullscreen navigation reserves the missing top clearance once");
+    const auto control=state.right.buttons.front()->control;
+    const auto glass=state.right.backgrounds.front();
+    const auto contact=control->convertToView({control->bounds().midX(),control->bounds().midY()},window);
+    const auto [touch,event]=UIGestureRecognizerTestHarness::begin(window,contact);
+    GlassInteractionTestHarness::advance(glass,.15);
+    const auto scaledOrigin=glass->bounds().origin.applying(glass->interactionTransform());
+    const auto scaledTop=glass->convertToView(scaledOrigin,window).y;
+    expect(!glass->interactionTransform().isIdentity() && scaledTop>=window->bounds().minY(),
+           "a pressed corner button can grow without crossing the window's top edge");
+    UIGestureRecognizerTestHarness::send(window,touch,event,UITouchPhase::cancelled,contact);
+    GlassInteractionTestHarness::advance(glass,2);
+
+    nav->setNavigationBarHidden(true);frame();
+    expect(collection->safeAreaInsets().top==0,"hiding the bar also releases its fallback top clearance");
+    nav->setNavigationBarHidden(false);frame();
+    ctx->deviceInsets={10,0,0,0};frame();
+    expect(bar->frame().minY()==10 && collection->safeAreaInsets().top==64,
+           "a reported top safe area supplies the full bar offset without fallback padding");
+
+    ctx->size={402,874};ctx->deviceInsets={62,0,34,0};ctx->deviceCorners={62,54,46,38};ctx->density=3;frame();
     row=list->layoutAttributesForItemAtIndexPath({0,0});
     expect(bar->frame()==NXKit::NXRect{0,62,402,54} && collection->safeAreaInsets().top==116 &&
            row && row->frame.minX()==0 && row->frame.width()==402,

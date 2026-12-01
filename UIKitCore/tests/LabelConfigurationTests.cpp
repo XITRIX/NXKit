@@ -15,7 +15,7 @@ using namespace NXKit;
 namespace NXKit {
 class GlassMaterialTestHarness {
 public:
-    static auto traits(int scale,bool dark) {
+    static auto traits(NXFloat scale,bool dark) {
         auto result=std::make_shared<UITraitCollection>();
         result->_displayScale=NXFloat(scale);
         result->_userInterfaceStyle=dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light;
@@ -158,6 +158,52 @@ void lineBreaking() {
         expect(std::isfinite(label->sizeThatFits({1000,1000}).width),"extreme finite attributed weight has bounded backend conversion");
     }
 }
+void fittingRoundTrip() {
+    for (NXFloat scale : {1.f, 1.5f, 3.f}) {
+        auto root = new_shared<Root>(GlassMaterialTestHarness::traits(scale, false));
+        auto label = new_shared<UILabel>();
+        root->addSubview(label);
+        label->setNumberOfLines(0);
+        label->setLineBreakMode(NSLineBreakMode::byWordWrapping);
+        for (const char* text : {"Favorite series  ", "Recently updated manga", "Всеведущий читатель",
+                                "Kind of a long title", "日本語の見出し with text", "First line\nSecond line",
+                                "First line \nSecond line   ", "More · 17", "Words with a narrow final i",
+                                "Available\t today", "  Options  ", "Download\xc2\xa0now", "رد على التعليق",
+                                "a line with soft\xc2\xad" "hyphens", "Click to​​ continue", "Click to continue\n"}) {
+            label->setText(text);
+            for (NXFloat width = 25.25f; width < 250; width += .25f) {
+                root->setBounds({0, 0, width, 1000});
+                label->sizeToFit();
+                const auto fitted = label->bounds().size;
+                if (label->sizeThatFits(fitted).height > fitted.height) {
+                    std::cerr << text << " at scale " << scale << " and width " << width
+                              << " grew after fitting to " << fitted.width << '\n';
+                    expect(false, "the fitted width must accommodate the measured lines");
+                    break;
+                }
+            }
+        }
+        UITextAttributes firstColor;
+        firstColor.foregroundColor = UIColor::red;
+        UITextAttributes otherColor;
+        otherColor.foregroundColor = UIColor::blue;
+        label->setAttributedText(NSAttributedString("Leading line", firstColor));
+        const auto firstLine = label->sizeThatFits({200, 1000});
+        NSAttributedString text("Leading line\nExtra line\nExtra line", otherColor);
+        text.addAttributes(firstColor, 0, std::string_view("Leading line").size());
+        label->setAttributedText(text);
+        label->setFrame({0, 0, 200, firstLine.height});
+        const auto pixels = raster(label);
+        int red = 0, blue = 0;
+        for (int y = 0; y < pixels.height(); ++y) for (int x = 0; x < pixels.width(); ++x) {
+            const auto color = pixels.getColor(x, y);
+            if (SkColorGetA(color) < 128) continue;
+            red += SkColorGetR(color) > SkColorGetB(color);
+            blue += SkColorGetB(color) > SkColorGetR(color);
+        }
+        expect(red > 10 && blue == 0, "an undersized label preserves the first line in its raster");
+    }
+}
 void attributedRaster() {
     auto ambient=UITraitCollection::current();
     for(int scale:{1,2,3})for(bool dark:{false,true}) {
@@ -190,7 +236,7 @@ void attributedRaster() {
 }
 int main(){
     SkiaCtx::_main=std::make_shared<Context>();
-    values();lineBreaking();attributedRaster();
+    values();lineBreaking();fittingRoundTrip();attributedRaster();
     std::cout<<"Label configuration cases="<<cases<<" failures="<<failures<<'\n';
     return failures?1:0;
 }

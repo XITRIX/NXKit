@@ -261,7 +261,9 @@ void UINavigationController::layout(bool scrolling) {
     if(_interactive)return;
     auto& barState=Internal::NavigationBarAccess::state(*_bar);
     barState.floatingInsets=Internal::NavigationBarAccess::floatingInsets(*view());
-    const auto chromeTop=barState.floatingInsets?barState.floatingInsets->top:safe.top;
+    const auto chromeTop=barState.floatingInsets
+        ? barState.floatingInsets->top+grabberInset
+        : Internal::NavigationBarAccess::fallbackTopInset(*view(),grabberInset);
     const auto extraChromeTop=chromeTop-safe.top;
     _content->setFrame(bounds);
     if(_displayedHost)_displayedHost->setFrame(_content->bounds());
@@ -332,7 +334,7 @@ void UINavigationController::layout(bool scrolling) {
             }
         }
         const auto update=[&]{
-            Internal::ViewControllerContainerAccess::setChildSafeAreaInsets(shared_from_this(),child,{_barHidden?grabberInset:grabberInset+extraChromeTop+inlineHeight+(searching?0.f:screen.visible),0,0,0});
+            Internal::ViewControllerContainerAccess::setChildSafeAreaInsets(shared_from_this(),child,{_barHidden?grabberInset:extraChromeTop+inlineHeight+(searching?0.f:screen.visible),0,0,0});
             if(child->viewIsLoaded()&&child->view()->superview().lock()) {
                 child->view()->setFrame(_content->bounds());child->view()->layoutIfNeeded();
             }
@@ -358,7 +360,7 @@ void UINavigationController::layout(bool scrolling) {
         Internal::NavigationBarAccess::setAccessoryOffset(*_bar,screen.range-screen.visible);
     }
     const auto height=inlineHeight+selectedVisible;
-    _bar->setFrame({bounds.origin.x,_barHidden?-height:bounds.origin.y+chromeTop+grabberInset,bounds.width(),height});_bar->setHidden(_barHidden);
+    _bar->setFrame({bounds.origin.x,_barHidden?-height:bounds.origin.y+chromeTop,bounds.width(),height});_bar->setHidden(_barHidden);
     _bar->layoutIfNeeded();
     Internal::updateScrollPocketHost(_displayedHost);Internal::updateScrollPocketHost(_outgoingHost);
 }

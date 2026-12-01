@@ -214,7 +214,7 @@ private:
     std::uint64_t _dragGeneration = 0;
     void followDragOffset(NXPoint offset, NXPoint velocity);
     void advanceDragSmoothing(double seconds);
-    void stopDragSmoothing();
+    void stopDragSmoothing(bool keepIndicatorsVisible = false);
     bool _isDecelerating = false;
     bool _isDragging = false, _isTracking = false;
     bool _caughtDeceleration = false;

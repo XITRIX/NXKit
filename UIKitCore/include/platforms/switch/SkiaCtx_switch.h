@@ -41,6 +41,8 @@ private:
     sk_sp<SkSurface> surface;
 
     bool initContext();
+    void prepareFrame() override;
+    NXSize drawableRequest();
     bool configureSurface();
     void destroySwapchain();
 };

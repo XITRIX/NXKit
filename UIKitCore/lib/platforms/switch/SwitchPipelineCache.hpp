@@ -12,14 +12,17 @@ namespace NXKit::Internal {
 
 class SwitchPipelineCache final : public skgpu::graphite::PersistentPipelineStorage {
 public:
-    SwitchPipelineCache();
+    explicit SwitchPipelineCache(const VkPhysicalDeviceProperties&);
     void configure(skgpu::graphite::ContextOptions&);
     void prewarm(skgpu::graphite::Context*, VkFormat);
     void saveKeys();
     sk_sp<SkData> load() override;
     void store(const SkData&) override;
 private:
+    VkPhysicalDeviceProperties device;
     std::string directory;
+    bool capture = false;
+    bool verify = false;
     std::mutex mutex;
     std::vector<sk_sp<SkData>> keys;
     size_t keysBytes = 0;

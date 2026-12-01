@@ -279,7 +279,8 @@ target_link_libraries(GlassColorRenderer PRIVATE XITRIXUIKit)
 add_executable(ScrollReplay ../../ScrollComparison/Replay.cpp)
 target_link_libraries(ScrollReplay PRIVATE XITRIXUIKit)
 
-add_executable(ScrollPhysicsTests ${NXKIT_ROOT}/UIKitCore/tests/ScrollPhysicsTests.cpp)
+add_executable(ScrollPhysicsTests ${NXKIT_ROOT}/UIKitCore/tests/ScrollPhysicsTests.cpp
+    ${NXKIT_ROOT}/UIKitCore/lib/UIApplicationMain.cpp)
 add_executable(ContentScrollViewTests ${NXKIT_ROOT}/UIKitCore/tests/ContentScrollViewTests.cpp)
 target_include_directories(ContentScrollViewTests PRIVATE ${NXKIT_ROOT}/UIKitCore/lib)
 target_link_libraries(ContentScrollViewTests PRIVATE UIKitCore)

@@ -213,6 +213,7 @@ void smoothScrollDrag() {
  expect(visible>300&&visible<304&&std::abs(visible-std::round(visible))>.001,"scroll follows at subpixel positions");
  f.end(1,322,.10);
  expect(!f.scroll->isDragging()&&!f.scroll->isDecelerating(),"slow release does not invent fling velocity");
+ expect(UIScrollViewPhysicsTestHarness::indicatorsShown(f.scroll),"indicator remains visible while the slow release settles");
  UIScrollViewPhysicsTestHarness::dragFrame(f.scroll,.5);
  near(f.scroll->contentOffset().y,304,.001,"slow release finishes pending measured distance smoothly");
  expect(!UIScrollViewPhysicsTestHarness::following(f.scroll),"settled drag releases frame callback");
@@ -246,6 +247,11 @@ void smoothScrollDrag() {
  fling.end(1,200,.07);
  expect(fling.scroll->isDecelerating()&&!UIScrollViewPhysicsTestHarness::following(fling.scroll),"fast release hands off to physics without a competing follower");
  expect(fling.scroll->contentOffset().y>=releaseOffset&&fling.scroll->contentOffset().y<426,"inertia begins from displayed content rather than snapping to raw drag target");
+ expect(UIScrollViewPhysicsTestHarness::indicatorsShown(fling.scroll),"indicator stays visible when a smoothed drag hands off to inertia");
+ UIScrollViewPhysicsTestHarness::step(fling.scroll,.15);
+ expect(fling.scroll->isDecelerating()&&UIScrollViewPhysicsTestHarness::indicatorsShown(fling.scroll),"indicator stays visible during deceleration");
+ UIScrollViewPhysicsTestHarness::step(fling.scroll,8);
+ expect(!fling.scroll->isDecelerating()&&!UIScrollViewPhysicsTestHarness::indicatorsShown(fling.scroll),"indicator fades when deceleration ends");
 
  Fixture resized;resized.scroll->setDragSmoothingEnabled(true);
  resized.begin(1,250,0);resized.move(1,270,.02);resized.move(1,274,.04);resized.move(1,278,.08);

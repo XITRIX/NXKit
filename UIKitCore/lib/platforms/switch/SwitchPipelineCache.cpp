@@ -9,6 +9,7 @@
 #include "include/gpu/graphite/precompile/PaintOptions.h"
 #include "include/gpu/graphite/precompile/Precompile.h"
 #include "include/gpu/graphite/precompile/PrecompileShader.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -77,20 +78,47 @@ bool writeFile(const std::string& path, std::span<const uint8_t> bytes) {
 }
 } // namespace
 
-SwitchPipelineCache::SwitchPipelineCache()
-    : directory("sdmc:/switch/NXKit/shaders/" + std::string(abi)) {
+SwitchPipelineCache::SwitchPipelineCache(const VkPhysicalDeviceProperties& properties)
+    : device(properties), directory("sdmc:/switch/NXKit/shaders/" + std::string(abi)) {
+    if (const auto* id = std::getenv("NXKIT_SWITCH_SHADER_BAKE_ID"); id) {
+        const std::string_view run(id);
+        if (run.size() == 32 && std::ranges::all_of(run, [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            })) {
+            verify = bundledOnly();
+            capture = !verify;
+            directory = "sdmc:/switch/NXKit/shader-bake/" + std::string(abi) + "/" + id;
+        }
+    }
+    if (verify) return;
     std::error_code error;
     std::filesystem::create_directories(directory, error);
     if (error) SkDebugf("Switch shader cache directory unavailable: %s\n", error.message().c_str());
 }
 
 sk_sp<SkData> SwitchPipelineCache::load() {
+    if (capture) {
+        SkDebugf("Switch Vulkan shader capture starts with an empty cache.\n");
+        return nullptr;
+    }
+    const auto nativePayload = [this](std::span<const uint8_t> bytes) -> std::span<const uint8_t> {
+        const auto payload = decode(bytes, pipelineMagic, abi);
+        constexpr auto headerSize = sizeof(VkPipelineCacheHeaderVersionOne);
+        if (payload.size() <= headerSize) return {};
+        VkPipelineCacheHeaderVersionOne header;
+        std::memcpy(&header, payload.data(), headerSize);
+        if (header.headerSize != headerSize || header.headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE ||
+            header.vendorID != device.vendorID || header.deviceID != device.deviceID ||
+            std::memcmp(header.pipelineCacheUUID, device.pipelineCacheUUID, VK_UUID_SIZE))
+            return {};
+        return payload;
+    };
     auto disk = bundledOnly() ? std::vector<uint8_t>{} : readFile(directory + "/pipeline.cache");
-    auto payload = decode(disk, pipelineMagic, abi);
+    auto payload = nativePayload(disk);
     hasPersistentCache = !payload.empty();
     const char* source = "SD";
     if (payload.empty()) {
-        payload = decode({switchBakedPipelineCache, switchBakedPipelineCacheSize}, pipelineMagic, abi);
+        payload = nativePayload({switchBakedPipelineCache, switchBakedPipelineCacheSize});
         source = "bundled";
     }
     SkDebugf("Switch Vulkan %s pipeline cache: %zu bytes (ABI %.12s).\n",
@@ -100,6 +128,7 @@ sk_sp<SkData> SwitchPipelineCache::load() {
 }
 
 void SwitchPipelineCache::store(const SkData& data) {
+    if (verify) return;
     auto bytes = encode({static_cast<const uint8_t*>(data.data()), data.size()}, pipelineMagic, abi);
     if (!writeFile(directory + "/pipeline.cache", bytes))
         SkDebugf("Switch Vulkan pipeline cache could not be saved.\n");
@@ -134,9 +163,9 @@ void SwitchPipelineCache::prewarm(skgpu::graphite::Context* context, VkFormat fo
     using namespace skgpu::graphite;
     auto precompile = context->makePrecompileContext();
     if (!precompile) return;
-    auto disk = bundledOnly() ? std::vector<uint8_t>{} : readFile(directory + "/pipeline.keys");
+    auto disk = capture || bundledOnly() ? std::vector<uint8_t>{} : readFile(directory + "/pipeline.keys");
     auto payload = decode(disk, keysMagic, abi);
-    if (payload.empty())
+    if (payload.empty() && !capture)
         payload = decode({switchBakedPipelineKeys, switchBakedPipelineKeysSize}, keysMagic, abi);
     size_t warmed = 0;
     // Validate all key lengths before creating pipelines from any of them.
@@ -178,9 +207,12 @@ void SwitchPipelineCache::prewarm(skgpu::graphite::Context* context, VkFormat fo
         static_cast<DrawTypeFlags>(DrawTypeFlags::kBitmapText_Mask |
             DrawTypeFlags::kBitmapText_Color | DrawTypeFlags::kSDFText), passes);
     SkDebugf("Switch Vulkan prewarmed %zu saved pipeline keys plus common UI pipelines.\n", warmed);
+    if (verify && !saved.empty() && warmed == saved.size())
+        SkDebugf("Switch Vulkan verified all bundled pipeline keys: %zu.\n", warmed);
 }
 
 void SwitchPipelineCache::saveKeys() {
+    if (verify) return;
     // An entirely warm run may not call PersistentPipelineStorage::store().
     // Install the bundled native cache on first exit even when no compilation
     // was needed, so later cache extraction does not depend on a cache miss.
@@ -198,6 +230,8 @@ void SwitchPipelineCache::saveKeys() {
     const auto bytes = encode(payload, keysMagic, abi);
     if (!writeFile(directory + "/pipeline.keys", bytes))
         SkDebugf("Switch Graphite pipeline keys could not be saved.\n");
+    else if (capture)
+        SkDebugf("Switch Graphite saved %zu pipeline-key bytes.\n", payload.size());
 }
 
 } // namespace NXKit::Internal

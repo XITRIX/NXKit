@@ -2,8 +2,8 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-11-30** (scroll indicator placement)
-- NXKit revision: **working tree after `b2d4017`**
+- Last audited: **2026-12-01** (scroll indicator visibility after touch release)
+- NXKit revision: **working tree after `23f327e`**
 
 The first glass container prepares its two-member SkSL program on a background
 worker across platforms. The first grouped draw waits if preparation is still
@@ -19,6 +19,31 @@ faces at startup. The kaiHEN ReManga NRO builds and embeds those faces.
 Physical Switch 2 rendering and font selection remain unverified.
 OunceVK's swapchain usage excludes sampling and input attachments. The
 Switch renderer uses a Graphite texture and a GPU copy for those swapchains.
+The shared Switch Vulkan backend now accepts an isolated cold shader capture
+and a bundled-only verification run. Native cache headers must match the
+selected Vulkan device before use. Verification reports whether every
+bundled Graphite key replays and leaves the normal writable cache alone.
+The Switch 2 ReManga NRO builds with this path. OunceVK capture and replay on
+physical hardware remain unverified.
+
+Switch 2 keeps its SDL window at 1280×720 logical points and requests the native
+handheld resolution from libounce. Docked rendering targets 1920×1080. The Vulkan
+swapchain's effective extent determines the display scale for both drawing and
+view traits. A changed native window size rebuilds the surface before layout.
+
+`UILabel::sizeThatFits` checks that the fitted width can reproduce SkParagraph's
+line count, visible text range and truncation status. An undersized frame keeps
+the first line visible and clips overflowing text at the bottom.
+Plain labels distribute the font's leading equally around the baseline in the
+centered line box. The text-rendering regression varies the line gap while
+keeping the glyph outlines and advances fixed.
+
+Horizon Skia builds include the bundled WebP decoder pinned by Skia. WebP
+uses the existing `CGImage` and `UIImage::fromData` path alongside JPEG and PNG.
+
+`UIScrollView` keeps its indicators visible when touch smoothing hands off to
+deceleration or bounce. Regression coverage checks the indicator during the
+handoff and inertia, and after both a fling and slow-release settling.
 
 On iOS, active rendering follows SDL's native display link and coalesces
 missed ticks. The idle timer and private uncapped profiling override keep
@@ -27,8 +52,10 @@ ink-sized placeholder raster and clips unscaled text when its width animates.
 
 Shared compact-landscape navigation derives a floating bar region from window
 corners, hardware safe areas, local insets and control geometry. Bar placement
-sets the child scroll view's top inset. The rectangular safe-area layout
-applies when corner geometry is unavailable. Plain list rows retain full-width
+sets the child scroll view's top inset. The rectangular safe-area layout uses
+the navigation bar's standard 16-point edge margin at the top when the window
+has no top safe area. Existing clearance from the bar's container and sheet
+grabber counts toward that margin. Plain list rows retain full-width
 frames while their content uses the lateral safe area. Descendant safe areas
 project the scroll view's current bounds origin, including scroll adjustment.
 

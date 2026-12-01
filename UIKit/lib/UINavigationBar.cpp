@@ -138,6 +138,16 @@ std::optional<UIEdgeInsets> Internal::NavigationBarAccess::floatingInsets(UIView
     };
     return UIEdgeInsets{top,edge(safe.left,device.left,leftRadius),0,edge(safe.right,device.right,rightRadius)};
 }
+NXFloat Internal::NavigationBarAccess::fallbackTopInset(UIView& container,NXFloat accessoryInset) {
+    const auto inset=container.safeAreaInsets().top+accessoryInset;
+    const auto window=container.window();
+    if (!window || window->safeAreaInsets().top>0) return inset;
+
+    // Let glass controls expand into the same clearance as at a side edge.
+    const auto origin=container.convertToView(container.bounds().origin,window);
+    const auto distance=std::max(0.f,origin.y-window->bounds().minY());
+    return std::max(inset,navigationMargin-distance);
+}
 NXFloat Internal::NavigationBarAccess::minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item) {
     const auto search=searchBarForItem(item);
     if(!search||item->hidesSearchBarWhenScrolling())return 0;

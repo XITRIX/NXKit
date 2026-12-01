@@ -71,6 +71,7 @@ public:
     static bool requestsLargeTitle(const UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat inlineHeight(const UINavigationBar& bar);
     static std::optional<UIEdgeInsets> floatingInsets(UIView& container);
+    static NXFloat fallbackTopInset(UIView& container,NXFloat accessoryInset);
     static NXFloat minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static bool isSearchActive(const std::shared_ptr<UINavigationItem>& item);

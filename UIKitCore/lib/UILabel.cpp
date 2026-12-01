@@ -19,6 +19,8 @@ struct ParagraphMetrics {
     NXFloat width = 0;
     NXFloat height = 0;
     size_t lines = 0;
+    size_t textEnd = 0;
+    bool truncated = false;
     NXFloat layoutWidth=0;
 };
 
@@ -67,6 +69,8 @@ ParagraphMetrics measureParagraph(const std::unique_ptr<Paragraph>& paragraph, N
     std::vector<LineMetrics> lines;
     paragraph->getLineMetrics(lines);
     result.lines = lines.size();
+    if (!lines.empty()) result.textEnd = lines.back().fEndIndex;
+    result.truncated = paragraph->didExceedMaxLines();
     result.height = lineHeight > 0 ? lineHeight * result.lines : paragraph->getHeight();
     return result;
 }
@@ -179,16 +183,37 @@ void UILabel::setScaleModifier(NXFloat scaleModifier) {
 
 NXSize UILabel::sizeThatFits(NXSize size) {
     if (_text.empty()) return {};
-    updateParagraph(size.width);
-    auto metrics = measureParagraph(paragraph, std::max<NXFloat>(0,size.width), _lineHeight,
-                                    _lineBreakMode==NSLineBreakMode::byClipping,
-                                    !_attributedText&&_lineBreakStrategy!=NSLineBreakStrategy::none&&_text.find('\n')==std::string::npos&&_numberOfLines!=1,_text,unicode.get());
+    const auto width = std::max<NXFloat>(0, size.width);
+    const bool clipping = _lineBreakMode == NSLineBreakMode::byClipping;
+    const bool balances = !_attributedText && _lineBreakStrategy != NSLineBreakStrategy::none &&
+                          _text.find('\n') == std::string::npos && _numberOfLines != 1;
+    updateParagraph(width);
+    auto metrics = measureParagraph(paragraph, width, _lineHeight, clipping, balances, _text, unicode.get());
 
     const auto offsets=paragraphOffsets(*paragraph,_attributedText);if(!offsets.empty())metrics.height+=offsets.back();
     const auto traits = traitCollection();
     const auto scale = traits ? std::max<NXFloat>(1, traits->displayScale()) : 1;
-    return { std::ceil(metrics.width * scale) / scale,
-             std::ceil(metrics.height * scale) / scale };
+    const auto roundUp = [scale](NXFloat value) { return std::ceil(value * scale) / scale; };
+    // Balancing has already found a usable line width. Keep that width when
+    // it includes space that isn't counted in the longest visible line.
+    const auto minimumWidth = metrics.layoutWidth < width ? metrics.layoutWidth : 0.f;
+    auto fittedWidth = roundUp(std::max(metrics.width, minimumWidth));
+    if (fittedWidth < metrics.layoutWidth && !clipping &&
+        _lineBreakMode != NSLineBreakMode::byTruncatingHead && _lineBreakMode != NSLineBreakMode::byTruncatingMiddle) {
+        // The longest visible line can omit advances that SkParagraph used
+        // for its break and ellipsis decisions. Fit the actual line layout.
+        const auto preservesLayout = [&](NXFloat trialWidth) {
+            const auto trial = measureParagraph(paragraph, trialWidth, _lineHeight, false, balances, _text, unicode.get());
+            return trial.lines == metrics.lines && trial.textEnd == metrics.textEnd &&
+                   trial.truncated == metrics.truncated;
+        };
+        if (!preservesLayout(fittedWidth)) {
+            const auto paddedWidth = (std::ceil(metrics.width * scale) + 1) / scale;
+            fittedWidth = paddedWidth < metrics.layoutWidth && preservesLayout(paddedWidth)
+                ? paddedWidth : roundUp(metrics.layoutWidth);
+        }
+    }
+    return {fittedWidth, roundUp(metrics.height)};
 }
 
 void UILabel::traitCollectionDidChange(std::shared_ptr<UITraitCollection> previousTraitCollection) {
@@ -241,8 +266,11 @@ void UILabel::draw() {
     // display pixels independently. SkParagraph instead rounds baselines to
     // whole points, which is visibly different on Retina displays.
     const auto offsets=paragraphOffsets(*paragraph,_attributedText);if(!offsets.empty())metrics.height+=offsets.back();
-    const auto blockHeight = std::ceil(metrics.height * scale) / scale;
-    auto yOffset = std::round((size.height - blockHeight) * scale / 2) / scale;
+    const auto layoutScale = std::max<NXFloat>(1, displayScale);
+    const auto blockHeight = std::ceil(metrics.height * layoutScale) / layoutScale;
+    // An undersized frame clips overflow at the bottom, keeping its first
+    // line visible instead of centering the overflowing block off the top.
+    const auto yOffset = std::max(0.f, std::round((size.height - blockHeight) * scale / 2) / scale);
     std::vector<SkScalar> baselines;
     if (_lineHeight > 0) for (size_t i=0; i<metrics.lines; ++i)
         baselines.push_back(std::round((_ascender+i*_lineHeight) * scale) / scale);
@@ -295,7 +323,9 @@ void UILabel::updateParagraph(NXFloat availableWidth) {
     if(auto face=baseStyle.refTypeface()) {
         SkFontMetrics metrics;
         SkFont(face,_fontSize).getMetrics(&metrics);
-        _ascender=-metrics.fAscent;
+        // The centered line box includes the font's leading. Split it around
+        // the glyphs so fonts with a line gap do not draw against its top.
+        _ascender=-metrics.fAscent+metrics.fLeading/2;
         _lineHeight=metrics.fDescent-metrics.fAscent+metrics.fLeading;
     }
     ParagraphStyle paragraphStyle;

@@ -789,11 +789,11 @@ void UIScrollView::setDragSmoothingEnabled(bool enabled) {
                                _panGestureRecognizer->translationInView(shared_from_this());
 }
 
-void UIScrollView::stopDragSmoothing() {
+void UIScrollView::stopDragSmoothing(bool keepIndicatorsVisible) {
     const bool wasFollowing = bool(_dragDisplayLink);
     ++_dragGeneration;
     _dragDisplayLink.reset();
-    if (wasFollowing && !_isDragging && !_isTracking && !_isDecelerating)
+    if (wasFollowing && !keepIndicatorsVisible && !_isDragging && !_isTracking && !_isDecelerating)
         hideScrollIndicators();
 }
 
@@ -1231,9 +1231,9 @@ void UIScrollView::onPanGestureStateChanged() {
             contentOffset() == getBoundsCheckedContentOffset(contentOffset()) &&
             _dragSmoother.target() == getBoundsCheckedContentOffset(_dragSmoother.target());
         if (!settle) {
-            stopDragSmoothing();
-            if(wasDragging)startDeceleratingIfNecessary();
-            else if(contentOffset()!=getBoundsCheckedContentOffset(contentOffset()))bounceWithVelocity({});
+            if (wasDragging) startDeceleratingIfNecessary();
+            else if (contentOffset() != getBoundsCheckedContentOffset(contentOffset())) bounceWithVelocity({});
+            else stopDragSmoothing();
         }
         weightedAverageVelocity={};
         if(wasDragging)if(const auto target=delegate.lock())target->scrollViewDidEndDragging(shared_from_base<UIScrollView>(),_isDecelerating);
@@ -1490,7 +1490,8 @@ void UIScrollView::startDeceleratingIfNecessary() {
     startScrollMotion(velocity,true,destination==projected?std::nullopt:std::optional(destination),settlingRate);
 }
 void UIScrollView::startScrollMotion(NXPoint velocity,bool predictInitialFrame,std::optional<NXPoint> destination,NXPoint settlingRate) {
-    stopDragSmoothing();
+    // The motion below owns the indicator fade once the drag stops following touch input.
+    stopDragSmoothing(true);
     cancelDecelerationAnimations();
     const auto limits=contentOffsetBounds();const auto offset=contentOffset();
     const auto scale=traitCollection()?std::max(1.f,traitCollection()->displayScale()):1.f;

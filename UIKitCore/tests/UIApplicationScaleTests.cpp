@@ -118,7 +118,7 @@ bool Context::platformRunLoop(std::function<bool()> loop) {
     expect(loop()&&dispatched&&tracked->draws==draws+2,"main-queue work and its invalidation run after idle");
 
     // Check actual run-loop output: a 44-point view must occupy 132 pixels at
-    // 3x and 88 pixels at 2x, without changing its point-sized hit geometry.
+    // 3x, 88 at 2x and 66 at 1.5x, with the same point-sized hit geometry.
     SkBitmap bitmap;
     bitmap.allocN32Pixels(surface->width(), surface->height());
     expect(surface->readPixels(bitmap, 0, 0), "read rendered application frame");
@@ -206,6 +206,11 @@ int main() {
             expect(UIApplicationMain(std::make_shared<UIApplicationDelegate>()) == 0, "application exits cleanly");
         }
     }
+    nativeSize = {1280, 720};
+    nativeScale = 1.5f;
+    nativeSafe = {};
+    expect(UIApplicationMain(std::make_shared<UIApplicationDelegate>()) == 0,
+           "1080p output at Switch 2 logical size exits cleanly");
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
     if (failures) return 1;
     std::cout << "Application display-scale tests passed\n";

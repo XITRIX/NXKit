@@ -97,6 +97,8 @@ a complete SDK with Switch portlibs (verification uses `/opt/devkitpro`). See
 [the Skia upgrade and recovery notes](docs/skia-upgrade/README.md) for the upstream
 base, the single Switch-support commit, and preserved local changes. Rebuild
 platform-specific Skia archives whenever updating its headers.
+Run `tools/git-sync-deps` from the Skia checkout to populate the pinned WebP
+source required by the Horizon image decoder.
 
 Apple builds also require NXKit's maintained Graphite cache/sampling patch.
 From the repository root, run `python3 scripts/apple/apply_skia_patches.py`

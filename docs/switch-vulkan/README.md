@@ -94,6 +94,14 @@ attribution, and shader manifest. Per-ABI bake data and the log remain under
 `Demo/build/switch-shaders/<ABI>/`. Use the ordinary `.nro` target for development
 when no Switch is available; it embeds any matching seed already present.
 
+Consumers that launch from a file-based loader can set the private
+`NXKIT_SWITCH_SHADER_BAKE_ID` environment variable to a fresh 32-digit lowercase
+hexadecimal ID before initializing NXKit. This starts with an empty cache and
+writes both exports to `/switch/NXKit/shader-bake/<ABI>/<ID>/` on orderly exit.
+Setting `NXKIT_SWITCH_BUNDLED_CACHE_ONLY=1` with that ID instead enables
+read-only verification of the embedded data. The Switch 2 ReManga port uses
+this path and stages launch requests and result imports on the host.
+
 ## Runtime behavior and limits
 
 At context creation, Graphite loads a matching SD cache or its bundled seed.

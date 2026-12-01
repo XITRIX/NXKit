@@ -12,6 +12,7 @@
 #include "include/ports/SkFontMgr_mac_ct.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkBitmap.h"
+#include "include/core/SkFontMetrics.h"
 #include "include/core/SkStream.h"
 #include <CoreText/CoreText.h>
 #include <fstream>
@@ -21,21 +22,25 @@ using namespace NXKit;
 namespace NXKit {
 class GlassMaterialTestHarness {
 public:
-    static auto traits(int scale,bool dark) {
+    static auto traits(float scale,bool dark) {
         auto t=std::make_shared<UITraitCollection>(); t->_displayScale=scale;
         t->_userInterfaceStyle=dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light; return t;
     }
 };
 class TextTestRoot final : public UIView {
 public:
-    TextTestRoot(int scale,bool dark) { _traitCollection=GlassMaterialTestHarness::traits(scale,dark); }
+    TextTestRoot(float scale,bool dark) { _traitCollection=GlassMaterialTestHarness::traits(scale,dark); }
 };
 }
 namespace {
 class Context final : public SkiaCtx {
 public:
     bool custom = false;
-    sk_sp<SkTypeface> getDefaultTypeface(const SkFontStyle& style = SkFontStyle(), NXFloat size = 17) const override { return custom ? SkiaCtx::getDefaultTypeface(style,size) : Internal::appleSystemTypeface(style,size); }
+    sk_sp<SkTypeface> testTypeface;
+    sk_sp<SkTypeface> getDefaultTypeface(const SkFontStyle& style = SkFontStyle(), NXFloat size = 17) const override {
+        if (testTypeface) return testTypeface;
+        return custom ? SkiaCtx::getDefaultTypeface(style,size) : Internal::appleSystemTypeface(style,size);
+    }
     void useCustom(bool custom) { this->custom=custom; fontMgr=custom?Internal::makeRobotoTestFontManager():SkFontMgr_New_CoreText(nullptr); }
     NXKit::NXSize getSize() override { return {400,592}; }
     sk_sp<SkSurface> getBackbufferSurface() override { return nullptr; }
@@ -59,6 +64,25 @@ const Sample samples[]={
     {"fallback","Hello Привет 😀",17,400,false},
     {"empty","",17,400,true}
 };
+
+// Vary only the test font's line gap, leaving the glyph outlines and advances intact.
+sk_sp<SkTypeface> fontWithExtraLeading(const SkData& source) {
+    auto data = SkData::MakeWithCopy(source.data(), source.size());
+    auto* bytes = static_cast<uint8_t*>(data->writable_data());
+    const auto u16 = [bytes](size_t offset) { return uint16_t(bytes[offset] << 8 | bytes[offset + 1]); };
+    const auto u32 = [&](size_t offset) { return uint32_t(u16(offset)) << 16 | u16(offset + 2); };
+    if (source.size() < 12 || size_t(u16(4)) > (source.size() - 12) / 16) return nullptr;
+    for (size_t table = 12; table < 12 + size_t(u16(4)) * 16; table += 16) {
+        const auto tag = std::string_view(reinterpret_cast<const char*>(bytes + table), 4);
+        if (tag != "hhea" && tag != "OS/2") continue;
+        const auto offset = size_t(u32(table + 8));
+        const auto field = tag == "hhea" ? 8u : 72u;
+        if (offset > source.size() || field + 2 > source.size() - offset) return nullptr;
+        bytes[offset + field] = 4;
+        bytes[offset + field + 1] = 0;
+    }
+    return SkFontMgr_New_CoreText(nullptr)->makeFromData(std::move(data));
+}
 }
 int runTests(const std::shared_ptr<Context>& ctx) {
     int failures=0;
@@ -123,6 +147,45 @@ int runTests(const std::shared_ptr<Context>& ctx) {
     auto textView=new_shared<UITextView>();root->addSubview(textView);textView->setFrame({0,0,376,52});textView->setTextContainerInset({});textView->setText(label->text());textView->drawAndLayoutTreeIfNeeded();
     const auto viewInk=inkFor([&](SkCanvas* c){textView->layer()->skiaRender(c);});
     expect(std::abs(viewInk/labelInk-1)<.001,"UITextView tiles and UILabel share native-like glyph coverage");
+    const auto fontData = SkData::MakeFromFileName(NXKIT_TEXT_TEST_FONT);
+    if (fontData) {
+        const auto fontManager = SkFontMgr_New_CoreText(nullptr);
+        const auto plainFace = fontManager->makeFromData(fontData);
+        const auto leadingFace = fontWithExtraLeading(*fontData);
+        expect(plainFace && leadingFace, "load both line-gap test typefaces");
+        if (plainFace && leadingFace) {
+            SkFontMetrics plainMetrics{}, leadingMetrics{};
+            SkFont(plainFace, 13).getMetrics(&plainMetrics);
+            SkFont(leadingFace, 13).getMetrics(&leadingMetrics);
+            expect(leadingMetrics.fLeading - plainMetrics.fLeading > 3, "the fixture increases leading");
+            const auto inkCenter = [&](const sk_sp<SkTypeface>& face) {
+                ctx->testTypeface = face;
+                auto parent = new_shared<TextTestRoot>(1.5f, false);
+                auto caption = new_shared<UILabel>();
+                parent->addSubview(caption);
+                caption->setFontSize(13);
+                caption->setText("135.2K");
+                caption->setFrame({0, 0, 100, 44});
+                caption->draw();
+                SkBitmap pixels;
+                pixels.allocN32Pixels(150, 66);
+                const auto image = caption->layer()->contents();
+                if (!image || !image->pointee->readPixels(nullptr, pixels.pixmap(), 0, 0)) return -100.f;
+                float mass = 0, moment = 0;
+                for (int y = 0; y < pixels.height(); ++y) for (int x = 0; x < pixels.width(); ++x) {
+                    const auto alpha = SkColorGetA(pixels.getColor(x, y));
+                    mass += alpha;
+                    moment += alpha * y;
+                }
+                return mass > 0 ? moment / mass : -100.f;
+            };
+            const auto plainCenter = inkCenter(plainFace);
+            const auto leadingCenter = inkCenter(leadingFace);
+            expect(plainCenter > 0 && leadingCenter > 0 && std::abs(plainCenter - leadingCenter) <= 1,
+                   "a larger font line gap keeps centered label ink at the same vertical position");
+            ctx->testTypeface.reset();
+        }
+    } else expect(false, "load the bundled test font for the line-gap regression");
     std::vector<uint8_t> table(40);
     const auto word=[&](size_t p,uint16_t v) { table[p]=v>>8;table[p+1]=v; };
     const auto wide=[&](size_t p,uint32_t v) { word(p,v>>16);word(p+2,v); };
