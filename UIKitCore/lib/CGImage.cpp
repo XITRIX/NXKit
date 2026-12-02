@@ -2,6 +2,9 @@
 
 #include <utility>
 #include "include/core/SkData.h"
+#if defined(SK_BUILD_FOR_IOS)
+#include "include/ports/SkImageGeneratorCG.h"
+#endif
 
 using namespace NXKit;
 
@@ -35,6 +38,14 @@ CGImage::CGImage(const std::shared_ptr<NXData>& sourceData) {
     if (image) {
         image = image->makeRasterImage();
     }
+#if defined(SK_BUILD_FOR_IOS)
+    if (!image) {
+        // Some iOS archives omit optional codecs. Skia's ImageIO generator
+        // can decode platform-supported formats from the same bytes.
+        image = SkImages::DeferredFromGenerator(SkImageGeneratorCG::MakeFromEncodedCG(skData));
+        if (image) image = image->makeRasterImage();
+    }
+#endif
 
     new (this) CGImage(image, sourceData);
 }
