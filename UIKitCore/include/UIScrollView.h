@@ -187,6 +187,9 @@ public:
     }
     void setFocusTrackingMode(UIScrollViewFocusTrackingMode mode);
 
+protected:
+    virtual bool contentOverflowsHorizontally(NXFloat visibleWidth) const;
+
 private:
     friend class Internal::ScrollViewContainerAccess;
     struct ContainerObserver {

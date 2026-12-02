@@ -1,3 +1,4 @@
+#include "RenderPerformance.hpp"
 #include "ViewTraitAccess.hpp"
 #include <UICollectionView.h>
 #include <UICollectionViewFlowLayout.h>
@@ -464,6 +465,10 @@ void UICollectionView::layoutMarginsDidChange() {
   UIScrollView::layoutMarginsDidChange();
   invalidateCollectionLayout();
 }
+bool UICollectionView::contentOverflowsHorizontally(NXFloat visibleWidth) const {
+  return (!_layout || !_layout->fitsViewportWidth()) &&
+         UIScrollView::contentOverflowsHorizontally(visibleWidth);
+}
 void UICollectionView::safeAreaInsetsDidChange() {
   UIScrollView::safeAreaInsetsDidChange();
   const auto safe = safeAreaInsets();
@@ -598,6 +603,10 @@ UICollectionView::preferredLayoutAttributesForItemAtIndexPath(IndexPath path,
   auto source = dataSource.lock();
   if (!source || !valid(path))
     return {path, {{}, estimate}};
+  auto* metrics = Internal::RenderPerformance::current;
+  if (metrics)
+    ++metrics->collectionSizingCalls;
+  Internal::RenderPerformanceScope sizing(metrics ? &metrics->collectionSizingMs : nullptr);
   auto cell = source->collectionViewCellForItemAtIndexPath(
       shared_from_base<UICollectionView>(), path);
   if (!cell)

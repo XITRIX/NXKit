@@ -121,6 +121,7 @@ public:
   void layoutMarginsDidChange() override;
 
 private:
+  bool contentOverflowsHorizontally(NXFloat visibleWidth) const override;
   void safeAreaInsetsDidChange() override;
   friend class UICollectionViewCell;
   using Key = std::pair<int, int>;

@@ -1,57 +1,43 @@
-# Immediate resize and coordinated rotation — 2026-11-02
+# Window resize and rotation
 
-Desktop window resizing now redraws synchronously from SDL's native main-thread expose callbacks, including AppKit's modal live-resize loop. There is no resize easing or debounce. Frame pacing waits for events and preserves the waking event for normal delivery, so an idle frame interval does not add an unnecessary delay to resize/input handling.
+Desktop window resizing draws synchronously from SDL's native main-thread expose callbacks, including AppKit's modal live-resize loop. The render-only path updates geometry and traits, runs layout, and presents without polling events, running dispatch callbacks, or sleeping. Nested exposes cannot reenter the render path.
 
-On iOS, logical window size and framebuffer pixels follow UIKit's rotation transition rather than switching directly to the endpoint. The scale remains the native display density. Layout, safe areas and drawable allocation use one geometry snapshot per rendered frame.
+On iOS, the native window supplies the current model bounds, safe-area insets, scene activation state, and display density. SDL's keyboard host can have different bounds. SDL's keyboard notifications leave the root frame under UIKit's control when there is no text-input avoidance rectangle. When a client requests avoidance on a window scene, SDL uses that window's bounds for its adjustment.
 
-## Findings and implementation
+During a native size transition, SDL forwards the coordinator from the existing root controller. UIKit transforms the Metal view. NXKit computes intermediate viewport and safe-area geometry for an estimated presentation time. It uses recent drawable presentation latency to predict that time, then submits each completed frame for the next available presentation. The prediction is bounded by the display interval and two 60 Hz frame periods. Shared layout and rasterization run for each submitted sample.
 
-- The old loop rendered only after `SDL_PollEvent` returned. AppKit can hold that call inside its live-resize tracking loop. `SkiaCtx_sdlBase` now watches exposed events for its own window on the video thread and invokes a guarded render-only path. That path performs frame preparation, traits, animation advancement, layout, drawing and presentation, without polling events, executing dispatch/display-link callbacks or sleeping recursively. Nested exposes during rendering are ignored safely.
-- Apple SDL pacing previously used a blocking thread sleep. It now uses `SDL_WaitEventTimeout(nullptr, remainingTime)`: native events can wake the loop promptly and stay queued. Common frame-budget calculation remains shared; Switch retains its existing pacing implementation.
-- Native macOS Metal layer geometry changes disable Core Animation implicit actions. Texture wrapping uses the acquired texture's actual dimensions.
-- The old iOS scale calculation divided SDL's possibly final-orientation pixel dimensions by current native point dimensions. Those can describe different moments during rotation. The iOS backend now samples stable native density independently and stops rewriting the native Metal view's frame each render.
-- A private transparent child controller is attached to SDL's existing native root controller. It receives `viewWillTransitionToSize:withTransitionCoordinator:` and joins the native animation with a bounds probe. Its presentation bounds supply the real native duration/easing; there is no guessed rotation duration or custom easing curve. The probe has no visible content and does not receive input. SDL/UIKit retain ownership of the Metal view frame and rotation transform.
-- Each frame freezes the sampled point dimensions, interpolated safe-area insets and scale. The drawable uses rounded point-size × native-density pixels, with native layer actions disabled. During a transition the application requests the display refresh rate instead of its normal idle rate. Ordinary nonanimated changes use current native bounds immediately. Generation checks prevent a superseded completion from ending a newer transition; declined/nonanimated transitions clear the animated state.
+The iOS renderer reserves a single drawable extent derived from both endpoint sizes. It maps each independently laid-out frame into that backing texture, and the Metal layer maps the texture to the live native view bounds. The temporary raster density is capped to bound the per-frame GPU work. Holding the drawable size removes pool reallocations that can discard queued frames. Main-thread layout can overlap the previous GPU submission. The renderer restores the full native backing at settlement and refreshes the current model after foreground activation.
 
-The implementation follows Apple's [size-transition callback](https://developer.apple.com/documentation/uikit/uicontentcontainer/viewwilltransition(to:with:)), [transition coordinator](https://developer.apple.com/documentation/uikit/uiviewcontrollertransitioncoordinator/animate(alongsidetransition:completion:)) and [drawable sizing](https://developer.apple.com/documentation/quartzcore/cametallayer/drawablesize) contracts, plus SDL's [event wait semantics](https://wiki.libsdl.org/SDL3/SDL_WaitEventTimeout). SDL's checked-in event documentation explicitly supports drawing inside OS expose watches during modal resize loops.
+On displays above 60 Hz, the first active render within 750 ms of restoring
+the native backing uses a `CAMetalDisplayLink` on iOS 17 and later. Core
+Animation supplies the drawable and the renderer queues its presentation on
+Metal after submitting the Graphite work. The link stays active until activity
+settles, another rotation starts, or scene activation changes. Idle pacing
+and devices without the Metal display link use the existing path.
+
+After a transition ends or the scene becomes active, the live window bounds and insets are authoritative. Nonanimated geometry changes bypass the idle render deadline on the next run-loop wake. This uses the SDL root and display clock it already belongs to. No native layout views are created during app execution.
+
+[ProMotion display timing](https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays) · [Timed drawable presentation](https://developer.apple.com/documentation/metal/mtlcommandbuffer/present(_:attime:))
+
+The shared layout pass resolves pending safe-area insets before returning a view's layout margins. This matters when a cell resizes its content view and immediately uses its margins to measure or position wrapping content. An explicit descendant `layoutIfNeeded()` can run inside container layout before the main tree walk reaches intermediate hosts. It refreshes pending safe areas from those ancestors before laying out the subtree so the first fitting pass sees current bounds and insets.
+
+## Rotation timing on an iPhone
+
+Launch with `NXKIT_FRAME_METRICS=1` and rotate while the Details screen is settled. The capture writes `Documents/frame-metrics.csv`. The usual 30-second metrics window flushes the file. Set `NXKIT_FRAME_METRICS_CONSOLE=1` to print the trace to an attached console after 46 seconds with the default replay timing settings.
+
+- `# rotation-start` records the native transition start, duration and endpoint bounds in points.
+- `# rotation-tick` records callback and target host times, the scheduling outcome and the CPU frame ID when a draw runs. A zero frame ID means the callback did not reach a measured application frame.
+- `# rotation-drawable` records the frame ID, time in `nextDrawable`, acquisition outcome, requested and returned texture sizes in pixels, sampled viewport in points and estimated presentation host time.
+- `# collection-sizing` records frame ID, the number of cells fitted across the layout, and wall time spent configuring and fitting those cells.
+- Join by frame ID with the existing `cpu`, `gpu` and `present` rows. The presentation row uses Metal's drawable presentation callback and host time. A zero timestamp records a dropped or unpresented drawable.
+
+On the ReManga Details screen, the initial trace found a stale-inset fitting pass per rendered sample and an additional pass while shrinking as the automatic horizontal scroll inset settled. Resolving ancestor safe areas removes the stale-inset pass. A compositional list now tells the scroll view that its content fits the viewport, preventing the shrinking viewport from temporarily appearing to overflow horizontally. Use `NXKIT_GPU_PASS_METRICS=rotation` to sample Metal render stages during live reflow. Use an ordinary frame-metrics run to measure pacing without the stage-counter instrumentation.
 
 ## Verification
 
-The native iPhone 17 Pro simulator on iOS 27.0 completes portrait → landscape left → portrait → landscape right → portrait through public XCTest orientation changes. The fixture compiles the production `IOSWindowGeometry.mm` bridge directly, drives real Metal drawables and compares its dimensions with an independent UIKit-animated view.
+The portable layout regressions cover explicit nested layout with a resize and inset change before the traversal reaches intervening hosts. A separate regression changes lateral safe-area insets and then resizes a child inside its parent's geometry. It checks that a margin read before a child layout pass uses the new width. The raster harness also draws viewport-dependent children and checks their insets and painted sizes at 60 Hz and 120 Hz, including a skipped tick. Timing checks cover easing, a reversed transition, and background settlement.
 
-| Native rotation measurement | Result |
-| --- | ---: |
-| Completed rotations | 4 |
-| Acquired and presented Metal drawables | 383 |
-| Samples strictly between orientation endpoints | 67 |
-| Drawable-size mismatches | 0 |
-| Native scale mismatches | 0 |
-| Maximum size error against UIKit reference | 0.0000296 point |
-
-The raw 383-frame trace is retained in [native-rotation.json](native-rotation.json). The native fixture uses no private UIKit or XCTest APIs and needs no simulator Skia archive.
-
-The native Cocoa regression opens a temporary SDL window and verifies that an expose presents and updates the window/root size before returning to the caller; dispatch callbacks are not recursively executed. Synthetic worker-thread exposes cannot mutate UI. After hiding the window to drain incidental window events, a worker event wakes a nominal one-second pacing wait within 15–250 ms and remains queued for normal processing.
-
-Five focused core regressions pass: application startup/scale, glass screen, traits, render traversal and the 64-frame nested-glass SDL replay. The startup harness covers 2×/3× portrait/landscape, immediate resize, a single per-frame preparation snapshot, no resize-path sleep and nested backbuffer-acquisition expose protection. See [validation.json](validation.json) and the retained concise logs.
-
-The iOS Debug Demo builds and links with signing disabled. The macOS Metal backend passes an SDK syntax check, and the native Cocoa integration test runs against the available raster archive. A complete macOS Graphite app build remains blocked by the missing `Submodules/skia/out/mac-arm64/libskia.a` archive.
-
-This validates the native geometry bridge and actual simulator Metal drawable dimensions, plus the portable render path. Full Demo Graphite rotation smoothness on a physical iPhone, rapid/cancelled real-device rotations, iPad multitasking, external displays and Switch hardware behavior remain unverified. Integer drawable sizes naturally change in pixel increments; the geometry probe remains continuous.
-
-## Reproduction
-
-With the existing raster harness configured against matching Skia archives/headers:
-
-```sh
-cmake --build /tmp/nxkit-container/raster-tests \
-  --target ApplicationScaleTests DesktopResizeTests GlassStressPerformance -j 6
-/tmp/nxkit-container/raster-tests/DesktopResizeTests
-ctest --test-dir /tmp/nxkit-container/raster-tests \
-  -R 'ApplicationScaleTests|GlassScreenTests|TraitCollectionTests|RenderTraversalTests|GlassStressReplay' \
-  --output-on-failure
-```
-
-The Cocoa test needs window-server access. Generate a disposable native simulator project, then select an available iPhone simulator UUID:
+The native fixture in `Demo/ResizeComparison` samples the production window bridge with a deliberately displaced root, opens a system keyboard in landscape, and exercises rotation and foreground activation. It checks increasing display timestamps, native scale, intermediate Metal drawable sizes, and the final window model. The fixture exercises the native timing bridge separately from the app’s Graphite render cost. Physical-device rotation smoothness, the full SDL keyboard path, app foregrounding, and iPad multitasking still need runtime verification.
 
 ```sh
 python3 Demo/ResizeComparison/create_native_project.py /tmp/nxkit-rotation-probe
@@ -60,10 +46,4 @@ xcodebuild -project /tmp/nxkit-rotation-probe/Rotation.xcodeproj -scheme Rotatio
   -derivedDataPath /tmp/nxkit-rotation-probe/build test CODE_SIGNING_ALLOWED=NO
 ```
 
-The fixture writes `Documents/rotation.json` in its simulator data container. For the complete device-SDK Demo:
-
-```sh
-cmake -S Demo -B Demo/build/ios
-cmake --build Demo/build/ios --target ThorVGApp --config Debug -j 6 \
-  -- CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-```
+The fixture writes `Documents/rotation.json` in its simulator data container. The trace includes the target presentation timestamp and sampled geometry for each frame.

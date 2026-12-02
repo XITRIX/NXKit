@@ -214,6 +214,9 @@ void UIView::setPreservesSuperviewLayoutMargins(bool preservesSuperviewLayoutMar
 }
 
 UIEdgeInsets UIView::layoutMargins() {
+    // A parent can resize a child and read its margins in the same layout
+    // callback, before the traversal has reached that child.
+    updateSafeAreaInsetsIfNeeded();
     updateLayoutMarginIfNeeded();
     return _calculatedLayoutMargins;
 }
@@ -243,6 +246,13 @@ void UIView::updateSafeAreaInsetsInChilds() {
     }
     if (_mask) {
         _mask->setNeedsUpdateSafeAreaInsets();
+    }
+}
+
+void UIView::updateAncestorSafeAreaInsetsIfNeeded() {
+    if (const auto parent = _superview.lock()) {
+        parent->updateAncestorSafeAreaInsetsIfNeeded();
+        parent->updateSafeAreaInsetsIfNeeded();
     }
 }
 
@@ -932,6 +942,11 @@ void UIView::setNeedsLayout() {
 }
 
 void UIView::layoutIfNeeded() {
+    if (_isLayingOut) return;
+    // Container layout can explicitly visit a descendant before the main
+    // layout walk reaches its intermediary views. Resolve their safe areas
+    // in hierarchy order before measuring with the new bounds.
+    updateAncestorSafeAreaInsetsIfNeeded();
     layoutTreeIfNeeded(true);
 }
 

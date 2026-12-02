@@ -56,6 +56,7 @@ public:
                      IndexPath) override;
 
 private:
+  bool fitsViewportWidth() const override { return true; }
   SectionProvider _provider;
   NXSize _size;
   std::vector<UICollectionViewLayoutAttributes> _attributes;

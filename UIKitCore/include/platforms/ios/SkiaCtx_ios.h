@@ -10,7 +10,7 @@
 #include "include/core/SkFont.h"
 
 namespace NXKit {
-namespace Internal { class IOSWindowGeometry; struct IOSWindowFrame; class MetalPipelineCache; }
+namespace Internal { class IOSWindowGeometry; struct IOSWindowFrame; struct IOSRotationPresentations; class MetalPipelineCache; }
 
 class SkiaCtx_ios : public SkiaCtx_sdlBase {
 public:
@@ -23,6 +23,7 @@ public:
 
     float getScaleFactor() override;
     NXSize getSize() override;
+    int screenFrameRate() override;
     void swapBuffers() override;
 
     UIEdgeInsets deviceSafeAreaInsets() override;
@@ -37,13 +38,32 @@ public:
     void sleepForNextFrame() override;
 
 private:
-    int _nativeAnimationInterval = -1;
+    int _nativeFrameRate = 0;
+    int _metalFrameRate = 0;
+    sk_cfp<CFTypeRef> _metalDisplayLink;
+    sk_cfp<CFTypeRef> _metalDisplayLinkDelegate;
+    sk_cfp<CFTypeRef> _scheduledDrawable;
     bool _displayFramePending = false;
     bool _waitingForDisplayTick = false;
+    bool _watchesWindowGeometry = false;
+    static bool SDLCALL watchWindowGeometry(void* userdata, SDL_Event* event);
     bool beginScheduledFrame(FrameClock::time_point now) override;
     void prepareFrame() override;
+    void invalidateGeometryFrame();
+    void displayTick(double targetTimestamp);
+    void metalDisplayTick(CFTypeRef drawable);
+    void makeMetalDisplayLink();
+    void stopMetalDisplayLink();
     std::unique_ptr<Internal::IOSWindowGeometry> _windowGeometry;
     std::unique_ptr<Internal::IOSWindowFrame> _frameGeometry;
+    bool _geometryUpdatePending = false;
+    NXSize _rotationDrawableSize;
+    double _rotationSampleTime = 0;
+    double _rotationCallbackTime = 0;
+    double _lastRotationSampleTime = 0;
+    double _rotationHandoffTime = 0;
+    double _rotationScrollDeadline = 0;
+    std::shared_ptr<Internal::IOSRotationPresentations> _rotationPresentations;
     std::shared_ptr<Internal::MetalPipelineCache> _pipelineCache;
     std::unique_ptr<skgpu::graphite::Context> context;
     std::unique_ptr<skgpu::graphite::Recorder> recorder;
@@ -51,6 +71,8 @@ private:
     sk_cfp<CFTypeRef> device;
     sk_cfp<CFTypeRef> queue;
     sk_cfp<CFTypeRef> drawable;
+    sk_cfp<CFTypeRef> _previousPresentation;
+    sk_cfp<CFTypeRef> _lastPresentation;
     std::array<std::uint64_t,3> _diagnosticMemory {};
     double _diagnosticMemoryTime = 0;
 

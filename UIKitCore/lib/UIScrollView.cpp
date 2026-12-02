@@ -1062,11 +1062,16 @@ UIEdgeInsets UIScrollView::adjustedContentInset() {
     return effectiveContentInsets();
 }
 
+bool UIScrollView::contentOverflowsHorizontally(NXFloat visibleWidth) const {
+    return contentSize().width > visibleWidth;
+}
+
 UIEdgeInsets UIScrollView::effectiveContentInsets(std::optional<UIEdgeInsets> safeArea) {
     auto allInsets = _contentInset;
     const auto automaticInsets = safeArea.value_or(safeAreaInsets());
 
-    const bool contentWidthGreaterThanScrollBounds = contentSize().width > bounds().width() - _contentInset.left - _contentInset.right;
+    const bool contentWidthGreaterThanScrollBounds = contentOverflowsHorizontally(
+        bounds().width() - _contentInset.left - _contentInset.right);
     const bool contentHeightGreaterThanScrollBounds = contentSize().height > bounds().height() - _contentInset.top - _contentInset.bottom;
 
     switch (_contentInsetAdjustmentBehavior) {

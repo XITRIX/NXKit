@@ -11,8 +11,7 @@ static NSArray *radii(UIView *v) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     NSMutableDictionary *result=[NSMutableDictionary dictionary];
-    NXKit::Internal::IOSWindowGeometry geometry((__bridge void*)self.view.window);
-    const auto frame=geometry.sample();
+    const auto frame=NXKit::Internal::sampleIOSWindowFrame((__bridge void*)self.view.window);
     NSMutableArray *bridge=[NSMutableArray array];
     for(const auto radius:frame.cornerRadii)[bridge addObject:@(radius)];
     result[@"productionBridge"]=bridge;

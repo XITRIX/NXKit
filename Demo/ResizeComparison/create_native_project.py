@@ -30,7 +30,7 @@ def settings(extra):
               "IPHONEOS_DEPLOYMENT_TARGET": "15.0", "TARGETED_DEVICE_FAMILY": "1,2",
               "CODE_SIGNING_ALLOWED": "NO", "CLANG_ENABLE_OBJC_ARC": "YES",
               "CLANG_CXX_LANGUAGE_STANDARD": "c++20", "ARCHS": "arm64", "ONLY_ACTIVE_ARCH": "YES", "PRODUCT_NAME": "$(TARGET_NAME)",
-              "HEADER_SEARCH_PATHS": [str(root / "UIKitCore/include")],
+              "HEADER_SEARCH_PATHS": [str(root / "UIKitCore/include"), str(root / "Submodules/skia")],
               "OTHER_LDFLAGS": ["-framework", "UIKit", "-framework", "QuartzCore", "-framework", "Foundation", "-framework", "CoreGraphics", "-framework", "Metal"],
               "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks"]}
     common.update(extra)
@@ -41,7 +41,10 @@ def settings(extra):
 app_product = node("PBXFileReference", path="RotationProbe.app", explicitFileType="wrapper.application", sourceTree="BUILT_PRODUCTS_DIR")
 test_product = node("PBXFileReference", path="RotationUITests.xctest", explicitFileType="wrapper.cfbundle", sourceTree="BUILT_PRODUCTS_DIR")
 app_sources = sources([(root / "Demo/ResizeComparison/RotationProbe.mm", "sourcecode.cpp.objcpp"),
-                       (root / "UIKitCore/lib/platforms/apple/ios/IOSWindowGeometry.mm", "sourcecode.cpp.objcpp")])
+                       (root / "UIKitCore/lib/platforms/apple/ios/IOSWindowGeometry.mm", "sourcecode.cpp.objcpp"),
+                       (root / "UIKitCore/lib/Geometry.cpp", "sourcecode.cpp.cpp"),
+                       (root / "UIKitCore/lib/NXAffineTransform.cpp", "sourcecode.cpp.cpp"),
+                       (root / "UIKitCore/lib/NXTransform3D.cpp", "sourcecode.cpp.cpp")])
 test_sources = sources([(root / "Demo/ResizeComparison/RotationUITests.m", "sourcecode.c.objc")])
 app = node("PBXNativeTarget", name="RotationProbe", productName="RotationProbe", productReference=app_product,
            productType="com.apple.product-type.application", buildPhases=[app_sources], buildRules=[], dependencies=[],

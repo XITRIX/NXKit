@@ -176,6 +176,7 @@ if (APPLE)
                 lib/platforms/apple/macos/SkiaCtx_macos.mm
         )
     elseif (PLATFORM_IOS)
+        target_link_libraries(UIKitCore PRIVATE "-framework ImageIO")
         target_sources(UIKitCore PRIVATE
                 lib/platforms/apple/ios/SkiaCtx_ios.mm
                 lib/platforms/apple/ios/IOSWindowGeometry.mm

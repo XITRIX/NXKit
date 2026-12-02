@@ -2,179 +2,213 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
+#include <optional>
+#include <utility>
 
-namespace {
-struct GeometryState {
-    CGSize displayed = CGSizeZero, from = CGSizeZero, target = CGSizeZero;
-    UIEdgeInsets insets = UIEdgeInsetsZero, fromInsets = UIEdgeInsetsZero;
-    bool transitioning = false;
-    std::uint64_t generation = 0;
-};
-bool usable(CGSize size) {
-    return std::isfinite(size.width) && std::isfinite(size.height) && size.width > 0 && size.height > 0;
-}
-CGSize windowSize(UIWindow* window) {
-    const auto size = window.rootViewController.view.bounds.size;
-    return usable(size) ? size : window.bounds.size;
-}
-}
-
-// Containment receives UIKit's actual transition coordinator without replacing
-// SDL's root controller, method swizzling, notifications or guessed durations.
-@interface NXWindowGeometryObserver : UIViewController {
+@interface NXIOSDisplayLinkTarget : NSObject {
 @public
-    std::shared_ptr<GeometryState> state;
+    std::function<void(double)> callback;
 }
-@property(nonatomic, weak) UIWindow* hostWindow;
+- (void)tick:(CADisplayLink*)link;
 @end
 
-@implementation NXWindowGeometryObserver
-- (void)loadView {
-    UIView* probe = [[UIView alloc] initWithFrame:CGRectZero];
-    probe.userInteractionEnabled = NO;
-    probe.opaque = NO;
-    probe.backgroundColor = UIColor.clearColor;
-    self.view = probe;
-}
-- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
-    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-    if (!state || !usable(size)) return;
-    if (!coordinator.isAnimated) {
-        ++state->generation;
-        state->transitioning = false;
-        [self.view.layer removeAllAnimations];
-        return;
-    }
-    auto sharedState = state;
-    const auto visible = self.view.layer.presentationLayer;
-    const auto from = state->transitioning && visible && usable(visible.bounds.size)
-        ? visible.bounds.size : state->displayed;
-    if (!usable(from) || CGSizeEqualToSize(from, size)) {
-        ++state->generation;
-        state->transitioning = false;
-        [self.view.layer removeAllAnimations];
-        return;
-    }
-    state->from = from;
-    state->target = size;
-    state->fromInsets = state->insets;
-    state->transitioning = true;
-    const auto generation = ++state->generation;
-    [UIView performWithoutAnimation:^{
-        [self.view.layer removeAllAnimations];
-        self.view.bounds = CGRectMake(0, 0, from.width, from.height);
-    }];
-    const BOOL registered = [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-        self.view.bounds = CGRectMake(0, 0, size.width, size.height);
-    } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-        if (sharedState->generation != generation) return;
-        // On cancellation UIKit's actual model bounds determine the endpoint.
-        sharedState->transitioning = false;
-        sharedState->displayed = windowSize(self.hostWindow);
-        sharedState->insets = self.hostWindow.safeAreaInsets;
-    }];
-    if (!registered && state->generation == generation) state->transitioning = false;
+@implementation NXIOSDisplayLinkTarget
+- (void)tick:(CADisplayLink*)link {
+    callback(link.targetTimestamp);
 }
 @end
 
 namespace NXKit::Internal {
-struct IOSWindowGeometry::Impl {
-    __weak UIWindow* window;
-    NXWindowGeometryObserver* observer;
-    UIView* cornerProbe;
-    std::shared_ptr<GeometryState> state = std::make_shared<GeometryState>();
+
+IOSWindowFrame sampleIOSWindowFrame(void* nativeWindow) {
+    auto window = (__bridge UIWindow*)nativeWindow;
+    IOSWindowFrame frame;
+    if (!window) return frame;
+
+    // SDL's text input host can move its root view to avoid the keyboard.
+    // The scene window remains the source of the app's layout geometry.
+    const auto bounds = window.bounds;
+    const auto insets = window.safeAreaInsets;
+    frame.width = NXFloat(bounds.size.width);
+    frame.height = NXFloat(bounds.size.height);
+    frame.top = NXFloat(insets.top);
+    frame.left = NXFloat(insets.left);
+    frame.bottom = NXFloat(insets.bottom);
+    frame.right = NXFloat(insets.right);
+    frame.foreground = window.windowScene
+        ? window.windowScene.activationState != UISceneActivationStateBackground
+        : UIApplication.sharedApplication.applicationState != UIApplicationStateBackground;
+
+    auto screen = window.screen;
+    const auto scale = screen.nativeScale;
+    if (std::isfinite(scale) && scale > 0) frame.scale = NXFloat(scale);
+
+    // UIScreen can provide the raw physical display radius. Only corners
+    // touching both screen edges inherit it (a floating window does not).
+    const auto selector = NSSelectorFromString(@"_displayCornerRadius");
+    if ([screen respondsToSelector:selector]) {
+        const auto radius = reinterpret_cast<CGFloat(*)(id, SEL)>(objc_msgSend)(screen, selector);
+        if (std::isfinite(radius) && radius > 0) {
+            auto space = screen.coordinateSpace;
+            const auto display = space.bounds;
+            const auto rect = [window convertRect:bounds toCoordinateSpace:space];
+            const auto tolerance = 1.0 / frame.scale;
+            const bool left = std::abs(CGRectGetMinX(rect) - CGRectGetMinX(display)) <= tolerance;
+            const bool right = std::abs(CGRectGetMaxX(rect) - CGRectGetMaxX(display)) <= tolerance;
+            const bool top = std::abs(CGRectGetMinY(rect) - CGRectGetMinY(display)) <= tolerance;
+            const bool bottom = std::abs(CGRectGetMaxY(rect) - CGRectGetMaxY(display)) <= tolerance;
+            frame.cornerRadii = {top && left ? NXFloat(radius) : 0,
+                                 top && right ? NXFloat(radius) : 0,
+                                 bottom && left ? NXFloat(radius) : 0,
+                                 bottom && right ? NXFloat(radius) : 0};
+        }
+    }
+    return frame;
+}
+
+namespace {
+struct ResizeState {
+    IOSWindowFrame previous;
+    std::optional<IOSWindowTransition> transition;
+    unsigned generation = 0;
+    std::function<void()> started;
+    std::function<void(const IOSWindowTransition&)> timed;
 };
 
-IOSWindowGeometry::IOSWindowGeometry(void* nativeWindow): _impl(std::make_unique<Impl>()) {
+std::array<float, 4> timingForTransition(id<UIViewControllerTransitionCoordinatorContext> context) {
+    auto function = CATransaction.animationTimingFunction;
+    if (!function) {
+        switch (context.completionCurve) {
+            case UIViewAnimationCurveEaseIn: function = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseIn]; break;
+            case UIViewAnimationCurveEaseOut: function = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut]; break;
+            case UIViewAnimationCurveLinear: function = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear]; break;
+            default: function = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut]; break;
+        }
+    }
+    std::array<float, 4> points{};
+    [function getControlPointAtIndex:1 values:points.data()];
+    [function getControlPointAtIndex:2 values:points.data() + 2];
+    return points;
+}
+}
+
+struct IOSWindowGeometry::Impl {
+    __weak UIWindow* window;
+    CADisplayLink* displayLink;
+    id resizeObserver;
+    std::shared_ptr<ResizeState> resize = std::make_shared<ResizeState>();
+};
+
+IOSWindowGeometry::IOSWindowGeometry(void* nativeWindow, std::function<void()> transitionStarted,
+                                     std::function<void(double)> displayTick,
+                                     std::function<void(const IOSWindowTransition&)> transitionTimed)
+    : _impl(std::make_unique<Impl>()) {
     auto window = (__bridge UIWindow*)nativeWindow;
     _impl->window = window;
-    _impl->state->displayed = windowSize(window);
-    _impl->state->insets = window.safeAreaInsets;
-    auto root = window.rootViewController;
-    if (!root) return;
-    auto observer = [[NXWindowGeometryObserver alloc] init];
-    observer->state = _impl->state;
-    observer.hostWindow = window;
-    [root addChildViewController:observer];
-    // The transparent, non-interactive probe has no application UI. Its
-    // bounds animate under UIKit; its frame never controls the Metal view.
-    [root.view addSubview:observer.view];
-    [observer didMoveToParentViewController:root];
-    _impl->observer = observer;
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
-    if (@available(iOS 26.0, *)) {
-        auto probe = [[UIView alloc] initWithFrame:root.view.bounds];
-        probe.backgroundColor = UIColor.clearColor;
-        probe.userInteractionEnabled = NO;
-        probe.cornerConfiguration = [UICornerConfiguration configurationWithRadius:UICornerRadius.containerConcentricRadius];
-        [root.view addSubview:probe];
-        _impl->cornerProbe = probe;
-    }
+    if (!window) return;
+    _impl->resize->previous = sampleIOSWindowFrame(nativeWindow);
+    _impl->resize->started = std::move(transitionStarted);
+    _impl->resize->timed = std::move(transitionTimed);
+
+    auto target = [[NXIOSDisplayLinkTarget alloc] init];
+    target->callback = std::move(displayTick);
+    // On older systems the window's screen supplies the display clock.
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
+    if (@available(iOS 27.0, *))
+        _impl->displayLink = [window.windowScene displayLinkWithTarget:target selector:@selector(tick:)];
 #endif
+    if (!_impl->displayLink)
+        _impl->displayLink = [window.screen displayLinkWithTarget:target selector:@selector(tick:)];
+    if (!_impl->displayLink) return;
+    _impl->displayLink.paused = YES;
+    [_impl->displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+
+    const std::weak_ptr<ResizeState> weak = _impl->resize;
+    _impl->resizeObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:@"NXKitSDLUIKitSizeTransition" object:window queue:nil
+        usingBlock:^(NSNotification* note) {
+            const auto state = weak.lock();
+            if (!state) return;
+            id<UIViewControllerTransitionCoordinator> coordinator = note.userInfo[@"coordinator"];
+            const auto size = [note.userInfo[@"size"] CGSizeValue];
+            const NXSize destination{NXFloat(size.width), NXFloat(size.height)};
+            const auto source = state->previous;
+            const auto generation = ++state->generation;
+            state->transition.reset();
+            if (!coordinator.isAnimated || !source.foreground || coordinator.transitionDuration <= 0 ||
+                source.width <= 0 || source.height <= 0 || destination.width <= 0 || destination.height <= 0 ||
+                (source.width == destination.width && source.height == destination.height)) return;
+
+            state->transition = IOSWindowTransition{source, destination, CACurrentMediaTime(),
+                                                    coordinator.transitionDuration};
+            const auto registered = [coordinator animateAlongsideTransition:
+                ^(id<UIViewControllerTransitionCoordinatorContext> context) {
+                    if (const auto current = weak.lock(); current && current->generation == generation) {
+                        auto& transition = *current->transition;
+                        transition.start = CACurrentMediaTime();
+                        transition.timing = timingForTransition(context);
+                        if (current->timed) current->timed(transition);
+                    }
+                } completion:^(id<UIViewControllerTransitionCoordinatorContext>) {
+                    if (const auto current = weak.lock(); current && current->generation == generation)
+                        current->transition->duration = 0;
+                }];
+            if (registered) state->started();
+            else state->transition.reset();
+        }];
 }
 
 IOSWindowGeometry::~IOSWindowGeometry() {
-    [_impl->cornerProbe removeFromSuperview];
-    auto observer = _impl->observer;
-    if (!observer) return;
-    observer->state.reset();
-    [observer willMoveToParentViewController:nil];
-    [observer.view removeFromSuperview];
-    [observer removeFromParentViewController];
+    [_impl->displayLink invalidate];
+    if (_impl->resizeObserver)
+        [NSNotificationCenter.defaultCenter removeObserver:_impl->resizeObserver];
 }
 
-IOSWindowFrame IOSWindowGeometry::sample() {
-    auto window = _impl->window;
-    auto& state = *_impl->state;
-    auto size = windowSize(window);
-    auto insets = window.safeAreaInsets;
-    if (state.transitioning) {
-        auto presentation = _impl->observer.view.layer.presentationLayer;
-        size = presentation && usable(presentation.bounds.size) ? presentation.bounds.size : state.from;
-        // Sample the native timing curve once for geometry and safe areas.
-        const auto dx = state.target.width-state.from.width;
-        const auto dy = state.target.height-state.from.height;
-        const auto progress = std::clamp(std::abs(dx) >= std::abs(dy) && dx != 0
-            ? (size.width-state.from.width)/dx : (dy != 0 ? (size.height-state.from.height)/dy : 1), 0.0, 1.0);
-        const auto interpolate = [progress](CGFloat from, CGFloat to) { return from+(to-from)*progress; };
-        insets = UIEdgeInsetsMake(interpolate(state.fromInsets.top,insets.top),
-            interpolate(state.fromInsets.left,insets.left), interpolate(state.fromInsets.bottom,insets.bottom),
-            interpolate(state.fromInsets.right,insets.right));
-    }
-    state.displayed = size;
-    state.insets = insets;
-    IOSWindowFrame frame;
-    frame.width = NXFloat(size.width); frame.height = NXFloat(size.height);
-    frame.top = NXFloat(insets.top); frame.left = NXFloat(insets.left);
-    frame.bottom = NXFloat(insets.bottom); frame.right = NXFloat(insets.right);
-    const auto scale = window.screen.nativeScale;
-    frame.scale = std::isfinite(scale) && scale > 0 ? NXFloat(scale) : 1;
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
-    if (@available(iOS 26.0, *)) {
-        auto probe = _impl->cornerProbe;
-        [UIView performWithoutAnimation:^{ probe.frame = window.rootViewController.view.bounds; }];
-        [probe layoutIfNeeded];
-        const UIRectCorner corners[] = {UIRectCornerTopLeft, UIRectCornerTopRight, UIRectCornerBottomLeft, UIRectCornerBottomRight};
-        for (size_t i=0;i<4;++i) {
-            const auto radius = [probe effectiveRadiusForCorner:corners[i]];
-            frame.cornerRadii[i] = std::isfinite(radius) ? NXFloat(std::max(0.0,radius)) : 0;
-        }
-    } else
-#endif
-    {
-        // Explicit pre-iOS-26 compatibility path. Query this window's screen,
-        // never UIScreen.mainScreen (external displays may be square).
-        const auto selector = NSSelectorFromString(@"_displayCornerRadius");
-        auto screen = window.screen;
-        if ([screen respondsToSelector:selector]) {
-            const auto radius = reinterpret_cast<CGFloat(*)(id,SEL)>(objc_msgSend)(screen,selector);
-            if (std::isfinite(radius) && radius>0) frame.cornerRadii.fill(NXFloat(radius));
-        }
-    }
-    frame.transitioning = state.transitioning;
-    return frame;
+IOSWindowFrame IOSWindowGeometry::sample(double targetTimestamp) {
+    const auto model = sampleIOSWindowFrame((__bridge void*)_impl->window);
+    auto& resize = *_impl->resize;
+    if (!model.foreground) cancelTransition();
+    if (!resize.transition) return resize.previous = model;
+    if (targetTimestamp <= 0) return resize.previous;
+
+    const auto transition = *resize.transition;
+    auto frame = transition.frameAt(model, targetTimestamp);
+    if (targetTimestamp - transition.start >= transition.duration) cancelTransition();
+    return resize.previous = frame;
 }
+
+bool IOSWindowGeometry::hasTransition() const {
+    return _impl->resize->transition.has_value();
+}
+
+void IOSWindowGeometry::cancelTransition() {
+    auto& resize = *_impl->resize;
+    ++resize.generation;
+    resize.transition.reset();
+}
+
+int IOSWindowGeometry::maximumFrameRate() const {
+    const auto rate = _impl->window.screen.maximumFramesPerSecond;
+    return rate > 0 ? int(rate) : 60;
+}
+
+double IOSWindowGeometry::displayInterval() const {
+    const auto link = _impl->displayLink;
+    const auto interval = link.targetTimestamp - link.timestamp;
+    return std::isfinite(interval) && interval > 0 ? interval : 1. / maximumFrameRate();
+}
+
+NXSize IOSWindowGeometry::transitionDrawableSize() const {
+    const auto& transition = _impl->resize->transition;
+    return transition ? transition->drawablePixelSize() : NXSize{};
+}
+
+bool IOSWindowGeometry::setDisplayRate(int rate) {
+    auto link = _impl->displayLink;
+    if (!link) return false;
+    if (rate > 0) link.preferredFrameRateRange = CAFrameRateRangeMake(rate, rate, rate);
+    link.paused = rate <= 0;
+    return true;
+}
+
 }

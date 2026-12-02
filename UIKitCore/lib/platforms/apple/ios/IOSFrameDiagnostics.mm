@@ -79,6 +79,9 @@ struct FrameLog {
             (long)NSProcessInfo.processInfo.thermalState,(unsigned long long)r.layers,
             (unsigned long long)r.boundedMasks,(unsigned long long)r.isolatedMasks,(unsigned long long)r.preservedMaskPixels,
             (unsigned long long)r.metalLibraryCompiles,(unsigned long long)r.metalPipelineCompiles,(unsigned long long)r.metalArchiveHits,(unsigned long long)r.boundedLenses,(unsigned long long)r.boundedLensGroups,(unsigned long long)r.croppedLensSources,(unsigned long long)r.lensSourcePixels,(unsigned long long)r.uniformMaskPrefixes);
+        if (r.collectionSizingCalls)
+            fprintf(file, "# collection-sizing,%llu,%llu,%.5f\n", (unsigned long long)r.frame,
+                    (unsigned long long)r.collectionSizingCalls, r.collectionSizingMs);
         // Optional fallback for wireless devices whose file service cannot
         // transfer app files. Dump after the finite Demo replay has settled,
         // outside every measured motion phase; no debugger attachment needed.
@@ -131,6 +134,25 @@ struct FrameLog {
         if(!active())return;
         std::lock_guard guard(mutex);
         fprintf(file,"# gpu-program,%llu,%zu,%s\n",(unsigned long long)frame,index,label.c_str());
+    }
+    void rotationStart(double start, double duration, double sourceWidth, double sourceHeight,
+                       double destinationWidth, double destinationHeight) {
+        std::lock_guard guard(mutex);
+        fprintf(file, "# rotation-start,%.9f,%.6f,%.3f,%.3f,%.3f,%.3f\n",
+                start, duration, sourceWidth, sourceHeight, destinationWidth, destinationHeight);
+    }
+    void rotationTick(double callbackTime, double targetTime, const char* outcome, uint64_t frame) {
+        std::lock_guard guard(mutex);
+        fprintf(file, "# rotation-tick,%.9f,%.9f,%s,%llu\n",
+                callbackTime, targetTime, outcome, (unsigned long long)frame);
+    }
+    void rotationDrawable(uint64_t frame, double acquisitionMs, const char* outcome,
+                          int wantedWidth, int wantedHeight, int width, int height,
+                          double viewportWidth, double viewportHeight, double sampleTime) {
+        std::lock_guard guard(mutex);
+        fprintf(file, "# rotation-drawable,%llu,%.5f,%s,%d,%d,%d,%d,%.3f,%.3f,%.9f\n",
+                (unsigned long long)frame, acquisitionMs, outcome, wantedWidth, wantedHeight, width, height,
+                viewportWidth, viewportHeight, sampleTime);
     }
     void pipelineFailures(uint64_t failures) {
         if(!active())return;
@@ -215,7 +237,14 @@ struct NXPassSamples {
 namespace {
 id<MTLCommandBuffer> samplePasses(id<MTLCommandBuffer> buffer,uint64_t frame) {
     const auto enabled=std::getenv("NXKIT_GPU_PASS_METRICS");
-    if(!enabled||std::string_view(enabled)!="1"||frame%120)return buffer;
+    if (!enabled) return buffer;
+    const auto mode = std::string_view(enabled);
+    if (mode == "rotation") {
+        if (std::string_view(NXKit::Internal::RenderPerformance::phase) != "ios-rotation" || frame % 2)
+            return buffer;
+    } else if (mode != "1" || frame % 120) {
+        return buffer;
+    }
     const auto device=buffer.device;
     if(![device supportsCounterSampling:MTLCounterSamplingPointAtStageBoundary])return buffer;
     id<MTLCounterSet> timestamps=nil;
@@ -263,6 +292,23 @@ id<MTLCommandBuffer> samplePasses(id<MTLCommandBuffer> buffer,uint64_t frame) {
 
 namespace NXKit::Internal {
 void observeIOSPipelineFailures(std::uint64_t failures) {log()->pipelineFailures(failures);}
+bool iosRotationDiagnosticsEnabled() {
+    return RenderPerformance::observer && log()->active();
+}
+void observeIOSRotationStart(double start, double duration, double sourceWidth, double sourceHeight,
+                             double destinationWidth, double destinationHeight) {
+    log()->rotationStart(start, duration, sourceWidth, sourceHeight, destinationWidth, destinationHeight);
+}
+void observeIOSRotationTick(double callbackTime, double targetTime, const char* outcome, std::uint64_t frame) {
+    log()->rotationTick(callbackTime, targetTime, outcome, frame);
+}
+void observeIOSRotationDrawable(double acquisitionMs, const char* outcome,
+                                int wantedWidth, int wantedHeight, int width, int height,
+                                double viewportWidth, double viewportHeight, double sampleTime) {
+    if (const auto* frame = RenderPerformance::current)
+        log()->rotationDrawable(frame->frame, acquisitionMs, outcome, wantedWidth, wantedHeight, width, height,
+                                viewportWidth, viewportHeight, sampleTime);
+}
 CFTypeRef makeIOSDiagnosticQueue(CFTypeRef queue) {
     if (!log()->active()) return CFRetain(queue);
     RenderPerformance::observer=[](const RenderPerformance& value){log()->cpu(value);};

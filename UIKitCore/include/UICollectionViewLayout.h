@@ -36,6 +36,9 @@ public:
 
 private:
   friend class UICollectionView;
+  // Layouts that always fit their content to the available width cannot
+  // gain horizontal overflow just because their previous viewport was wider.
+  virtual bool fitsViewportWidth() const { return false; }
   std::weak_ptr<UICollectionView> _collectionView;
 };
 } // namespace NXKit

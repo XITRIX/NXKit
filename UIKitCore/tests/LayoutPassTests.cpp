@@ -3,6 +3,7 @@
 #include <UIViewController.h>
 #include <YGLayout.h>
 #include <CABasicAnimation.h>
+#include "../lib/platforms/apple/ios/IOSWindowGeometry.hpp"
 #include "include/core/SkSurface.h"
 #include "include/core/SkBitmap.h"
 #include <cmath>
@@ -124,6 +125,47 @@ void firstPaintAndResize(const std::shared_ptr<Context>& context){
     controller->host->layer()->removeAllAnimations();
     window->setRootViewController(nullptr);UIApplication::shared->keyWindow.reset();
 }
+void nestedLayoutUsesCurrentSafeArea(const std::shared_ptr<Context>& context) {
+    context->size = {320, 480};
+    context->safe = {20, 0, 30, 0};
+    auto window = new_shared<UIWindow>();
+    auto controller = new_shared<UIViewController>();
+    auto container = new_shared<LayoutAction>();
+    auto host = new_shared<UIView>();
+    auto wrapper = new_shared<UIView>();
+    auto cell = new_shared<LayoutAction>();
+    container->addSubview(host);
+    host->addSubview(wrapper);
+    wrapper->addSubview(cell);
+    controller->setView(container);
+    window->setRootViewController(controller);
+    window->makeKeyAndVisible();
+
+    container->action = [&] {
+        host->setFrame(container->bounds());
+        wrapper->setFrame(host->bounds());
+        cell->setFrame(wrapper->bounds());
+        // Container controllers can lay out a descendant before the main tree
+        // walk reaches the wrappers between it and the container.
+        cell->layoutIfNeeded();
+    };
+    renderApplicationFrame();
+
+    std::vector<std::pair<NXSize, UIEdgeInsets>> samples;
+    cell->action = [&] { samples.emplace_back(cell->bounds().size, cell->safeAreaInsets()); };
+    context->size = {560, 400};
+    context->safe = {0, 40, 10, 36};
+    renderApplicationFrame();
+
+    expect(samples.size() == 1, "nested resize lays out the cell once");
+    expect(!samples.empty() && samples.front() == std::pair{context->size, context->safe},
+           "the first explicit descendant layout sees the new bounds and safe area together");
+    cell->action = nullptr;
+    container->action = nullptr;
+    window->setRootViewController(nullptr);
+    UIApplication::shared->keyWindow.reset();
+}
+
 void environmentAndMutation(const std::shared_ptr<Context>& context){
     context->size={320,480};context->safe={20,0,30,0};
     auto window=new_shared<UIWindow>();auto controller=new_shared<UIViewController>();
@@ -135,6 +177,18 @@ void environmentAndMutation(const std::shared_ptr<Context>& context){
     child->setInsetsLayoutMarginsFromSafeArea(false);child->setPreservesSuperviewLayoutMargins(true);root->setInsetsLayoutMarginsFromSafeArea(false);
     root->setLayoutMargins({0,12,0,8});root->layoutIfNeeded();expect(child->layoutMargins().left==root->layoutMargins().left&&child->layoutMargins().left>=12,"initial inherited layout margins are resolved synchronously");
     root->setLayoutMargins({0,24,0,16});root->layoutIfNeeded();expect(child->layoutMargins().left==24,"parent margin changes reach already clean descendants in the same pass");
+    // A self-sizing cell can reposition its content and immediately read
+    // those margins to lay out wrapping text or tags.
+    child->setPreservesSuperviewLayoutMargins(false);
+    child->setInsetsLayoutMarginsFromSafeArea(true);
+    context->safe = {0, 60, 0, 60};
+    renderApplicationFrame();
+    expect(child->layoutMargins().left == 68, "content starts inside the landscape safe area");
+    child->setFrame({60, 0, 200, 480});
+    expect(child->layoutMargins().left == 8 && child->layoutMargins().right == 8,
+           "resized cell content reads its new margins before a child layout pass");
+    child->setFrame({0, 0, 320, 480});
+    expect(child->layoutMargins().left == 68, "expanding cell content restores its lateral safe area immediately");
     auto mutator=new_shared<LayoutAction>(),removed=new_shared<LayoutAction>(),added=new_shared<LayoutAction>();root->addSubview(mutator);root->addSubview(removed);
     mutator->action=[&]{removed->removeFromSuperview();root->addSubview(added);mutator->action=nullptr;};root->layoutIfNeeded();
     expect(removed->calls==0&&added->calls==1,"layout callback hierarchy edits use stable membership and lay out newly added children before returning");
@@ -175,6 +229,65 @@ void explicitSubtree(){
     expect(host->child->bounds().size==NXSize(184,90),"layoutIfNeeded resolves the complete dirty subtree");
     root->setFrame({0,0,260,150});root->layoutIfNeeded();
     expect(host->child->bounds().size==NXSize(244,140),"Yoga-driven bounds invalidate a previously clean manual subtree");
+}
+void displayTimedRotation(const std::shared_ptr<Context>& context) {
+    using Internal::IOSWindowFrame;
+    using Internal::IOSWindowTransition;
+    const IOSWindowFrame portrait{320, 600, 50, 0, 30, 0, 2};
+    const IOSWindowFrame landscape{600, 320, 0, 56, 20, 56, 2};
+    constexpr double start = 10;
+    constexpr double duration = .4;
+    const IOSWindowTransition transition{portrait, {600, 320}, start, duration};
+    const auto middle = transition.frameAt(landscape, start + duration / 2);
+    expect(near(middle.width, 460) && near(middle.height, 460) && near(middle.left, 28),
+           "rotation evaluates viewport and insets at the same display timestamp");
+    const auto raster = transition.drawablePixelSize();
+    const IOSWindowTransition retina{{320, 600, 50, 0, 30, 0, 3}, {600, 320}, start, duration};
+    expect(near(raster.width, 1.75f * std::sqrt(320.f * 600.f)) &&
+               near(raster.height, raster.width) && raster == retina.drawablePixelSize(),
+           "rotating geometry shares a stable drawable with bounded transient density");
+    expect(near(Internal::iosRotationPresentationLead(1. / 120.), .025f) &&
+               near(Internal::iosRotationPresentationLead(1. / 60.), 1.f / 30),
+           "rotation has a bounded layout and GPU lead at both display cadences");
+    const auto early = transition.frameAt(landscape, start + duration / 4);
+    expect(early.width > portrait.width && early.width < 390,
+           "geometry follows the native timing curve rather than linear time");
+    expect(transition.frameAt(landscape, start + 1) == landscape,
+           "a missed final tick catches up to the exact live window model");
+    const IOSWindowTransition reversal{middle, {320, 600}, start + .2, duration};
+    expect(near(reversal.frameAt(portrait, start + .2).width, middle.width),
+           "an interrupted rotation can resume from its displayed geometry");
+    auto background = landscape;
+    background.foreground = false;
+    expect(transition.frameAt(background, start + .2) == background,
+           "background geometry never continues an obsolete rotation");
+
+    auto window = new_shared<UIWindow>();
+    auto controller = new_shared<UIViewController>();
+    auto host = new_shared<ManualHost>();
+    controller->setView(host);
+    window->setRootViewController(controller);
+    window->makeKeyAndVisible();
+    for (const int refreshRate : {60, 120}) {
+        int frames = 0;
+        auto lastWidth = portrait.width;
+        for (int tick = 1; tick < duration * refreshRate; ++tick) {
+            if (tick == 6) continue;
+            const auto frame = transition.frameAt(landscape, start + double(tick) / refreshRate);
+            context->size = {frame.width, frame.height};
+            context->safe = {frame.top, frame.left, frame.bottom, frame.right};
+            renderApplicationFrame();
+            expect(frame.width > lastWidth && host->child->painted == host->child->bounds().size &&
+                       host->bounds().size == context->size && host->safeAreaInsets() == context->safe,
+                   "each available display tick paints the current rotation layout and skips missed geometry");
+            lastWidth = frame.width;
+            ++frames;
+        }
+        expect(frames == int(duration * refreshRate) - 2,
+               "refresh-rate changes select a different number of samples from the same timeline");
+    }
+    window->setRootViewController(nullptr);
+    UIApplication::shared->keyWindow.reset();
 }
 void displayScale(){
     auto root=new_shared<FractionalRoot>();root->setFrame({0,0,200,100});root->setAutolayoutEnabled(true);
@@ -217,7 +330,7 @@ void cleanDisplayEnvironment(){
 int main(){
     expect(NXRect(0,0,10,20)!=NXRect(0,0,11,20)&&!(NXRect(0,0,10,20)!=NXRect(0,0,10,20)),"rectangle inequality detects size changes instead of equality");
     auto context=std::make_shared<Context>();SkiaCtx::_main=context;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
-    explicitSubtree();displayScale();cleanDisplayEnvironment();firstPaintAndResize(context);environmentAndMutation(context);animatedBitmap(context);
+    explicitSubtree();displayScale();cleanDisplayEnvironment();firstPaintAndResize(context);environmentAndMutation(context);nestedLayoutUsesCurrentSafeArea(context);displayTimedRotation(context);animatedBitmap(context);
     UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Layout pass tests passed\n";return failures?1:0;
 }

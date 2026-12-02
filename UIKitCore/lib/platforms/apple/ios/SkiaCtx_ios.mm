@@ -9,6 +9,7 @@
 #include <platforms/ios/SkiaCtx_ios.h>
 
 #include "include/core/SkColorSpace.h"
+#include "include/core/SkCanvas.h"
 #include <include/core/SkGraphics.h>
 #include "include/gpu/graphite/BackendTexture.h"
 #include "include/gpu/graphite/Context.h"
@@ -22,19 +23,44 @@
 
 #include <Metal/Metal.h>
 #include <QuartzCore/CAMetalLayer.h>
+#include <QuartzCore/CAMetalDisplayLink.h>
 #include <QuartzCore/CATransaction.h>
 #include <QuartzCore/CAMediaTiming.h>
+#include <TargetConditionals.h>
 #include <SDL3/SDL_metal.h>
-#include <SDL3/SDL_system.h>
 #include <UIKit/UIKit.h>
+#undef IBOutlet
+#include <UIApplication.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <string_view>
 
 using namespace NXKit;
 
+API_AVAILABLE(ios(17.0))
+@interface NXKitMetalDisplayLinkDelegate : NSObject<CAMetalDisplayLinkDelegate> {
+@public
+    std::function<void(CFTypeRef)> callback;
+}
+@end
+
+@implementation NXKitMetalDisplayLinkDelegate
+- (void)metalDisplayLink:(CAMetalDisplayLink*)link needsUpdate:(CAMetalDisplayLinkUpdate*)update {
+    callback((__bridge CFTypeRef)update.drawable);
+}
+@end
+
+namespace NXKit::Internal {
+struct IOSRotationPresentations {
+    std::atomic_uint pending{0};
+    std::atomic<double> latency{0};
+};
+}
+
 namespace {
+constexpr double postRotationScrollWindow = .750;
 
 #if __has_feature(objc_arc)
 #define NX_OBJC_BRIDGE(type, value) ((__bridge type)(value))
@@ -71,15 +97,35 @@ void configureMetalLayer(CAMetalLayer* layer, id<MTLDevice> device) {
 
 SkiaCtx_ios::SkiaCtx_ios(): SkiaCtx_sdlBase() {
     SkGraphics::Init();
-    _windowGeometry = std::make_unique<Internal::IOSWindowGeometry>((__bridge void*)currentWindow(window));
+    _windowGeometry = std::make_unique<Internal::IOSWindowGeometry>(
+        (__bridge void*)currentWindow(window),
+        [this] {
+            _displayFramePending = false;
+            _rotationDrawableSize = _windowGeometry->transitionDrawableSize();
+            _rotationHandoffTime = 0;
+            _rotationScrollDeadline = 0;
+            _lastRotationSampleTime = 0;
+#if !TARGET_OS_SIMULATOR
+            _rotationPresentations = std::make_shared<Internal::IOSRotationPresentations>();
+#endif
+            setTargetFrameRate(screenFrameRate());
+        },
+        [this](double targetTimestamp) { displayTick(targetTimestamp); },
+        [](const Internal::IOSWindowTransition& transition) {
+            if (Internal::iosRotationDiagnosticsEnabled())
+                Internal::observeIOSRotationStart(transition.start, transition.duration,
+                    transition.source.width, transition.source.height,
+                    transition.destination.width, transition.destination.height);
+        });
     prepareFrame();
     initContext();
+    if (window) _watchesWindowGeometry = SDL_AddEventWatch(watchWindowGeometry, this);
 
     fontMgr = SkFontMgr_New_CoreText(nullptr);
 }
 
 SkiaCtx_ios::~SkiaCtx_ios() {
-    if (_nativeAnimationInterval > 0) SDL_SetiOSAnimationCallback(window, 1, nullptr, nullptr);
+    if (_watchesWindowGeometry) SDL_RemoveEventWatch(watchWindowGeometry, this);
     _windowGeometry.reset();
     destroyContext();
 }
@@ -137,8 +183,11 @@ void SkiaCtx_ios::initContext() {
 }
 
 void SkiaCtx_ios::destroyContext() {
+    stopMetalDisplayLink();
     surface = nullptr;
     drawable.reset();
+    _lastPresentation.reset();
+    _previousPresentation.reset();
 
     finishGraphiteWork(context.get(), recorder.get());
     if (recorder) {
@@ -163,11 +212,79 @@ void SkiaCtx_ios::destroyContext() {
     device.reset();
 }
 
+void SkiaCtx_ios::makeMetalDisplayLink() {
+    if (@available(iOS 17.0, *)) {
+        auto layer = NX_OBJC_BRIDGE(CAMetalLayer*, metalLayer());
+        if (!context || !layer) return;
+        auto link = [[CAMetalDisplayLink alloc] initWithMetalLayer:layer];
+        auto delegate = [NXKitMetalDisplayLinkDelegate new];
+        delegate->callback = [this](CFTypeRef frameDrawable) {
+            metalDisplayTick(frameDrawable);
+        };
+        link.delegate = delegate;
+        link.paused = YES;
+        link.preferredFrameLatency = 2;
+        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        _metalDisplayLink.reset(NX_OBJC_BRIDGE_RETAIN(link));
+        _metalDisplayLinkDelegate.reset(NX_OBJC_BRIDGE_RETAIN(delegate));
+    }
+}
+
+void SkiaCtx_ios::stopMetalDisplayLink() {
+    if (@available(iOS 17.0, *)) {
+        auto link = NX_OBJC_BRIDGE(CAMetalDisplayLink*, _metalDisplayLink.get());
+        [link invalidate];
+    }
+    _scheduledDrawable.reset();
+    _metalDisplayLink.reset();
+    _metalDisplayLinkDelegate.reset();
+}
+
+void SkiaCtx_ios::metalDisplayTick(CFTypeRef frameDrawable) {
+    if (_metalFrameRate <= 0 || !frameDrawable) return;
+    _scheduledDrawable.reset(CFRetain(frameDrawable));
+    _displayFramePending = true;
+    if (_waitingForDisplayTick) CFRunLoopStop(CFRunLoopGetCurrent());
+}
+
 void SkiaCtx_ios::prepareFrame() {
-    if (!_windowGeometry) return;
     if (!_frameGeometry) _frameGeometry = std::make_unique<Internal::IOSWindowFrame>();
-    *_frameGeometry = _windowGeometry->sample();
-    if (_frameGeometry->transitioning) NXKit::CALayer::requestFramerate(screenFrameRate());
+    const auto frame = _windowGeometry->sample(_rotationSampleTime);
+    if (*_frameGeometry == frame) return;
+    *_frameGeometry = frame;
+    invalidateGeometryFrame();
+}
+
+void SkiaCtx_ios::invalidateGeometryFrame() {
+    if (_rotationSampleTime == 0) _geometryUpdatePending = true;
+    if (const auto app = NXKit::UIApplication::shared)
+        if (const auto keyWindow = app->keyWindow.lock()) keyWindow->layer()->setNeedsDisplay();
+}
+
+bool SDLCALL SkiaCtx_ios::watchWindowGeometry(void* userdata, SDL_Event* event) {
+    if (event->type != SDL_EVENT_DID_ENTER_BACKGROUND &&
+        event->type != SDL_EVENT_DID_ENTER_FOREGROUND) return true;
+    if (![NSThread isMainThread]) return true;
+    auto& renderer = *static_cast<SkiaCtx_ios*>(userdata);
+    renderer._windowGeometry->cancelTransition();
+    renderer._rotationDrawableSize = {};
+    renderer._rotationHandoffTime = 0;
+    renderer._rotationScrollDeadline = 0;
+    renderer._rotationPresentations.reset();
+    renderer._previousPresentation.reset();
+    if (renderer._metalDisplayLink) {
+        renderer.stopMetalDisplayLink();
+        renderer._metalFrameRate = 0;
+        renderer._nativeFrameRate = 0;
+    }
+    if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+        renderer._frameGeometry->foreground = false;
+        renderer.setTargetFrameRate(0);
+    } else {
+        // The run loop can be suspended before it samples the background state.
+        renderer.invalidateGeometryFrame();
+    }
+    return true;
 }
 
 NXSize SkiaCtx_ios::getSize() {
@@ -177,11 +294,13 @@ NXSize SkiaCtx_ios::getSize() {
 }
 
 float SkiaCtx_ios::getScaleFactor() {
-    // SDL pixel dimensions can already be the rotation endpoint while the
-    // animated point bounds are still between orientations. Never derive
-    // display density by dividing those two different geometry snapshots.
+    // SDL's window and drawable size events can arrive independently.
     if (_frameGeometry) return _frameGeometry->scale / _extraScaleFactor;
     return SkiaCtx_sdlBase::getScaleFactor() / _extraScaleFactor;
+}
+
+int SkiaCtx_ios::screenFrameRate() {
+    return _windowGeometry ? _windowGeometry->maximumFrameRate() : SkiaCtx_sdlBase::screenFrameRate();
 }
 
 NXFloat SkiaCtx_ios::getGlassTintAmount() {
@@ -231,13 +350,24 @@ sk_sp<SkSurface> SkiaCtx_ios::getBackbufferSurface() {
 
     const auto size = getSize() / _extraScaleFactor;
     const auto scale = getScaleFactor() * _extraScaleFactor;
-    const int drawableWidth = int(std::lround(size.width * scale));
-    const int drawableHeight = int(std::lround(size.height * scale));
+    const bool liveResize = _rotationSampleTime > 0 && _rotationDrawableSize.width > 0;
+    const auto pixelSize = liveResize ? _rotationDrawableSize : size * scale;
+    const int drawableWidth = int(std::lround(pixelSize.width));
+    const int drawableHeight = int(std::lround(pixelSize.height));
     if (drawableWidth <= 0 || drawableHeight <= 0) return nullptr;
 
-    // SDL/UIKit own the native view's frame and rotation transform. Changing
-    // layer.frame here would overwrite the coordinator's animation endpoint.
-    // The texture follows the probe's presented bounds instead, at native scale.
+    const bool measureDrawable = _rotationSampleTime > 0 && Internal::iosRotationDiagnosticsEnabled();
+    // Let layout overlap presentation. Check the pool after layout so a slot
+    // that became free during the CPU work can be used without a blocked acquire.
+    if (liveResize && _rotationPresentations && _rotationPresentations->pending.load() >= 2) {
+        if (measureDrawable)
+            Internal::observeIOSRotationDrawable(0, "pool-busy", drawableWidth, drawableHeight, 0, 0,
+                                                size.width, size.height, _rotationSampleTime);
+        return nullptr;
+    }
+
+    // Keep the drawable pool at one size while the native view animates its
+    // bounds. Reconfiguring the pool can drop drawables already queued for display.
     const auto drawableSize = CGSizeMake(drawableWidth, drawableHeight);
     if (layer.contentsScale != scale || !CGSizeEqualToSize(layer.drawableSize, drawableSize)) {
         [CATransaction begin];
@@ -248,10 +378,20 @@ sk_sp<SkSurface> SkiaCtx_ios::getBackbufferSurface() {
     }
     _size = size;
 
-    auto currentDrawable = [layer nextDrawable];
-    if (currentDrawable == nil || currentDrawable.texture == nil) {
-        return nullptr;
-    }
+    const auto acquisitionStart = measureDrawable ? CACurrentMediaTime() : 0.;
+    // A layer with an attached Metal display link acquires through its delegate.
+    auto scheduledDrawable = std::move(_scheduledDrawable);
+    auto currentDrawable = _metalDisplayLink
+        ? NX_OBJC_BRIDGE(id<CAMetalDrawable>, scheduledDrawable.get()) : [layer nextDrawable];
+    const auto acquisitionMs = measureDrawable ? 1000 * (CACurrentMediaTime() - acquisitionStart) : 0.;
+    const auto width = int(currentDrawable.texture.width);
+    const auto height = int(currentDrawable.texture.height);
+    const bool matches = currentDrawable && width == drawableWidth && height == drawableHeight;
+    if (measureDrawable)
+        Internal::observeIOSRotationDrawable(acquisitionMs,
+            matches ? "acquired" : (currentDrawable ? "size-mismatch" : "nil"),
+            drawableWidth, drawableHeight, width, height, size.width, size.height, _rotationSampleTime);
+    if (!matches) return nullptr;
 
     drawable.reset(CFRetain((__bridge CFTypeRef)currentDrawable));
     Internal::observeIOSDrawable(drawable.get());
@@ -268,7 +408,13 @@ sk_sp<SkSurface> SkiaCtx_ios::getBackbufferSurface() {
                                              nullptr,
                                              "NXKit iOS backbuffer");
 
-    if (!surface) {
+    if (surface && liveResize) {
+        // CAMetalLayer maps this full texture to the live native view bounds.
+        // Lay out in NXKit points and map that frame onto the texture so the
+        // compositor's inverse stretch preserves the intermediate geometry.
+        surface->getCanvas()->scale(drawableWidth / (size.width * scale),
+                                    drawableHeight / (size.height * scale));
+    } else if (!surface) {
         drawable.reset();
     }
     
@@ -284,8 +430,34 @@ void SkiaCtx_ios::swapBuffers() {
     auto currentDrawable = NX_OBJC_BRIDGE(id<CAMetalDrawable>, drawable.get());
     id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
     commandBuffer.label = @"Present";
+    if (_rotationSampleTime > 0) {
+        if (const auto presentations = _rotationPresentations) {
+            ++presentations->pending;
+            const auto retired = std::make_shared<std::atomic_flag>();
+            const auto retire = [presentations, retired, callbackTime = _rotationCallbackTime](double presentedTime) {
+                if (retired->test_and_set()) return;
+                if (presentedTime > callbackTime) {
+                    // Track the observed CPU + GPU + compositor delay for the
+                    // next layout sample without holding any ready drawable.
+                    const auto previous = presentations->latency.load();
+                    const auto elapsed = presentedTime - callbackTime;
+                    presentations->latency = previous > 0 ? std::lerp(previous, elapsed, .25) : elapsed;
+                }
+                --presentations->pending;
+            };
+            [currentDrawable addPresentedHandler:^(id<MTLDrawable> drawable) { retire(drawable.presentedTime); }];
+            [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> completed) {
+                if (completed.status == MTLCommandBufferStatusError) retire(0);
+            }];
+        }
+        _rotationHandoffTime = CACurrentMediaTime() + _windowGeometry->displayInterval();
+        _previousPresentation = std::move(_lastPresentation);
+    } else {
+        _previousPresentation.reset();
+    }
     [commandBuffer presentDrawable:currentDrawable];
     [commandBuffer commit];
+    _lastPresentation.reset(NX_OBJC_BRIDGE_RETAIN(commandBuffer));
     if(const auto metrics=Internal::RenderPerformance::current;metrics&&_pipelineCache) {
         const auto now=CACurrentMediaTime();
         if(now-_diagnosticMemoryTime>=5) {
@@ -317,34 +489,118 @@ bool SkiaCtx_ios::platformRunLoop(std::function<bool()> loop) {
 }
 
 void SkiaCtx_ios::setTargetFrameRate(int frameRate) {
-    // The native transition is sampled in prepareFrame, after the outer loop
-    // resets per-frame requests. Preserve its refresh request across early wakes.
-    if (_frameGeometry && _frameGeometry->transitioning) frameRate = std::max(frameRate, screenFrameRate());
     const auto displayRate = screenFrameRate();
-    SkiaCtx::setTargetFrameRate(std::min(frameRate, displayRate));
-    // Use one clock for motion. Stop the native display link when idle so its
-    // refresh request does not keep ProMotion active on a static screen.
-    const auto interval = frameRate > 30 ? std::max(1, displayRate / frameRate) : 0;
-    if (interval == _nativeAnimationInterval) return;
-    if (SDL_SetiOSAnimationCallback(window, std::max(1, interval), interval ? +[](void* context) {
-        auto& renderer = *static_cast<SkiaCtx_ios*>(context);
-        renderer._displayFramePending = true;
-        if (renderer._waitingForDisplayTick) CFRunLoopStop(CFRunLoopGetCurrent());
-    } : nullptr, this)) {
-        _nativeAnimationInterval = interval;
-        _displayFramePending = false;
+    const bool rotating = _windowGeometry->hasTransition();
+    const auto rate = rotating ? displayRate : std::min(frameRate, displayRate);
+    SkiaCtx::setTargetFrameRate(rate);
+    // Pause the native link for idle frames so it releases its refresh request.
+    const auto nativeRate = _frameGeometry->foreground && (rotating || rate > 30) ? rate : 0;
+    int metalRate = 0;
+    // A new native-size pool can block the main thread during the first
+    // scroll. Keep a single pacing source throughout that interaction.
+    if (!rotating && displayRate > 60 && nativeRate > 30 && !Internal::framePacingIsUncapped()) {
+        if (@available(iOS 17.0, *)) {
+            const auto deadline = std::exchange(_rotationScrollDeadline, 0.);
+            if (_metalFrameRate > 0 || (deadline > 0 && CACurrentMediaTime() < deadline))
+                metalRate = nativeRate;
+        }
     }
+    if (nativeRate == _nativeFrameRate && metalRate == _metalFrameRate) return;
+    if (metalRate > 0) {
+        if (!_metalDisplayLink) makeMetalDisplayLink();
+        if (@available(iOS 17.0, *)) {
+            auto link = NX_OBJC_BRIDGE(CAMetalDisplayLink*, _metalDisplayLink.get());
+            if (link) {
+                link.preferredFrameRateRange = CAFrameRateRangeMake(metalRate, metalRate, metalRate);
+                link.paused = NO;
+            } else metalRate = 0;
+        }
+    } else if (_metalDisplayLink) {
+        stopMetalDisplayLink();
+    }
+    _metalFrameRate = metalRate;
+    _scheduledDrawable.reset();
+    const bool nativeLinkAvailable = _windowGeometry->setDisplayRate(metalRate > 0 ? 0 : nativeRate);
+    _nativeFrameRate = (metalRate > 0 || nativeLinkAvailable) ? nativeRate : 0;
+    _displayFramePending = false;
+}
+
+void SkiaCtx_ios::displayTick(double targetTimestamp) {
+    if (_windowGeometry->hasTransition()) {
+        // A three-drawable pool can keep the visible image and two submissions.
+        // Let main-thread layout overlap the previous frame's GPU work.
+        const auto previous = NX_OBJC_BRIDGE(id<MTLCommandBuffer>, _previousPresentation.get());
+        const auto callbackTime = CACurrentMediaTime();
+        const bool measureTick = Internal::iosRotationDiagnosticsEnabled();
+        const auto previousFrame = Internal::RenderPerformance::sequence;
+        const bool busy = previous && previous.status < MTLCommandBufferStatusCompleted;
+        if (!busy && targetTimestamp > callbackTime) {
+            const double interval = _windowGeometry->displayInterval();
+            const auto latest = targetTimestamp + Internal::iosRotationPresentationLead(interval);
+            const auto latency = _rotationPresentations ? _rotationPresentations->latency.load() : 0.;
+            const auto predicted = latency > 0 ? std::clamp(callbackTime + latency, targetTimestamp, latest) : latest;
+            _rotationSampleTime = _lastRotationSampleTime = std::max(_lastRotationSampleTime, predicted);
+            _rotationCallbackTime = callbackTime;
+            _geometryUpdatePending = false;
+            const auto priorPhase = Internal::RenderPerformance::phase;
+            if (measureTick) Internal::RenderPerformance::phase = "ios-rotation";
+            renderImmediatelyForResize();
+            Internal::RenderPerformance::phase = priorPhase;
+            _rotationSampleTime = 0;
+            if (measureTick) {
+                const auto frame = Internal::RenderPerformance::sequence;
+                Internal::observeIOSRotationTick(callbackTime, targetTimestamp,
+                                                frame == previousFrame ? "no-frame" : "render",
+                                                frame == previousFrame ? 0 : frame);
+            }
+        } else if (measureTick) {
+            Internal::observeIOSRotationTick(callbackTime, targetTimestamp,
+                busy ? "previous-buffer-in-flight" : "target-elapsed", 0);
+        }
+    } else {
+        _displayFramePending = true;
+    }
+    if (_waitingForDisplayTick) CFRunLoopStop(CFRunLoopGetCurrent());
 }
 
 bool SkiaCtx_ios::beginScheduledFrame(FrameClock::time_point now) {
-    if (_nativeAnimationInterval <= 0 || Internal::framePacingIsUncapped())
+    if (_windowGeometry->hasTransition()) return false;
+    if (_rotationDrawableSize.width > 0) {
+        // Let the last timed presents drain before restoring native density.
+        // A size change here would otherwise cancel the end of the animation.
+        const auto previous = NX_OBJC_BRIDGE(id<MTLCommandBuffer>, _lastPresentation.get());
+        const auto now = CACurrentMediaTime();
+        const bool pending = _rotationPresentations && _rotationPresentations->pending.load() != 0;
+        if (now < _rotationHandoffTime ||
+            (pending && now < _rotationHandoffTime + _windowGeometry->displayInterval()) ||
+            (previous && previous.status < MTLCommandBufferStatusCompleted)) return false;
+        _rotationDrawableSize = {};
+        _rotationHandoffTime = 0;
+        _rotationPresentations.reset();
+        _rotationScrollDeadline = now + postRotationScrollWindow;
+        invalidateGeometryFrame();
+    }
+    prepareFrame();
+    if (!_frameGeometry->foreground) {
+        SkiaCtx::beginScheduledFrame(now);
+        return false;
+    }
+    // Adopt a resize or resumed scene at the next run-loop wake, even if the
+    // idle deadline or display-link tick has not arrived yet.
+    if (std::exchange(_geometryUpdatePending, false)) {
+        _displayFramePending = false;
+        return true;
+    }
+    if (_nativeFrameRate <= 0 || Internal::framePacingIsUncapped())
         return SkiaCtx::beginScheduledFrame(now);
     // Multiple notifications during a long frame coalesce into one draw.
     return std::exchange(_displayFramePending, false);
 }
 
 void SkiaCtx_ios::sleepForNextFrame() {
-    if (_nativeAnimationInterval > 0 && !Internal::framePacingIsUncapped()) {
+    if (!_displayFramePending) _scheduledDrawable.reset();
+    if (_windowGeometry->hasTransition() ||
+        (_nativeFrameRate > 0 && !Internal::framePacingIsUncapped())) {
         if (_displayFramePending || SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST)) return;
         _waitingForDisplayTick = true;
         // Bound the wait so the main queue is still serviced if ticks pause.

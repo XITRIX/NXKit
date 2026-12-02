@@ -265,6 +265,7 @@ private:
 
     void setSafeAreaInsets(UIEdgeInsets safeAreaInsets);
     void updateSafeAreaInsetsInChilds();
+    void updateAncestorSafeAreaInsetsIfNeeded();
     void updateSafeAreaInsetsIfNeeded();
     void updateSafeAreaInsets();
     void updateLayoutMarginIfNeeded();

@@ -1,4 +1,5 @@
 #include "RasterTestContext.hpp"
+#include "../../UIKitCore/lib/PresentationViewAccess.hpp"
 #include <DispatchQueue.h>
 #include <UIEvent.h>
 #include <UIKit.h>
@@ -434,6 +435,42 @@ void lists() {
   expect(view->indexPathsForSelectedItems() == std::vector<IndexPath>{{1, 0}},
          "diffable selection follows a reordered identifier");
 }
+void shrinkingListKeepsHorizontalInsetsStable() {
+  std::vector<NXFloat> widths;
+  const UICollectionLayoutListConfiguration configuration(
+      UICollectionLayoutListConfiguration::Appearance::plain);
+  auto layout = std::make_shared<UICollectionViewCompositionalLayout>(
+      [&](int, const NSCollectionLayoutEnvironment &environment) {
+        widths.push_back(environment.effectiveContentSize().width);
+        return NSCollectionLayoutSection::list(configuration, environment);
+      });
+  auto list = new_shared<UICollectionView>(NXRect{0, 0, 600, 500}, layout);
+  Internal::PresentationViewAccess::setSafeAreaOverride(*list, UIEdgeInsets{0, 40, 0, 30});
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(list, [](auto, auto, const int &) {
+    return new_shared<UICollectionViewCell>();
+  });
+  list->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1}, 0);
+  source->apply(snapshot, false);
+  list->layoutIfNeeded();
+  widths.clear();
+
+  list->setFrame({0, 0, 360, 500});
+  list->layoutIfNeeded();
+  expect(widths == std::vector<NXFloat>{290},
+         "a shrinking list measures once at the new safe width");
+  expect(list->adjustedContentInset().left == 0 &&
+             list->adjustedContentInset().right == 0,
+         "a fitted list has no automatic horizontal scroll insets");
+  list->setAlwaysBounceHorizontal(true);
+  list->layoutIfNeeded();
+  expect(list->adjustedContentInset().left == 40 &&
+             list->adjustedContentInset().right == 30,
+         "horizontal bouncing still opts in to automatic horizontal insets");
+}
 void tree() {
   auto view = new_shared<UICollectionView>(
       NXKit::NXRect{0, 0, 300, 300},
@@ -592,6 +629,7 @@ int main() {
   listAccessoryGeometry();
   swipe();
   lists();
+  shrinkingListKeepsHorizontalInsetsStable();
   tree();
   sidebarLayout();
   search();
