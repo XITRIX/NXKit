@@ -35,6 +35,10 @@ public:
   std::shared_ptr<UIView> searchBarView() const override { return _searchBar; }
   bool isActive() const { return _active; }
   void setActive(bool active);
+  bool automaticallyShowsCancelButton() const { return _automaticallyShowsCancelButton; }
+  void setAutomaticallyShowsCancelButton(bool value) { _automaticallyShowsCancelButton = value; }
+  bool automaticallyShowsScopeBar() const { return _automaticallyShowsScopeBar; }
+  void setAutomaticallyShowsScopeBar(bool value) { _automaticallyShowsScopeBar = value; }
   void loadView() override { setView(_searchBar); }
 
 private:
@@ -42,5 +46,6 @@ private:
   std::shared_ptr<SearchDelegate> _searchDelegate;
   std::shared_ptr<UISearchBar> _searchBar;
   bool _active = false;
+  bool _automaticallyShowsCancelButton = true, _automaticallyShowsScopeBar = true;
 };
 } // namespace NXKit

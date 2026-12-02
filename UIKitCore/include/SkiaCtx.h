@@ -63,6 +63,7 @@ public:
     }
 
     virtual UIUserInterfaceStyle getThemeMode() { return UIUserInterfaceStyle::light; }
+    virtual UIAccessibilityContrast getAccessibilityContrast() { return UIAccessibilityContrast::normal; }
 
     /// System Liquid Glass preference. Unsupported platforms keep the original material.
     virtual NXFloat getGlassTintAmount() { return UITraitCollection::defaultGlassTintAmount; }

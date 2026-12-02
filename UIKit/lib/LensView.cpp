@@ -6,6 +6,7 @@
 #include "CABackdropEffectLayer.hpp"
 #include <typeinfo>
 #include <BackdropEffectView.h>
+#include <CABasicAnimation.h>
 #include <CADisplayLink.h>
 #include <CATransaction.h>
 #include <LensView.h>
@@ -87,6 +88,14 @@ void validateInput(NXPoint value) {
 // Elasticity stays active while lifted. Lowering starts a finite C2 fade,
 // even when the driving view keeps moving, without a final transform snap.
 constexpr double elasticLifetime=2;
+constexpr double selectionTravelDuration = .6;
+constexpr double selectionTravelFrequency = 15.8;
+constexpr double selectionTravelBounce = .15;
+
+void advanceSelectionSpring(Internal::GlassSpring &spring, double target, double seconds) {
+  spring.advance(target, seconds, 2 * std::numbers::pi / selectionTravelFrequency, selectionTravelBounce);
+}
+
 double smoothProgress(double value) {
   value=std::clamp(value,0.,1.);
   return value*value*value*(value*(value*6-15)+10);
@@ -140,6 +149,12 @@ struct LensView::Animation {
     LiftCompletion completion;
   };
   std::optional<PendingUnlift> pendingUnlift;
+  struct TrackingTravel {
+    Internal::GlassSpring position;
+    NXFloat target;
+  };
+  std::optional<TrackingTravel> trackingTravel;
+  bool landAfterTravel = false;
   double liftAge=std::numeric_limits<double>::infinity();
   std::chrono::steady_clock::time_point liftStart;
   std::uint64_t liftGeneration=0;
@@ -378,7 +393,7 @@ void LensView::resetInteraction() {
   state.elasticAge=elasticLifetime;
   state.elasticRetiring=true;
   applyInteractionTransform(NXAffineTransform::identity);
-  if(state.progress.atRest(_lifted ? 1 : 0) && state.link) {
+  if(!state.trackingTravel && state.progress.atRest(_lifted ? 1 : 0) && state.link) {
     state.link->invalidate(); state.link.reset();
   }
 }
@@ -503,6 +518,8 @@ void LensView::applyLifted(bool lifted, bool animated) {
   if(changed&&lifted)restartElasticResponse();
   if(changed&&!lifted)retireElasticResponse();
   _lifted = lifted;
+  if (!lifted)
+    _animation->landAfterTravel = false;
   if(lifted&&!_animation->controlledBackdropCreated) {
     _animation->controlledBackdropCreated=true;_animation->firstControlLift=true;
   }
@@ -521,9 +538,10 @@ void LensView::applyLifted(bool lifted, bool animated) {
     _animation->materialReferenceSize=bounds().size;
   if(isInteractive()&&interactionSource()==InteractionSource::viewMotion) prepareViewMotion();
   if (!animated) {
+    const auto previousProgress = _progress;
     _animation->progress = {lifted ? 1.0 : 0.0, 0};
     _progress = lifted ? 1 : 0;
-    updateMaterial();
+    updateLiftPresentation(previousProgress);
     if(isInteractive()&&interactionSource()==InteractionSource::viewMotion) prepareViewMotion();
     if(_animation->contact||!_animation->motion.atRest()||viewMotionIsActive()) wakeAnimation();
     else if(_animation->link) { _animation->link->invalidate(); _animation->link.reset(); }
@@ -534,6 +552,70 @@ void LensView::applyLifted(bool lifted, bool animated) {
   if (!changed) return;
   wakeAnimation();
 }
+void LensView::holdLift() {
+  // A new contact can arrive while a previous contact is still holding the
+  // lens open. Drop its pending release without resetting the current pose.
+  _animation->pendingUnlift.reset();
+  stopTrackingTravel();
+  _animation->landAfterTravel = false;
+  ++_animation->liftGeneration;
+  if (_lifted) {
+    _animation->liftAge = 0;
+    _animation->liftStart = std::chrono::steady_clock::now();
+  }
+  setLifted(true, true);
+}
+void LensView::animateSelectionTravel(NXPoint from) {
+  const auto movement = new_shared<CABasicAnimation>("position");
+  movement->duration = selectionTravelDuration;
+  movement->fromValue = from;
+  movement->toValue = layer()->position();
+  movement->timingFunction = new_shared<CAMediaTimingFunction>([](double fraction) {
+    if (fraction <= 0) return 0.0;
+    if (fraction >= 1) return 1.0;
+    Internal::GlassSpring position;
+    advanceSelectionSpring(position, 1, fraction * selectionTravelDuration);
+    return position.value;
+  });
+  layer()->add(movement, "position");
+}
+
+void LensView::beginTrackingTravel(NXFloat from, NXFloat target) {
+  if (from == target)
+    return;
+  _animation->trackingTravel = Animation::TrackingTravel{{from, 0}, target};
+  wakeAnimation();
+}
+
+bool LensView::retargetTrackingTravel(NXFloat target) {
+  if (!_animation->trackingTravel)
+    return false;
+  _animation->trackingTravel->target = target;
+  return true;
+}
+
+std::optional<NXFloat> LensView::trackingTravelPosition() const {
+  if (_animation->trackingTravel)
+    return NXFloat(_animation->trackingTravel->position.value);
+  return std::nullopt;
+}
+
+void LensView::stopTrackingTravel() {
+  _animation->trackingTravel.reset();
+}
+
+bool LensView::selectionTravelHasSettled() {
+  if (const auto &travel = _animation->trackingTravel)
+    return std::abs(travel->position.value - travel->target) <= 8;
+  const auto model = layer();
+  return std::abs(model->presentationOrSelf()->position().x - model->position().x) <= 8;
+}
+
+void LensView::landAfterSelectionTravel() {
+  _animation->landAfterTravel = true;
+  wakeAnimation();
+}
+
 void LensView::setLifted(bool lifted,bool animated,const std::function<void()>& alongsideAnimations,LiftCompletion completion) {
   // Native same-state requests run alongside synchronously, without completion
   // or cancelling a previously requested delayed unlift.
@@ -672,6 +754,15 @@ void LensView::advanceState(double seconds) {
   }
   const auto previousProgress=_progress;
   const auto previousMaterialProgress=state.progress.value;
+  const bool travelling = state.trackingTravel.has_value();
+  if (auto &travel = state.trackingTravel) {
+    advanceSelectionSpring(travel->position, travel->target, seconds);
+    // Hand off to direct tracking within a fraction of a point and only
+    // once the approach has slowed, so a moving target keeps its momentum.
+    if (std::abs(travel->position.value - travel->target) <= .25 &&
+        std::abs(travel->position.velocity) <= 8)
+      stopTrackingTravel();
+  }
   if(!state.controlledRestingOpacity) {
     state.materialElapsed+=seconds;
     const bool large=_style==Style::selection;
@@ -681,19 +772,34 @@ void LensView::advanceState(double seconds) {
     if(!_lifted && state.materialElapsed>=.48)state.progress={0,0};
     _progress = std::clamp(NXFloat(_animation->progress.value), NXFloat(0), NXFloat(1));
   }
-  if(_progress!=previousProgress || state.progress.value!=previousMaterialProgress) updateMaterial();
+  if(_progress!=previousProgress || state.progress.value!=previousMaterialProgress)
+    updateLiftPresentation(previousProgress, travelling);
+  else if (travelling && _liftProgressChanged)
+    _liftProgressChanged(_progress);
+  if (state.landAfterTravel && (selectionTravelHasSettled() || !state.hasLifetime)) {
+    state.landAfterTravel = false;
+    setLifted(false, true);
+  }
   if(!state.controlledRestingOpacity && state.progress.atRest(_lifted?1:0) && !state.completions.empty()) {
     auto completions=std::move(state.completions);state.completions.clear();
     for(const auto& completion:completions)completion(true,false);
   }
   if(state.source==InteractionSource::viewMotion&&!viewMotionIsActive())resetInteraction();
-  if (!state.pendingUnlift && !_animation->contact && _animation->motion.atRest() && (state.controlledRestingOpacity || _animation->progress.atRest(_lifted ? 1 : 0))
+  if (!state.pendingUnlift && !state.trackingTravel && !_animation->contact && _animation->motion.atRest() && (state.controlledRestingOpacity || _animation->progress.atRest(_lifted ? 1 : 0))
       && !(viewMotionIsActive()&&_lifted&&_animation->hasLifetime)) {
     if (_animation->link)
       _animation->link->invalidate();
     _animation->link.reset();
   } else
     CALayer::requestFramerate(120);
+}
+void LensView::updateLiftPresentation(NXFloat previousProgress, bool positionChanged) {
+  const auto previousSize = bounds().size;
+  if (_liftProgressChanged && (_progress != previousProgress || positionChanged))
+    _liftProgressChanged(_progress);
+  // A geometry change already refreshed the material with the new progress.
+  if (bounds().size == previousSize)
+    updateMaterial();
 }
 void LensView::updateMaterial() {
   _materialSize = bounds().size;

@@ -14,6 +14,12 @@ enum class UIUserInterfaceStyle {
 
 enum class UIUserInterfaceLevel {base=0,elevated=1};
 
+enum class UIAccessibilityContrast {
+    unspecified = -1,
+    normal,
+    high
+};
+
 class UITraitCollection {
 public:
     std::shared_ptr<UITraitCollection> copy();
@@ -30,6 +36,8 @@ public:
     static std::shared_ptr<UITraitCollection> traitCollectionWithUserInterfaceStyle(UIUserInterfaceStyle);
     std::shared_ptr<UITraitCollection> traitsByApplyingTraits(const std::shared_ptr<UITraitCollection>&)const;
     UIUserInterfaceStyle userInterfaceStyle() const { return _userInterfaceStyle; }
+    UIAccessibilityContrast accessibilityContrast() const { return _accessibilityContrast; }
+    static std::shared_ptr<UITraitCollection> traitCollectionWithAccessibilityContrast(UIAccessibilityContrast);
     NXFloat displayScale() const { return _displayScale; }
     UIUserInterfaceSizeClass horizontalSizeClass() const { return _horizontalSizeClass; }
     UIUserInterfaceSizeClass verticalSizeClass() const { return _verticalSizeClass; }
@@ -50,6 +58,7 @@ private:
     UIUserInterfaceLevel _userInterfaceLevel=UIUserInterfaceLevel::base;
     bool _overridesLevel=false,_overridesStyle=false,_overridesGlass=false;
     UIUserInterfaceStyle _userInterfaceStyle = UIUserInterfaceStyle::unspecified;
+    UIAccessibilityContrast _accessibilityContrast = UIAccessibilityContrast::unspecified;
     NXFloat _glassTintAmount = defaultGlassTintAmount;
     NXFloat _displayScale = 1;
     UIUserInterfaceSizeClass _horizontalSizeClass = UIUserInterfaceSizeClass::unspecified;

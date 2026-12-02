@@ -41,10 +41,12 @@ class Context final:public SkiaCtx {
 public:
     NXSize size{390,844};float scale=2;UIUserInterfaceStyle style=UIUserInterfaceStyle::light;
     NXFloat glassTintAmount=UITraitCollection::defaultGlassTintAmount;
+    UIAccessibilityContrast contrast = UIAccessibilityContrast::normal;
     std::optional<Classes> nativeClasses;
     NXSize getSize() override { return size; }
     float getScaleFactor() override { return scale; }
     UIUserInterfaceStyle getThemeMode() override { return style; }
+    UIAccessibilityContrast getAccessibilityContrast() override { return contrast; }
     NXFloat getGlassTintAmount() override { return glassTintAmount; }
     Classes getSizeClasses() override { return nativeClasses.value_or(SkiaCtx::getSizeClasses()); }
     sk_sp<SkSurface> getBackbufferSurface() override { return nullptr; }
@@ -175,9 +177,15 @@ void testRunLoop(const std::shared_ptr<Context>& ctx) {
     ctx->nativeClasses=Classes{Class::compact,Class::regular};
     expect(applicationRunLoop(),"the next application frame completes without a geometry event");
     expect(classes(controller->traitCollection())==*ctx->nativeClasses,"same-bounds native trait changes are polled without relying on SDL resize events");
+    const auto normalTraits = controller->leaf->traitCollection();
+    ctx->contrast = UIAccessibilityContrast::high;
+    expect(applicationRunLoop() && controller->leaf->traitCollection()->accessibilityContrast() == UIAccessibilityContrast::high &&
+        controller->leaf->previous == normalTraits && normalTraits->accessibilityContrast() == UIAccessibilityContrast::normal,
+        "contrast changes propagate before layout at unchanged window bounds");
     const int before=controller->notifications;
     expect(applicationRunLoop() && controller->notifications==before,"unchanged application frames do not repeat trait delivery");
     window->setRootViewController(nullptr);ctx->nativeClasses.reset();ctx->size={390,844};
+    ctx->contrast = UIAccessibilityContrast::normal;
 }
 
 void testGlass(const std::shared_ptr<Context>& ctx) {

@@ -125,6 +125,10 @@ protected:
     // responder path, including gesture-recognizer touch delays. A provider may
     // separately show early contact feedback and capture a drag from its thumb.
     virtual bool capturesUndelayedDrag(const std::shared_ptr<UITouch>&) const { return false; }
+    virtual bool shouldClaimUndelayedDrag(NXPoint) const { return true; }
+    virtual std::optional<double> stationaryDragHoldDuration() const { return std::nullopt; }
+    virtual void undelayedDragBegan(NXPoint, NXPoint) {}
+    virtual bool allowsScrollViewCancellation() const { return false; }
     virtual void contactFeedbackBegan(const std::shared_ptr<UITouch>&, const std::shared_ptr<UIEvent>&) {}
     virtual void contactFeedbackCancelled() {}
     virtual bool beginTrackingContact(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIEvent>& event);

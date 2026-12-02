@@ -5,6 +5,13 @@
 #include <UILabel.h>
 
 namespace NXKit {
+enum class UIKeyboardType {
+  default_, asciiCapable, numbersAndPunctuation, url, numberPad, phonePad,
+  namePhonePad, emailAddress, decimalPad, twitter, webSearch, asciiCapableNumberPad,
+  alphabet = asciiCapable
+};
+enum class UITextAutocapitalizationType { none, words, sentences, allCharacters };
+enum class UITextAutocorrectionType { default_, no, yes };
 class UITextField;
 class UITextFieldDelegate {
 public:
@@ -46,6 +53,14 @@ public:
     _textColor = color;
     updateText();
   }
+  UIKeyboardType keyboardType() const { return _keyboardType; }
+  void setKeyboardType(UIKeyboardType type) { _keyboardType = type; }
+  UITextAutocapitalizationType autocapitalizationType() const {
+    return _autocapitalizationType.value_or(UITextAutocapitalizationType::sentences);
+  }
+  void setAutocapitalizationType(UITextAutocapitalizationType type) { _autocapitalizationType = type; }
+  UITextAutocorrectionType autocorrectionType() const { return _autocorrectionType; }
+  void setAutocorrectionType(UITextAutocorrectionType type) { _autocorrectionType = type; }
   bool isEditing() const { return _editing; }
   bool canBecomeFirstResponder() const override {
     return isEnabled() && !isHidden();
@@ -67,9 +82,13 @@ private:
   std::string _text, _placeholder, _marked;
   std::optional<NSAttributedString> _attributedPlaceholder;
   UIColor _textColor = UIColor::label;
+  UIKeyboardType _keyboardType = UIKeyboardType::default_;
+  std::optional<UITextAutocapitalizationType> _autocapitalizationType;
+  UITextAutocorrectionType _autocorrectionType = UITextAutocorrectionType::default_;
   SDL_Window *_window = nullptr;
   bool _editing = false;
   unsigned _caretBlinkGeneration = 0;
+  bool startTextInput();
   void updateText();
   void scheduleCaretBlink(unsigned generation);
 

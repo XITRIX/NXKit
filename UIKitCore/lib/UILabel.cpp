@@ -2,6 +2,7 @@
 #include "TextRendering.hpp"
 #include <tools/IBTools.h>
 #include <include/core/SkBitmap.h>
+#include <modules/skparagraph/include/TextShadow.h>
 #include <modules/skunicode/include/SkUnicode_icu.h>
 #include <cmath>
 #include <stdexcept>
@@ -378,6 +379,10 @@ void UILabel::updateParagraph(NXFloat availableWidth) {
         if(attributes.foregroundColor)paint.setColor(resolved(*attributes.foregroundColor));
         style.setForegroundPaint(paint);
         if(attributes.backgroundColor){SkPaint background;background.setColor(resolved(*attributes.backgroundColor));style.setBackgroundPaint(background);}
+        if (const auto& shadow = attributes.shadow) {
+            style.addShadow(TextShadow(resolved(shadow->color), SkPoint::Make(shadow->offset.x, shadow->offset.y),
+                                       shadow->blurRadius));
+        }
         int decoration=0;
         if(attributes.underline.value_or(false))decoration|=int(TextDecoration::kUnderline);
         if(attributes.strikethrough.value_or(false))decoration|=int(TextDecoration::kLineThrough);

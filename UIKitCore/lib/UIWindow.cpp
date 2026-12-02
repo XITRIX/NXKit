@@ -439,12 +439,14 @@ void UIWindow::updateTraitsFromPlatform() {
     setSafeAreaInsets(context->deviceSafeAreaInsets());
     const auto [horizontal, vertical] = context->getSizeClasses();
     const auto style = context->getThemeMode();
+    const auto contrast = context->getAccessibilityContrast();
     const auto glassTintAmount = UIApplication::shared
         ? UIApplication::shared->glassTintAmount() : UITraitCollection::defaultGlassTintAmount;
     const auto scale = context->getScaleFactor();
     if (_traitCollection && _traitCollection->horizontalSizeClass() == horizontal
         && _traitCollection->verticalSizeClass() == vertical
         && _traitCollection->userInterfaceStyle() == style
+        && _traitCollection->accessibilityContrast() == contrast
         && _traitCollection->glassTintAmount() == glassTintAmount
         && _traitCollection->displayScale() == scale) return;
 
@@ -453,6 +455,7 @@ void UIWindow::updateTraitsFromPlatform() {
     next->_horizontalSizeClass = horizontal;
     next->_verticalSizeClass = vertical;
     next->_userInterfaceStyle = style;
+    next->_accessibilityContrast = contrast;
     next->_glassTintAmount = glassTintAmount;
     next->_displayScale = scale;
     _traitCollection = next;

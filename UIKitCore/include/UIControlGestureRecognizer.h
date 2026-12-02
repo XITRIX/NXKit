@@ -28,6 +28,7 @@ public:
     void pressesCancelled(std::vector<std::shared_ptr<UIPress>> presses, std::shared_ptr<UIPressesEvent> event) override;
 
 protected:
+    void didChangeState() override;
     void reset() override;
 
 private:

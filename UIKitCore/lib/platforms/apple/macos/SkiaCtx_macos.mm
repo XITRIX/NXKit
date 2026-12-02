@@ -163,6 +163,11 @@ UIUserInterfaceStyle SkiaCtx_macos::getThemeMode() {
     }
 }
 
+UIAccessibilityContrast SkiaCtx_macos::getAccessibilityContrast() {
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast
+        ? UIAccessibilityContrast::high : UIAccessibilityContrast::normal;
+}
+
 sk_sp<SkSurface> SkiaCtx_macos::getBackbufferSurface() {
     std::lock_guard<std::recursive_mutex> guard(contextMutex);
     if (!ensureRenderThread()) {

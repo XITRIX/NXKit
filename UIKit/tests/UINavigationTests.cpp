@@ -490,6 +490,15 @@ void shortLargeTitle(const std::shared_ptr<UIWindow>& window){
  auto first=new_shared<LargeTitleScreen>("Catalog");auto secondary=new_shared<ShortScreen>();secondary->setTitle("Profile");auto firstNav=new_shared<UINavigationController>(first);firstNav->navigationBar()->setPrefersLargeTitles(true);auto secondNav=new_shared<UINavigationController>(secondary);secondNav->navigationBar()->setPrefersLargeTitles(true);auto tabs=new_shared<UITabBarController>();tabs->setViewControllers({firstNav,secondNav});window->setRootViewController(tabs);window->makeKeyAndVisible();frame();tabs->setSelectedIndex(1);frame();frame();expect(secondNav->navigationBar()->frame().height()==106,"switching to a previously loaded short-list tab retains its expanded title");
  auto root=new_shared<ShortScreen>();root->setTitle("Short list");auto nav=new_shared<UINavigationController>(root);nav->navigationBar()->setPrefersLargeTitles(true);window->setRootViewController(nav);window->makeKeyAndVisible();frame();frame();expect(nav->navigationBar()->frame().height()==106,"a non-bouncing short list initially retains its expanded title");expect(root->scroll->contentOffset().y==-root->scroll->adjustedContentInset().top,"a short list rests at its live adjusted top inset");
 }
+std::shared_ptr<UIView> visibleSearchAccessory(const std::shared_ptr<UIView>& field) {
+    for (const auto& view : field->subviews()) {
+        if (!view->isHidden() && std::dynamic_pointer_cast<UIControl>(view) &&
+            !std::dynamic_pointer_cast<UITextField>(view))
+            return view;
+    }
+    throw std::runtime_error("Expected a visible search accessory");
+}
+
 void searchCollapse(const std::shared_ptr<UIWindow>& window) {
     auto root=new_shared<LargeTitleScreen>("Catalog");
     auto controller=new_shared<UISearchController>();
@@ -512,7 +521,7 @@ void searchCollapse(const std::shared_ptr<UIWindow>& window) {
 
     const auto text=search->searchTextField();
     const auto field=text->superview().lock();
-    const auto magnifier=field->subviews()[1];
+    const auto magnifier=field->subviews()[2];
     expect(field->bounds().height()==44&&text->alpha()==1&&magnifier->alpha()==1,
            "the expanded field starts at full height and opacity");
     scroll(1);
@@ -527,7 +536,7 @@ void searchCollapse(const std::shared_ptr<UIWindow>& window) {
         const auto centerY=field->bounds().midY();
         expect(field->clipsToBounds()&&std::abs(field->bounds().height()-44*remaining/searchHeight)<.01&&
                text->frame().height()==44&&std::abs(text->frame().midY()-centerY)<.01&&
-               magnifier->frame().height()==20&&std::abs(magnifier->frame().midY()-centerY)<.01,
+               magnifier->frame().height()==21&&std::abs(magnifier->frame().midY()-centerY)<.01,
                "the capsule clips full-size centered search text and magnifier evenly");
         expect(text->alpha()==opacity&&magnifier->alpha()==opacity,
                "search ink fades to zero halfway through collapse");
@@ -600,14 +609,17 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
     const auto& state=Internal::NavigationBarAccess::state(*bar);
     const auto searchFrame=search->frame();
     const auto expandedInset=catalog->scroll->adjustedContentInset().top;
-    const auto glass=std::dynamic_pointer_cast<GlassContainerView>(search->subviews().front());
     const auto text=search->searchTextField();
     const auto placeholder=text->subviews().front();
     const auto placeholderImage=placeholder->layer()->contents();
     const auto placeholderSize=placeholder->bounds().size;
     const auto expandedFieldWidth=text->bounds().width();
     const auto field=text->superview().lock();
-    const auto fieldMaterial=std::dynamic_pointer_cast<BackdropEffectView>(glass->contentView()->subviews().front());
+    const auto fieldMaterial=std::dynamic_pointer_cast<BackdropEffectView>(field->superview().lock());
+    expect(bool(fieldMaterial), "search content is hosted by a backdrop");
+    const auto content=fieldMaterial->superview().lock();
+    const auto glass=std::dynamic_pointer_cast<GlassContainerView>(content->superview().lock());
+    expect(glass && glass->contentView()==content, "search backdrop is grouped with its cancel control");
     const auto materialOpacity=[&] {
         return std::any_cast<NXFloat>(*fieldMaterial->layer()->presentationOrSelf()->value("backdropOpacity"));
     };
@@ -650,19 +662,37 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
         SkPoint origin{0,0};
         void draw(SkCanvas* canvas) override { origin=canvas->getTotalMatrix().mapPoint({0,0}); }
     };
-    const auto probeLayer=new_shared<InkProbeLayer>();
-    const auto probe=new_shared<UIView>(NXRect{3,3,2,2},probeLayer);
-    probe->setUserInteractionEnabled(false);
-    text->addSubview(probe);
-    const auto captureInkOrigin=[&] {
+    const auto addInkProbe=[](const std::shared_ptr<UIView>& host, NXKit::NXPoint location) {
+        const auto layer=new_shared<InkProbeLayer>();
+        const auto probe=new_shared<UIView>(NXRect{location,{1,1}},layer);
+        probe->setUserInteractionEnabled(false);
+        host->addSubview(probe);
+        return layer;
+    };
+    const auto centerProbe=[&](const std::shared_ptr<UIView>& host) {
+        return addInkProbe(host,{host->bounds().midX(),host->bounds().midY()});
+    };
+    const auto probeLayer=addInkProbe(text,{3,3});
+    // Probe the actual rendered positions. An independent glyph at the same
+    // model center would miss the pressed glass's translation.
+    const auto closeGlyph=close->contentView() ? close->contentView() : close->subviews().back();
+    const auto cancelInk=centerProbe(closeGlyph);
+    const auto cancelSurface=centerProbe(closeMaterial);
+    const auto renderProbes=[&] {
         auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(402,120));
         window->layer()->skiaRender(surface->getCanvas());
-        return probeLayer->origin;
     };
-    const auto restingInkOrigin=captureInkOrigin();
+    const auto probeDistance=[](SkPoint first, SkPoint second) {
+        return std::hypot(first.x()-second.x(),first.y()-second.y());
+    };
+    renderProbes();
+    const auto restingInkOrigin=probeLayer->origin;
+    const auto restingCancelCenter=cancelSurface->origin;
+    expect(probeDistance(cancelInk->origin,restingCancelCenter)<.01f,
+           "the resting Cancel glyph is centered on its glass");
     const auto checkInkMotion=[&](bool moving) {
-        const auto origin=captureInkOrigin();
-        const auto distance=std::hypot(origin.x()-restingInkOrigin.x(),origin.y()-restingInkOrigin.y());
+        renderProbes();
+        const auto distance=probeDistance(probeLayer->origin,restingInkOrigin);
         expect(moving ? distance>0.1f : distance<0.01f,
                "the search field's rendered text coordinates follow the glass and return to rest");
     };
@@ -677,7 +707,20 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
         expect(!material->interactionTransform().isIdentity()&&other->interactionTransform().isIdentity(),
                "each control presses only its own glass surface");
         if (material==fieldMaterial) checkInkMotion(true);
-        UIGestureRecognizerTestHarness::send(window,touch,event,UITouchPhase::ended,point);
+        auto releasePoint=point;
+        if (material==closeMaterial) {
+            releasePoint=point+NXKit::NXPoint{18,16};
+            UIGestureRecognizerTestHarness::send(window,touch,event,UITouchPhase::moved,releasePoint);
+            GlassInteractionTestHarness::advance(material,.15);
+            renderProbes();
+            const auto displacement=probeDistance(cancelSurface->origin,restingCancelCenter);
+            const auto centerError=probeDistance(cancelInk->origin,cancelSurface->origin);
+            if (displacement<=.05f || centerError>=.01f)
+                std::cerr << "Cancel drag displacement=" << displacement << ", center error=" << centerError << '\n';
+            expect(displacement>.05f && centerError<.01f,
+                   "the Cancel glyph follows the center of the dragged glass");
+        }
+        UIGestureRecognizerTestHarness::send(window,touch,event,UITouchPhase::ended,releasePoint);
         GlassInteractionTestHarness::advance(material,2);
         if (material==fieldMaterial) checkInkMotion(false);
     };
@@ -685,7 +728,7 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
     text->removeAction(fieldAction,UIControlEvent::primaryActionTriggered);
     expect(fieldActions==1&&controller->isActive(),"the field receives a touch without dismissing search");
     search->setText("Manga");frame();
-    const auto clear=field->subviews().back();
+    const auto clear=visibleSearchAccessory(field);
     const auto clearPoint=clear->convertToView({clear->bounds().midX(),clear->bounds().midY()},window);
     const auto [clearTouch,clearEvent]=UIGestureRecognizerTestHarness::begin(window,clearPoint);
     GlassInteractionTestHarness::advance(fieldMaterial,.15);
@@ -717,6 +760,28 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
     expect(state.title->isHidden()&&search->frame()==searchFrame&&
            scroll->adjustedContentInset().top==expandedInset&&scroll->contentOffset().y==-expandedInset,
            "dismissing at the active top restores the fully expanded title and search");
+
+    controller->setActive(true);settle();frame();
+    auto& context=static_cast<Context&>(*SkiaCtx::main());
+    const auto originalSize=context.size;
+    context.size.width=430;frame();
+    expect(fieldMaterial->frame().minX()==20 && close->frame().maxX()==410 &&
+           close->frame().minX()-fieldMaterial->frame().maxX()==11,
+           "wider navigation search insets both edges without changing the Cancel gap");
+    context.size=originalSize;frame();
+    expect(fieldMaterial->frame().minX()==16 && close->frame().maxX()==386,
+           "resizing to a narrow navigation row restores the smaller edges");
+    const auto glyphImage=std::dynamic_pointer_cast<UIImageView>(close->contentView()->subviews().front())->image();
+#ifdef __APPLE__
+    const auto closeSymbol=UIImageSymbolConfiguration::configurationWithPointSize(
+        17,UIImageSymbolWeight::medium,UIImageSymbolScale::large);
+    expect(glyphImage && glyphImage->symbolConfiguration()==closeSymbol,
+           "the Cancel artwork uses the body-sized large system close symbol");
+#else
+    expect(glyphImage || close->contentView()->bounds().width()==24,
+           "the Cancel glyph has a visible portable fallback when the symbol is unavailable");
+#endif
+    controller->setActive(false);settle();frame();
 }
 void largeTitles(const std::shared_ptr<UIWindow>& window) {
     auto root=new_shared<LargeTitleScreen>("Collection");auto nav=new_shared<UINavigationController>(root);
@@ -942,10 +1007,11 @@ int main(int argc,char**argv){
                "expanded search restores the native field height");
         search->setText("Search");search->setShowsCancelButton(true);
         search->setFrame({0,0,402,22});search->layoutIfNeeded();
-        const auto clear=searchField->subviews().back();
+        const auto clear=visibleSearchAccessory(searchField);
         const auto fieldMaterial=searchField->superview().lock();
-        const auto cancel=fieldMaterial->superview().lock()->subviews().back();
-        expect(clear->frame().midY()==11&&clear->subviews().front()->frame().height()==28&&
+        const auto cancel=std::dynamic_pointer_cast<UIButton>(fieldMaterial->superview().lock()->subviews().back());
+        expect(bool(cancel), "the separate Cancel control is a button");
+        expect(clear->frame().midY()==11&&clear->subviews().front()->frame().height()==20&&
                cancel->frame().height()==22&&cancel->frame().midY()==11,
                "the clear icon stays centered and the glass close fits the standalone row");
         const auto centerInSearch=[&](const std::shared_ptr<UIView>& view) {
@@ -954,8 +1020,13 @@ int main(int argc,char**argv){
         expect(search->hitTest(centerInSearch(clear),nullptr)==clear&&
                search->hitTest(centerInSearch(cancel),nullptr)==cancel,
                "clear and cancel remain tappable at their visible centers");
-        expect(search->searchTextField()->alpha()==1&&searchField->subviews()[1]->alpha()==1,
+        expect(search->searchTextField()->alpha()==1&&searchField->subviews()[2]->alpha()==1,
                "a standalone search bar retains its content opacity when constrained");
+        search->setFrame({0,0,42,18});search->layoutIfNeeded();
+        const auto cancelGlyph=cancel->contentView();
+        expect(cancelGlyph && cancel->frame().maxX()<=34 && cancelGlyph->bounds().height()<=18 &&
+               centerInSearch(cancelGlyph)==centerInSearch(cancel),
+               "the centered Cancel glyph fits a narrow row without extending past its trailing margin");
         auto grouped = new_shared<UINavigationBar>(NXKit::NXRect{0,0,402,54});
         auto iconSurface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(78,78));
         auto icon = std::make_shared<UIImage>(std::make_shared<NXKit::CGImage>(iconSurface->makeImageSnapshot()),3);

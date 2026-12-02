@@ -134,6 +134,8 @@ public:
 
 private:
   friend class UISlider;
+  friend class UISegmentedControl;
+  friend class UITabBarView;
   friend class LensViewTestHarness;
   // A containing control can synchronize optics and its resting fill with
   // its geometry clock without starting the lens's independent lift spring.
@@ -144,6 +146,15 @@ private:
   void updateDisplayScale();
   void advance(double seconds);
   void advanceState(double seconds);
+  void updateLiftPresentation(NXFloat previousProgress, bool positionChanged = false);
+  void holdLift();
+  void animateSelectionTravel(NXPoint from);
+  void beginTrackingTravel(NXFloat from, NXFloat target);
+  bool retargetTrackingTravel(NXFloat target);
+  std::optional<NXFloat> trackingTravelPosition() const;
+  void stopTrackingTravel();
+  bool selectionTravelHasSettled();
+  void landAfterSelectionTravel();
   void applyLifted(bool lifted, bool animated);
   void performLiftTransition(bool lifted, bool animated, const std::function<void()>& alongsideAnimations, LiftCompletion completion);
   void wakeAnimation();
@@ -162,6 +173,7 @@ private:
   bool _warpsContentBelow = false;
   LiftedContentMode _liftedContentMode=LiftedContentMode::preserveSource;
   NXFloat _progress = 0;
+  std::function<void(NXFloat)> _liftProgressChanged;
   NXFloat _liftedContentMagnification = 1;
   NXFloat _resolvedDisplayScale = 0;
   NXSize _materialSize;

@@ -4,6 +4,7 @@
 
 #pragma once
 #include <UIBarPosition.h>
+#include <UIOffset.h>
 #include <UISearchControllerInterface.h>
 
 #include <UICornerRadius.h>

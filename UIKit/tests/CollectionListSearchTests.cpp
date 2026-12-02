@@ -580,6 +580,139 @@ void search() {
              !controller->searchBar()->showsCancelButton(),
          "dismissal clears search and cancel state");
 }
+void searchBarAppearanceAndDelegate() {
+  struct Observer final : UISearchBarDelegate {
+    bool allowEdits = false;
+    int changes = 0;
+    UISearchBarTextRange lastRange;
+    bool searchBarShouldChangeTextInRange(const std::shared_ptr<UISearchBar> &,
+                                         UISearchBarTextRange range,
+                                         const std::string &) override {
+      lastRange = range;
+      return allowEdits;
+    }
+    void searchBarTextDidChange(const std::shared_ptr<UISearchBar> &,
+                               const std::string &) override {
+      ++changes;
+    }
+  };
+
+  auto bar = new_shared<UISearchBar>(NXRect{0, 0, 402, 64});
+  bar->setPlaceholder("Search");
+  auto field = bar->searchTextField();
+  bar->layoutIfNeeded();
+  auto capsule = field->superview().lock();
+  auto label = std::dynamic_pointer_cast<UILabel>(field->subviews().front());
+  expect(bar->sizeThatFits({402, 200}).height == 64 && capsule->bounds().height() == 44 &&
+             label && label->font()->pointSize() == 17 && label->fontWeight() == UIFontWeightMedium &&
+             field->frame().minX() == 40,
+         "standalone search uses the measured field height, font and text inset");
+  const auto emptyWidth = field->frame().width();
+  const auto fieldMaterial = capsule->superview().lock();
+  const auto glassOpacity = [&] {
+    const auto value = fieldMaterial->layer()->value("backdropOpacity");
+    return value ? std::any_cast<NXFloat>(*value) : 0.f;
+  };
+  bar->setSearchBarStyle(UISearchBarStyle::minimal);
+  bar->layoutIfNeeded();
+  expect(glassOpacity() == 1 && !bar->showsCancelButton(),
+         "minimal standalone search retains its material with cancel hidden");
+  bar->setSearchBarStyle(UISearchBarStyle::prominent);
+  bar->layoutIfNeeded();
+  expect(glassOpacity() == 1,
+         "prominent standalone search also retains its field material");
+  bar->setEnabled(false);
+  bar->layoutIfNeeded();
+  expect(glassOpacity() == 0, "disabled search suspends the interactive field material");
+  const auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(2, 2));
+  const auto custom = std::make_shared<UIImage>(std::make_shared<NXKit::CGImage>(surface->makeImageSnapshot()), 1);
+  bar->setSearchFieldBackgroundImage(custom, UIControlState::disabled);
+  bar->layoutIfNeeded();
+  const auto background = std::dynamic_pointer_cast<UIImageView>(capsule->subviews().front());
+  expect(background && background->image() == custom && glassOpacity() == 0,
+         "an explicit disabled background image overrides the disabled field fill");
+  bar->setSearchFieldBackgroundImage(nullptr, UIControlState::disabled);
+  bar->setEnabled(true);
+  bar->setSearchBarStyle(UISearchBarStyle::minimal);
+  expect(bar->keyboardType() == UIKeyboardType::default_ &&
+             bar->autocapitalizationType() == UITextAutocapitalizationType::none &&
+             bar->autocorrectionType() == UITextAutocorrectionType::default_,
+         "search initializes its portable keyboard traits");
+  bar->setKeyboardType(UIKeyboardType::emailAddress);
+  bar->setAutocapitalizationType(UITextAutocapitalizationType::words);
+  bar->setAutocorrectionType(UITextAutocorrectionType::no);
+  expect(field->keyboardType() == UIKeyboardType::emailAddress &&
+             field->autocapitalizationType() == UITextAutocapitalizationType::words &&
+             field->autocorrectionType() == UITextAutocorrectionType::no,
+         "custom keyboard traits route to the editable field");
+
+  auto observer = std::make_shared<Observer>();
+  bar->delegate = observer;
+  field->insertText("м");
+  expect(bar->text().empty() && observer->changes == 0,
+         "editing veto blocks a text update and notification");
+  observer->allowEdits = true;
+  field->insertText("м");
+  bar->layoutIfNeeded();
+  expect(bar->text() == "м" && emptyWidth - field->frame().width() == 37,
+         "populated search reserves space for the clear accessory");
+  auto activeAccessory = [&] {
+    for (const auto &sibling : capsule->subviews())
+      if (auto control = std::dynamic_pointer_cast<UIControl>(sibling);
+          control && control != field && !control->isHidden())
+        return control;
+    return std::shared_ptr<UIControl>{};
+  };
+  auto clear = activeAccessory();
+  expect(clear && clear->bounds().width() == 37 &&
+             clear->subviews().front()->bounds().size == NXKit::NXSize{20, 20},
+         "clear glyph size and touch area stay independent");
+  clear->sendActions(UIControlEvent::primaryActionTriggered);
+  expect(bar->text().empty() && observer->changes == 2 &&
+             observer->lastRange.location == 0 && observer->lastRange.length == 2,
+         "clear dispatches one editing change and reports the full UTF-8 range");
+  bar->setEnabled(false);
+  field->insertText("ignored");
+  expect(bar->text().empty() && !field->isEnabled() && !bar->canBecomeFirstResponder(),
+         "disabling search prevents direct editing and focus");
+  bar->setEnabled(true);
+
+  bar->setSearchTextPositionAdjustment({2, -1});
+  bar->setPositionAdjustment({1, 2}, UISearchBarIcon::search);
+  bar->layoutIfNeeded();
+  expect(field->frame().minX() == 42 && field->frame().minY() == -1 &&
+             bar->positionAdjustmentForSearchBarIcon(UISearchBarIcon::search) == UIOffset{1, 2},
+         "position customization changes layout and round trips");
+  bar->setPrompt("Find");
+  bar->setScopeButtonTitles({"All", "Favorites"});
+  bar->setShowsScopeBar(true);
+  bar->setSelectedScopeButtonIndex(1);
+  bar->setSelectedScopeButtonIndex(5);
+  bar->setFrame({0, 0, 402, 145});
+  bar->layoutIfNeeded();
+  expect(bar->sizeThatFits({402, 200}).height == 145 &&
+             bar->selectedScopeButtonIndex() == 1 && bar->prompt() == "Find",
+         "prompt and scope are included in fitting size and invalid selection is ignored");
+  auto scopeHit = false;
+  for (const auto &subview : bar->subviews()) {
+    if (!std::dynamic_pointer_cast<UISegmentedControl>(subview))
+      continue;
+    auto target = bar->hitTest(subview->center(), nullptr);
+    while (target && target != subview)
+      target = target->superview().lock();
+    scopeHit = target == subview;
+  }
+  expect(scopeHit, "the scope control is reachable below the search field");
+
+  auto controller = new_shared<UISearchController>();
+  controller->searchBar()->setShowsCancelButton(false);
+  controller->searchBar()->setShowsScopeBar(false);
+  controller->setActive(true);
+  expect(!controller->automaticallyShowsCancelButton() && !controller->searchBar()->showsCancelButton() &&
+             !controller->automaticallyShowsScopeBar() && !controller->searchBar()->showsScopeBar(),
+         "explicit search chrome visibility opts out of controller management");
+}
+
 void segments() {
   auto control = new_shared<UISegmentedControl>(
       std::vector<std::string>{"Описание", "Главы", "Коментарии"});
@@ -589,11 +722,11 @@ void segments() {
   control->setSelectedSegmentIndex(0);
   expect(changes == 0,
          "programmatic segment selection does not send valueChanged");
-  auto segments = control->subviews();
   std::vector<std::shared_ptr<UIControl>> buttons;
-  for (auto view : segments)
-    if (auto button = std::dynamic_pointer_cast<UIControl>(view))
-      buttons.push_back(button);
+  for (const auto &row : control->subviews())
+    for (const auto &view : row->subviews())
+      if (auto button = std::dynamic_pointer_cast<UIControl>(view))
+        buttons.push_back(button);
   buttons[1]->performPrimaryAction();
   buttons[1]->performPrimaryAction();
   expect(changes == 1 && control->selectedSegmentIndex() == 1,
@@ -633,6 +766,7 @@ int main() {
   tree();
   sidebarLayout();
   search();
+  searchBarAppearanceAndDelegate();
   segments();
   labelStrategy();
   if (!failures)

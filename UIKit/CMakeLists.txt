@@ -1,4 +1,5 @@
 add_library(XITRIXUIKit
+        include/UIBarMetrics.h
         include/UIToolbar.h
         include/UIAlertController.h
         lib/UIAlertController.cpp
@@ -110,6 +111,12 @@ if (UIKIT_BUILD_TESTS)
     add_executable(UIKitCollectionListSearchTests tests/CollectionListSearchTests.cpp)
     target_link_libraries(UIKitCollectionListSearchTests PRIVATE Xitrix::UIKit)
     add_test(NAME UIKitCollectionListSearchTests COMMAND UIKitCollectionListSearchTests)
+    add_executable(UIKitActivityIndicatorTests tests/UIActivityIndicatorViewTests.cpp)
+    target_link_libraries(UIKitActivityIndicatorTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitActivityIndicatorTests COMMAND UIKitActivityIndicatorTests)
+    add_executable(UIKitSegmentedControlTests tests/SegmentedControlTests.cpp)
+    target_link_libraries(UIKitSegmentedControlTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitSegmentedControlTests COMMAND UIKitSegmentedControlTests)
     add_executable(NXKitButtonTests tests/UIButtonTests.cpp)
     target_link_libraries(NXKitButtonTests PRIVATE Xitrix::UIKit)
     add_test(NAME NXKitButtonTests COMMAND NXKitButtonTests)

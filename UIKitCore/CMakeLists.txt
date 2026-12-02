@@ -14,6 +14,7 @@ add_library(UIKitCore
         include/UIKeyInput.h
         include/UIPinchGestureRecognizer.h
         lib/UIPinchGestureRecognizer.cpp
+        include/UIOffset.h
         include/UIBarPosition.h
         include/UIFont.h
         include/NSLineBreakStrategy.h

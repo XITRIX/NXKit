@@ -2,17 +2,14 @@
 #include "UITabBarViewInternal.hpp"
 #include "TabSelectionMaterial.hpp"
 #include "BarItemAccess.hpp"
-#include "LayerCornerGeometry.hpp"
+#include "LensOutsideMask.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <unordered_set>
 #include <UITouch.h>
 #include <CADisplayLink.h>
-#include <CABasicAnimation.h>
 #include "include/core/SkCanvas.h"
-#include "include/core/SkPaint.h"
-#include "include/core/SkPathBuilder.h"
 using namespace NXKit;
 namespace {
 template<class Matrix> SkPoint mapLensPoint(const Matrix& matrix,NXPoint point) {
@@ -20,40 +17,6 @@ template<class Matrix> SkPoint mapLensPoint(const Matrix& matrix,NXPoint point) 
         return matrix.mapPoint(SkPoint::Make(point.x,point.y));
     else return matrix.mapXY(point.x,point.y);
 }
-SkMatrix lensToPlatter(const std::shared_ptr<LensView>& lens) {
-    const auto layer=lens->layer()->presentationOrSelf();
-    const auto size=layer->bounds().size;
-    const auto position=layer->position(),anchor=layer->anchorPoint();
-    auto matrix=CATransform3DMakeTranslation(position.x,position.y,0)
-        .concat(layer->transform()).toSkM44().asM33();
-    matrix.preTranslate(-size.width*anchor.x,-size.height*anchor.y);
-    matrix.preConcat(NXTransform3DMakeAffineTransform(lens->interactionTransform()).toSkM44().asM33());
-    return matrix;
-}
-// UIKit's lens punches the ordinary row out beneath its selected-content portal.
-// Keep that composition in the containing control, rather than hiding arbitrary
-// siblings inside the reusable LensView.
-class NormalRowMask final : public CALayer {
-public:
-    std::weak_ptr<LensView> lens;
-    NormalRowMask() = default;
-    explicit NormalRowMask(NormalRowMask* old): CALayer(old), lens(old->lens) {}
-    std::shared_ptr<CALayer> copy() override { return new_shared<NormalRowMask>(this); }
-    void draw(SkCanvas* canvas) override {
-        SkPathBuilder path;
-        path.setFillType(SkPathFillType::kEvenOdd);
-        path.addRect(SkRect::MakeWH(bounds().width(),bounds().height()));
-        if (auto view=lens.lock(); view && !view->isHidden()) {
-            const auto layer=view->layer()->presentationOrSelf();
-            const auto size=layer->bounds().size;
-            const auto matrix=lensToPlatter(view);
-            const auto silhouette=Internal::layerCornerPath(size,layer->cornerRadius(),layer->cornerCurve());
-            path.addPath(silhouette.makeTransform(matrix));
-        }
-        SkPaint paint; paint.setColor(SK_ColorWHITE); paint.setAntiAlias(true);
-        canvas->drawPath(path.detach(),paint);
-    }
-};
 // Preserve the entire contact lifetime without competing with tab controls or
 // the selection pan. Coordinates stay in the stationary platter's space.
 class LensContactObserver final : public UIGestureRecognizer {
@@ -147,7 +110,7 @@ void UITabBarView::observeTouch(UITouchPhase phase,const std::shared_ptr<UITouch
         _state->_dragStart=_state->_selected;
         const auto lensLayer=_state->_lens->layer()->presentationOrSelf();
         const auto lensSize=lensLayer->bounds().size;
-        const auto placement=lensToPlatter(_state->_lens);
+        const auto placement=Internal::lensToContainer(_state->_lens);
         const auto glassTransform=_state->_glass->interactionTransform();
         const auto inverseGlass=glassTransform.inverted();
         const auto surfacePoint=inverseGlass?point.applying(*inverseGlass):point;
@@ -214,19 +177,7 @@ void UITabBarView::animateSelectionPosition(float position) {
     const auto from=_state->_lens->layer()->presentationOrSelf()->position();
     UIView::animate(.6,0,static_cast<UIViewAnimationOptions>(UIViewAnimationOptions::allowUserInteraction|UIViewAnimationOptions::beginFromCurrentState),
         [this,position] { setSelectionPosition(position); });
-    auto movement=new_shared<CABasicAnimation>("position");
-    movement->duration=.6; movement->fromValue=from; movement->toValue=_state->_lens->layer()->position();
-    // Empirical fit to native UITabBar presentation positions, not Apple's
-    // private spring implementation. Small overshoot is intentional.
-    movement->timingFunction=new_shared<CAMediaTimingFunction>([](double fraction) {
-        if(fraction<=0) return 0.0;
-        if(fraction>=1) return 1.0;
-        constexpr double damping=.85,frequency=15.8;
-        const auto damped=std::sqrt(1-damping*damping);
-        const auto time=fraction*.6;
-        return 1-std::exp(-damping*frequency*time)*(std::cos(frequency*damped*time)+damping/damped*std::sin(frequency*damped*time));
-    });
-    _state->_lens->layer()->add(movement,"position");
+    _state->_lens->animateSelectionTravel(from);
 }
 void UITabBarView::beginLift() {
     _state->_minimumLiftRemaining=.2;
@@ -255,11 +206,10 @@ void UITabBarView::advanceLift(double seconds) {
         invalid=invalid||view->isHidden()||view->alpha()<.01f||!view->isUserInteractionEnabled();
     if(invalid) { setLifted(false); return; }
     _state->_minimumLiftRemaining=std::max(0.0,_state->_minimumLiftRemaining-seconds);
-    const auto layer=_state->_lens->layer();
-    const auto remaining=std::abs(layer->presentationOrSelf()->position().x-layer->position().x);
     // Native short taps hold the raised 111x70 lens through transit and
     // lower within about eight points of arrival, after at least 200ms.
-    if(_state->_trackingTouch.expired()&&!_state->_dragging&&_state->_minimumLiftRemaining==0&&remaining<=8)
+    if(_state->_trackingTouch.expired()&&!_state->_dragging&&_state->_minimumLiftRemaining==0&&
+       _state->_lens->selectionTravelHasSettled())
         setLifted(false,true);
     else CALayer::requestFramerate(120);
 }
@@ -340,7 +290,7 @@ void UITabBarView::installItems(std::vector<std::shared_ptr<UITabBarItem>> value
     _state->_position = float(_state->_selected);
     _state->_normal = new_shared<UIView>();
     _state->_glass->insertSubviewBelow(_state->_normal, _state->_lens);
-    auto mask = new_shared<NormalRowMask>(); mask->lens = _state->_lens;
+    auto mask = new_shared<Internal::LensOutsideMask>(_state->_lens);
     _state->_normal->setMask(new_shared<UIView>(NXRect{}, mask));
     _state->_selectedHost = new_shared<UIView>();
     _state->_selectedHost->setUserInteractionEnabled(false);

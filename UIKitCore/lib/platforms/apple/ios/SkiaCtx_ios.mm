@@ -316,6 +316,14 @@ NXKit::UIUserInterfaceStyle SkiaCtx_ios::getThemeMode() {
     }
 }
 
+NXKit::UIAccessibilityContrast SkiaCtx_ios::getAccessibilityContrast() {
+    auto uiWindow = currentWindow(window);
+    auto traits = uiWindow.rootViewController.traitCollection ?: uiWindow.traitCollection;
+    const bool high = traits ? traits.accessibilityContrast == UIAccessibilityContrastHigh
+                             : UIAccessibilityDarkerSystemColorsEnabled();
+    return high ? NXKit::UIAccessibilityContrast::high : NXKit::UIAccessibilityContrast::normal;
+}
+
 std::pair<NXKit::UIUserInterfaceSizeClass, NXKit::UIUserInterfaceSizeClass> SkiaCtx_ios::getSizeClasses() {
     auto uiWindow = currentWindow(window);
     if (uiWindow == nil) return SkiaCtx::getSizeClasses();
@@ -431,6 +439,7 @@ void SkiaCtx_ios::swapBuffers() {
     id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
     commandBuffer.label = @"Present";
     if (_rotationSampleTime > 0) {
+#if !TARGET_OS_SIMULATOR
         if (const auto presentations = _rotationPresentations) {
             ++presentations->pending;
             const auto retired = std::make_shared<std::atomic_flag>();
@@ -450,6 +459,7 @@ void SkiaCtx_ios::swapBuffers() {
                 if (completed.status == MTLCommandBufferStatusError) retire(0);
             }];
         }
+#endif
         _rotationHandoffTime = CACurrentMediaTime() + _windowGeometry->displayInterval();
         _previousPresentation = std::move(_lastPresentation);
     } else {

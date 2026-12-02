@@ -2,6 +2,7 @@
 #include <UIScrollEdgeElementContainerInteraction.h>
 
 #include <UIKitCore.h>
+#include <UIBarMetrics.h>
 #include <BackdropEffectView.h>
 #include <GlassContainerView.h>
 #include <LensView.h>

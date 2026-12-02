@@ -76,6 +76,9 @@ public:
     static UIColor tertiarySystemFill;
     static UIColor quaternarySystemFill;
 
+    // NXKit exposes this UIKit-private semantic color for custom controls.
+    static UIColor _controlForegroundColor;
+
     // Separator
     static UIColor separator;
     static UIColor opaqueSeparator;

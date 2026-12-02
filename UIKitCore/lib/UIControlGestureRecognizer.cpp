@@ -5,12 +5,22 @@
 #include <cmath>
 
 namespace NXKit {
+namespace {
+constexpr NXFloat dragRecognitionDistance = 10;
+}
+
 UIControlGestureRecognizer::UIControlGestureRecognizer(const std::weak_ptr<UIControl>& owner) : control(owner) {
     setCancelsTouchesInView(false);
 }
 bool UIControlGestureRecognizer::canBePreventedBy(const std::shared_ptr<UIGestureRecognizer>&) const {
     const auto owner=control.lock();
     return !owner || !owner->hasTrackingContact() || !owner->requiresExclusiveTouchTracking();
+}
+void UIControlGestureRecognizer::didChangeState() {
+    if (state() != UIGestureRecognizerState::began || !_capturesDrag || !_touchToTrack)
+        return;
+    if (const auto owner = control.lock())
+        owner->undelayedDragBegan(_contactOrigin, _touchToTrack->locationIn(owner));
 }
 void UIControlGestureRecognizer::claimContact() {
     // A delayed tap may be replayed after the raw gesture attempt has ended.
@@ -43,9 +53,23 @@ void UIControlGestureRecognizer::touchesBegan(std::vector<std::shared_ptr<UITouc
     _touchToTrack=touches.front();_contactOrigin=_touchToTrack->locationIn(owner);
     _inputEnded=false;_completedTouch.reset();_peakTravel={};++_contactGeneration;
     _capturesDrag=owner->capturesUndelayedDrag(_touchToTrack);
-    // Contact feedback is not UIControl tracking: UIKit's fluid slider starts
-    // lifting before a scroll view delivers its delayed touchesBegan.
+    // Fluid controls can start visual feedback before deferred responder admission.
     owner->contactFeedbackBegan(_touchToTrack,event);
+    if (_capturesDrag) {
+        if (const auto duration = owner->stationaryDragHoldDuration()) {
+            const auto weak = weak_from_base<UIControlGestureRecognizer>();
+            const auto holdGeneration = _contactGeneration;
+            DispatchQueue::main()->asyncAfter(*duration, [weak, holdGeneration] {
+                const auto self = weak.lock();
+                if (!self || self->_contactGeneration != holdGeneration || !self->_touchToTrack ||
+                    std::max(self->_peakTravel.x, self->_peakTravel.y) >= dragRecognitionDistance)
+                    return;
+                if (const auto owner = self->control.lock(); owner && owner->isActionDispatchAllowed() &&
+                    owner->capturesUndelayedDrag(self->_touchToTrack))
+                    self->claimContact();
+            });
+        }
+    }
 }
 void UIControlGestureRecognizer::touchesMoved(std::vector<std::shared_ptr<UITouch>> touches,std::shared_ptr<UIEvent>) {
     if(!_touchToTrack || std::find(touches.begin(),touches.end(),_touchToTrack)==touches.end())return;
@@ -54,7 +78,8 @@ void UIControlGestureRecognizer::touchesMoved(std::vector<std::shared_ptr<UITouc
     const auto travel=_touchToTrack->locationIn(owner)-_contactOrigin;
     _peakTravel={std::max(_peakTravel.x,std::abs(travel.x)),std::max(_peakTravel.y,std::abs(travel.y))};
     if(state()==UIGestureRecognizerState::possible && _capturesDrag) {
-        if(std::max(std::abs(travel.x),std::abs(travel.y))>=10)claimContact();
+        if(std::max(std::abs(travel.x),std::abs(travel.y)) >= dragRecognitionDistance &&
+           owner->shouldClaimUndelayedDrag(travel))claimContact();
     } else if(state()==UIGestureRecognizerState::began)setState(UIGestureRecognizerState::changed);
 }
 void UIControlGestureRecognizer::touchesEnded(std::vector<std::shared_ptr<UITouch>> touches,std::shared_ptr<UIEvent>) {

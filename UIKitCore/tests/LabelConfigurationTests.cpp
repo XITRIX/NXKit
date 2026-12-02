@@ -71,6 +71,11 @@ void values() {
     expect(rejects([&]{value.addAttributes({},100,1);}),"attributed ranges reject out of bounds");
     expect(rejects([&]{UITextAttributes a;a.fontSize=0;NSAttributedString invalid("bad",a);}),"attributed font sizes reject zero");
     expect(rejects([&]{UITextAttributes a;a.kern=std::numeric_limits<float>::quiet_NaN();NSAttributedString invalid("bad",a);}),"attributed metrics reject nonfinite values");
+    expect(rejects([&] {
+        UITextAttributes attributes;
+        attributes.shadow = UITextShadow{UIColor::red, {0, 0}, -1};
+        NSAttributedString invalid("bad", attributes);
+    }), "attributed shadows reject negative blur");
     auto symbol=UIImageSymbolConfiguration::configurationWithPointSize(25,UIImageSymbolWeight::bold,UIImageSymbolScale::small);
     auto combined=symbol.configurationByApplyingConfiguration(UIImageSymbolConfiguration::configurationWithWeight(UIImageSymbolWeight::light));
     expect(combined.pointSize()==25&&combined.weight()==UIImageSymbolWeight::light&&combined.scale()==UIImageSymbolScale::small,"symbol configuration merge retains unrelated metrics");
@@ -230,6 +235,24 @@ void attributedRaster() {
         label->setAttributedText(NSAttributedString("Theme",dynamic));pixels=raster(label);redPixels=bluePixels=0;
         for(int y=0;y<pixels.height();++y)for(int x=0;x<pixels.width();++x){const auto c=pixels.getColor(x,y);if(SkColorGetA(c)>100){redPixels+=SkColorGetR(c)>SkColorGetB(c)+80;bluePixels+=SkColorGetB(c)>SkColorGetR(c)+80;}}
         expect(dark?bluePixels>0&&redPixels==0:redPixels>0&&bluePixels==0,"dynamic attributed foreground resolves attached traits rather than ambient traits");
+        UITextAttributes shadow;
+        shadow.foregroundColor = UIColor::blue;
+        label->setAttributedText(NSAttributedString("Shadow", shadow));
+        const auto textSize = label->sizeThatFits({1000, 1000});
+        shadow.shadow = UITextShadow{UIColor::red, {16, 5}, 1};
+        label->setAttributedText(NSAttributedString("Shadow", shadow));
+        expect(label->sizeThatFits({1000, 1000}) == textSize, "shadows do not change typographic layout");
+        pixels = raster(label);
+        redPixels = 0;
+        bluePixels = 0;
+        for (int y = 0; y < pixels.height(); ++y) for (int x = 0; x < pixels.width(); ++x) {
+            const auto color = pixels.getColor(x, y);
+            if (SkColorGetA(color) > 100) {
+                redPixels += SkColorGetR(color) > SkColorGetB(color) + 80;
+                bluePixels += SkColorGetB(color) > SkColorGetR(color) + 80;
+            }
+        }
+        expect(redPixels > 10 && bluePixels > 10, "attributed shadows render under glyphs at each scale");
     }
     UITraitCollection::setCurrent(ambient);
 }

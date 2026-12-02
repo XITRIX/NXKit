@@ -22,6 +22,7 @@ public:
 //    float getScaleFactor() override;
     void swapBuffers() override;
     UIUserInterfaceStyle getThemeMode() override;
+    UIAccessibilityContrast getAccessibilityContrast() override;
     NXFloat getGlassTintAmount() override;
 
 protected:

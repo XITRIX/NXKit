@@ -868,7 +868,8 @@ bool UIScrollView::touchesShouldBegin(std::set<std::shared_ptr<UITouch>>, std::s
 }
 
 bool UIScrollView::touchesShouldCancelInContentView(std::shared_ptr<UIView> contentView) {
-    return !std::dynamic_pointer_cast<UIControl>(contentView);
+    const auto control = std::dynamic_pointer_cast<UIControl>(contentView);
+    return !control || control->allowsScrollViewCancellation();
 }
 
 void UIScrollView::setContentInset(UIEdgeInsets contentInset) {

@@ -1,45 +1,62 @@
 #pragma once
-#include <CADisplayLink.h>
-#include <Timer.h>
+
 #include <UIView.h>
-#include <array>
+#include <memory>
+#include <optional>
 
 namespace NXKit {
-enum class UIActivityIndicatorViewStyle { medium, large };
-/** Initial UIKit spinner: medium/large, semantic color and start/stop/hiding.
-    Reduced-motion/accessibility announcements remain unimplemented. */
+
+class CADisplayLink;
+
+enum class UIActivityIndicatorViewStyle {
+  whiteLarge = 0,
+  white = 1,
+  gray = 2,
+  medium = 100,
+  large = 101,
+};
+
 class UIActivityIndicatorView : public UIView {
 public:
   static std::shared_ptr<UIView> init() {
     return new_shared<UIActivityIndicatorView>();
   }
-  explicit UIActivityIndicatorView(UIActivityIndicatorViewStyle style =
-                                       UIActivityIndicatorViewStyle::medium);
-  UIActivityIndicatorViewStyle style() const { return _style; }
-  void setStyle(UIActivityIndicatorViewStyle);
-  bool applyXMLAttribute(const std::string &, const std::string &) override;
+
+  UIActivityIndicatorView();
+  explicit UIActivityIndicatorView(NXRect frame);
+  explicit UIActivityIndicatorView(UIActivityIndicatorViewStyle style);
+  ~UIActivityIndicatorView() override;
+
+  UIActivityIndicatorViewStyle activityIndicatorViewStyle() const { return _style; }
+  void setActivityIndicatorViewStyle(UIActivityIndicatorViewStyle style);
+
+  // Retain the original NXKit property names for existing callers.
+  UIActivityIndicatorViewStyle style() const { return activityIndicatorViewStyle(); }
+  void setStyle(UIActivityIndicatorViewStyle style) { setActivityIndicatorViewStyle(style); }
+
+  bool hidesWhenStopped() const { return _hidesWhenStopped; }
+  void setHidesWhenStopped(bool value);
+  UIColor color() const;
+  void setColor(std::optional<UIColor> color);
+
   void startAnimating();
   void stopAnimating();
-  bool isAnimating() const { return bool(_displayLink); }
-  bool hidesWhenStopped() const { return _hidesWhenStopped; }
-  void setHidesWhenStopped(bool value) {
-    _hidesWhenStopped = value;
-    setHidden(value && !isAnimating());
-  }
-  void setColor(UIColor value) {
-    _color = value;
-    setNeedsLayout();
-  }
-  UIColor color() const { return _color; }
+  bool isAnimating() const { return _animating; }
+
+  NXSize intrinsicContentSize() const;
   NXSize sizeThatFits(NXSize) override;
-  void layoutSubviews() override;
+  bool applyXMLAttribute(const std::string &name, const std::string &value) override;
+
+  void didMoveToSuperview() override;
 
 private:
-  UIActivityIndicatorViewStyle _style;
-  UIColor _color = UIColor::secondaryLabel;
+  void updateDisplayLink();
+
+  UIActivityIndicatorViewStyle _style = UIActivityIndicatorViewStyle::medium;
+  std::optional<UIColor> _color;
   bool _hidesWhenStopped = true;
-  std::array<std::shared_ptr<CALayer>, 12> _segments;
+  bool _animating = false;
   std::unique_ptr<CADisplayLink> _displayLink;
-  Timer _start;
 };
+
 } // namespace NXKit

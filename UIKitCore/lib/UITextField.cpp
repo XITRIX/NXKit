@@ -4,6 +4,34 @@
 #include <algorithm>
 #include <tools/IBTools.h>
 namespace NXKit {
+namespace {
+SDL_TextInputType inputType(UIKeyboardType type) {
+  switch (type) {
+  case UIKeyboardType::emailAddress:
+    return SDL_TEXTINPUT_TYPE_TEXT_EMAIL;
+  case UIKeyboardType::numberPad:
+  case UIKeyboardType::decimalPad:
+  case UIKeyboardType::phonePad:
+  case UIKeyboardType::asciiCapableNumberPad:
+    return SDL_TEXTINPUT_TYPE_NUMBER;
+  default:
+    return SDL_TEXTINPUT_TYPE_TEXT;
+  }
+}
+
+SDL_Capitalization inputCapitalization(UITextAutocapitalizationType type) {
+  switch (type) {
+  case UITextAutocapitalizationType::words:
+    return SDL_CAPITALIZE_WORDS;
+  case UITextAutocapitalizationType::sentences:
+    return SDL_CAPITALIZE_SENTENCES;
+  case UITextAutocapitalizationType::allCharacters:
+    return SDL_CAPITALIZE_LETTERS;
+  default:
+    return SDL_CAPITALIZE_NONE;
+  }
+}
+} // namespace
 UITextField::UITextField(NXRect frame)
     : UIControl(frame), _label(new_shared<UILabel>()),
       _caret(new_shared<UIView>()) {
@@ -56,13 +84,31 @@ void UITextField::scheduleCaretBlink(unsigned generation) {
     field->scheduleCaretBlink(generation);
   });
 }
+bool UITextField::startTextInput() {
+  if (!_window)
+    return false;
+  const auto properties = SDL_CreateProperties();
+  if (!properties)
+    return false;
+  bool configured = SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER, inputType(_keyboardType));
+  if (_autocapitalizationType)
+    configured = configured && SDL_SetNumberProperty(
+        properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, inputCapitalization(*_autocapitalizationType));
+  if (_autocorrectionType != UITextAutocorrectionType::default_)
+    configured = configured && SDL_SetBooleanProperty(
+        properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, _autocorrectionType == UITextAutocorrectionType::yes);
+  const bool started = configured && SDL_StartTextInputWithProperties(_window, properties);
+  SDL_DestroyProperties(properties);
+  return started;
+}
 bool UITextField::becomeFirstResponder() {
   if (isFirstResponder())
     return true;
   if (!UIResponder::becomeFirstResponder())
     return false;
   _window = SDL_GetKeyboardFocus();
-  if (!_window || !SDL_StartTextInput(_window)) {
+  if (!startTextInput()) {
+    _window = nullptr;
     UIResponder::resignFirstResponder();
     return false;
   }

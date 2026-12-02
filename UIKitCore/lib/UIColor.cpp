@@ -61,6 +61,13 @@ UIColor UIColor::secondarySystemFill = UIColorThemed(UIColor(0x29787880), UIColo
 UIColor UIColor::tertiarySystemFill = UIColorThemed(UIColor(0x1f787880), UIColor(0x3d787880), "tertiarySystemFill");
 UIColor UIColor::quaternarySystemFill = UIColorThemed(UIColor(0x14747480), UIColor(0x2e767680), "quaternarySystemFill");
 
+UIColor UIColor::_controlForegroundColor = UIColor([](auto traits) {
+    if (traits->userInterfaceStyle() != UIUserInterfaceStyle::dark)
+        return UIColor(255, 255, 255);
+    // UIKit's 30% and 38% opacity, rounded to the nearest 8-bit alpha.
+    return UIColor(235, 235, 245, traits->accessibilityContrast() == UIAccessibilityContrast::high ? 97 : 77);
+}, "_controlForegroundColor");
+
 // Standard content background
 UIColor UIColor::systemBackground = UIColor([](auto traits){if(traits->userInterfaceStyle()!=UIUserInterfaceStyle::dark)return UIColor(255,255,255);return traits->userInterfaceLevel()==UIUserInterfaceLevel::elevated?UIColor(28,28,30):UIColor(0,0,0);},"systemBackground");
 UIColor UIColor::secondarySystemBackground = UIColor([](auto traits){if(traits->userInterfaceStyle()!=UIUserInterfaceStyle::dark)return UIColor(242,242,242);return traits->userInterfaceLevel()==UIUserInterfaceLevel::elevated?UIColor(44,44,46):UIColor(28,28,30);},"secondarySystemBackground");
