@@ -10,6 +10,8 @@
 #include <optional>
 
 namespace NXKit {
+namespace Internal { class MenuPresentation; }
+class GlassContainerView;
 class UIMenu;
 class UIPointerStyle;
 class UIPointerEffect;
@@ -132,6 +134,8 @@ protected:
     void willDispatchControlEvents(UIControlEvent,const std::shared_ptr<UIEvent>&) override;
 private:
     friend class ButtonTestHarness;
+    friend class UINavigationBar;
+    friend class Internal::MenuPresentation;
     struct State;
     std::unique_ptr<State> _button;
     void initialize(std::optional<UIAction>);
@@ -143,8 +147,14 @@ private:
     void updatePointerAppearance();
     void advanceVisuals(double);
     void wakeVisuals();
-    void presentMenu();
-    void dismissMenu();
+    void presentMenu(const std::shared_ptr<UITouch>& source = nullptr);
+    void dismissMenu(bool animated = false);
+    void setMenuTitleLineLimit(std::optional<int> lines);
+    void setMenuImageColumnWidth(std::optional<NXFloat> width);
+    void setMenuPresentationAnchor(const std::shared_ptr<UIView>& anchor,
+                                   const std::shared_ptr<UIView>& sourceVisual,
+                                   const std::shared_ptr<UIView>& sharedGlass,
+                                   const std::shared_ptr<GlassContainerView>& glassContainer);
     void prepareMenuSelection();
     NXSize layoutContent(NXSize,bool);
 };

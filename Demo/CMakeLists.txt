@@ -39,6 +39,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         app/main.cpp
         app/SwitchShaderBake.cpp
         app/AppDelegate.cpp
+        MenuComparison/PortableMenuReference.cpp
         app/Screens/TestViewController/TestViewController.cpp
         app/Screens/YogaTestViewController/YogaTestViewController.cpp
         app/Screens/IBTestController/IBTestController.cpp

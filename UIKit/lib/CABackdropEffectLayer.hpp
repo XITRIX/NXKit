@@ -40,6 +40,14 @@ public:
 
     void setGlassInteraction(const Internal::GlassInteraction& interaction);
 
+    struct SurfaceTransition {
+        std::optional<NXRect> materialFrame;
+        NXFloat blur = 0;
+        NXFloat opacity = 1;
+        bool operator==(const SurfaceTransition&) const = default;
+    };
+    void setSurfaceTransition(std::optional<SurfaceTransition> transition);
+
 protected:
     NXAffineTransform renderingTransform() const override;
     NXFloat renderingOutset() const override { return _effect ? _effect->outputOutset() : 0; }
@@ -54,6 +62,8 @@ private:
     void setAppearanceObserver(std::function<void(std::optional<NXFloat>, NXSize)> observer);
     void setGlassMaterial(std::optional<UIGlassEffect> glass, std::shared_ptr<UITraitCollection> traits);
     void observeBackdrop(SkCanvas* context);
+    NXRect materialFrame() const;
+    NXPoint localGlassContact(NXRect frame) const;
     static sk_sp<SkRuntimeEffect> compile(const BackdropEffect& effect);
     static void validateUniforms(const BackdropEffect& effect, const SkRuntimeEffect& runtimeEffect);
     sk_sp<SkImageFilter> imageFilterForCurrentState(SkCanvas* canvas=nullptr);
@@ -81,10 +91,12 @@ private:
     NXFloat _cachedGlassShadowOpacity = 1;
     bool _cachedGlassHasExplicitShadow = false;
     NXFloat _cachedInteractionGlow = 0;
+    NXFloat _cachedInteractionSpread = 0;
     NXPoint _cachedInteractionLocation;
     // Shared by model and presentation copies, so concurrent app animations
     // continue to receive the live touch feedback.
     std::shared_ptr<Internal::GlassInteraction> _interaction;
+    std::optional<SurfaceTransition> _surfaceTransition;
     std::shared_ptr<AppearanceObservation> _appearanceObservation;
     std::optional<UIGlassEffect> _glassMaterial;
     std::shared_ptr<UITraitCollection> _glassTraits;

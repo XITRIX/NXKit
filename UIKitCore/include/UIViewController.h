@@ -102,6 +102,10 @@ public:
     virtual bool isModalInPresentation() const {return _modalInPresentation;}
     void setModalInPresentation(bool value) {_modalInPresentation=value;}
 
+    using Transition = UIViewControllerTransition;
+    [[nodiscard]] const std::optional<Transition>& preferredTransition() const { return _preferredTransition; }
+    void setPreferredTransition(std::optional<Transition> transition) { _preferredTransition = std::move(transition); }
+
     [[nodiscard]] UIModalTransitionStyle modalTransitionStyle() const {
         return _modalTransitionStyle;
     }
@@ -185,6 +189,7 @@ private:
     std::shared_ptr<UIViewControllerContextTransitioning> _activeTransitionContext;
     UIModalPresentationStyle _modalPresentationStyle = UIModalPresentationStyle::automatic;
     bool _modalInPresentation = false;
+    std::optional<Transition> _preferredTransition;
     UIModalTransitionStyle _modalTransitionStyle = UIModalTransitionStyle::coverVertical;
     bool _isBeingPresented = false;
     bool _isBeingDismissed = false;

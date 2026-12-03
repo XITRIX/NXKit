@@ -1,5 +1,8 @@
 #include <UIButton.h>
+#include <UIBarButtonItem.h>
 #include <UIScrollView.h>
+#include <UIPanGestureRecognizer.h>
+#include <UITapGestureRecognizer.h>
 #include <UIWindow.h>
 #include <UITouch.h>
 #include <UIEvent.h>
@@ -10,7 +13,14 @@
 #include <UIPress.h>
 #include <UIPressesEvent.h>
 #include <BackdropEffectView.h>
+#include <GlassContainerView.h>
+#include <UIGlassMorphTransition.h>
+#include <DispatchQueue.h>
+#include <UIDeferredMenuElement.h>
+#include <chrono>
+#include <thread>
 #include "../lib/CABackdropEffectLayer.hpp"
+#include "../lib/ForegroundBlurView.hpp"
 #include "RasterTestContext.hpp"
 #include <array>
 #include <cmath>
@@ -27,6 +37,11 @@
 
 using namespace NXKit;
 namespace NXKit {
+class DispatchQueueTestHarness {
+public:
+    static void drain() { DispatchQueue::main()->performAll(); }
+};
+
 // Match the app backend's system font rather than the font manager's unrelated
 // unnamed fallback. This matters for a true-density native gallery comparison.
 class ButtonRasterContext final:public SkiaCtx {
@@ -60,6 +75,12 @@ public:static Internal::GlassInteraction snapshot(const std::shared_ptr<UIButton
     return layer&&layer->_interaction?*layer->_interaction:Internal::GlassInteraction{};
 }
     static void advance(const std::shared_ptr<UIButton>& button,double seconds){if(const auto surface=std::dynamic_pointer_cast<BackdropEffectView>(button->subviews().front()))surface->_advanceInteraction(seconds);}
+    static void advance(const std::shared_ptr<BackdropEffectView>& surface, double seconds) {
+        surface->_advanceInteraction(seconds);
+    }
+    static NXRect materialFrame(const std::shared_ptr<UIView>& surface) {
+        return std::static_pointer_cast<CABackdropEffectLayer>(surface->layer())->materialFrame();
+    }
 };
 class ButtonTestHarness {
 public:
@@ -738,12 +759,66 @@ std::shared_ptr<UIButton> descendantButton(const std::shared_ptr<UIView>& view,c
     const auto children=view->subviews();for(auto child=children.rbegin();child!=children.rend();++child)if(const auto found=descendantButton(*child,title))return found;
     return nullptr;
 }
+std::shared_ptr<BackdropEffectView> menuMaterial(const std::shared_ptr<UIView>& overlay) {
+    for (const auto& sibling : overlay->subviews()) {
+        if (const auto backdrop = std::dynamic_pointer_cast<BackdropEffectView>(sibling)) return backdrop;
+        if (const auto group = std::dynamic_pointer_cast<GlassContainerView>(sibling))
+            return std::dynamic_pointer_cast<BackdropEffectView>(group->contentView()->subviews().back());
+    }
+    return nullptr;
+}
+
+void waitForMenu(const std::shared_ptr<UIWindow>& window) {
+    using namespace std::chrono_literals;
+    std::this_thread::sleep_for(560ms);
+    DispatchQueueTestHarness::drain();
+    window->drawAndLayoutTreeIfNeeded();
+}
+
+void menuValueSemantics() {
+    ++cases;
+    auto first = std::make_shared<UIAction>("First");
+    auto second = std::make_shared<UIAction>("Second");
+    auto mixed = std::make_shared<UIAction>("Mixed");
+    first->setState(UIMenuElementState::on);
+    second->setState(UIMenuElementState::on);
+    mixed->setState(UIMenuElementState::mixed);
+    const auto nested = UIMenu::menuWithTitle("Nested", {second, mixed});
+    const auto options = UIMenuOptions::displayInline | UIMenuOptions::displayAsPalette;
+    const auto menu = std::make_shared<UIMenu>("Root", "Subtitle", nullptr, UIMenuElement::ImageVisibility::hidden,
+                                               UIMenuNewItem, options, UIMenuElementSize::medium,
+                                               UIMenu::Children{first, nested});
+    UIMenuDisplayPreferences preferences;
+    preferences.setMaximumNumberOfTitleLines(2);
+    menu->setDisplayPreferences(preferences);
+    menu->setAccessibilityIdentifier("root-menu");
+    preferences.setMaximumNumberOfTitleLines(4);
+    expect(menu->selectedElements() == UIMenu::Children{first, second}, "menu enumerates nested on state in child order");
+    const auto replacement = menu->replacingChildren({mixed});
+    expect(replacement->identifier() == UIMenuNewItem && UIMenuNewScene == UIMenuNewItem &&
+           replacement->subtitle() == "Subtitle" && replacement->accessibilityIdentifier() == "root-menu" &&
+           replacement->preferredElementSize() == UIMenuElementSize::medium && replacement->options() == options &&
+           replacement->preferredImageVisibility() == UIMenuElement::ImageVisibility::hidden &&
+           replacement->displayPreferences()->maximumNumberOfTitleLines() == 2 &&
+           replacement->selectedElements().empty(), "replacing menu children preserves all menu metadata by value");
+    const auto copied = menu->copy();
+    expect(copied->selectedElements().size() == 2 && copied->selectedElements().front() != first &&
+           copied->children().back() != nested, "menu copy retains identifiers and snapshots nested action metadata");
+    expect(UIMenu::menuWithChildren({})->identifier() != UIMenu::menuWithChildren({})->identifier(),
+           "untagged menu factories assign distinct identifiers");
+    const auto item = std::make_shared<UIBarButtonItem>("Options", menu);
+    expect(item->menu() != menu && item->menu()->identifier() == menu->identifier() &&
+           item->menu()->selectedElements().front() != first, "navigation item owns an independent menu copy");
+}
+
 void menus() {
     ++cases;TouchFixture fixture(false,false);int primary=0,opened=0,choices=0;bool heldDuringAction=false;std::string titleDuringAction;
     fixture.button->setChangesSelectionAsPrimaryAction(true);fixture.button->setShowsMenuAsPrimaryAction(true);
     auto choice=std::make_shared<UIAction>("Choice A","button.menu.choice",[&](const UIAction& action){++choices;heldDuringAction=fixture.button->isHeld();titleDuringAction=fixture.button->currentTitle();expect(action.sender()==fixture.button,"menu action sender is the owning button");});
     auto disabled=std::make_shared<UIAction>("Disabled");disabled->setAttributes(UIMenuElementAttributes::disabled);
     auto hidden=std::make_shared<UIAction>("Hidden");hidden->setAttributes(UIMenuElementAttributes::hidden);
+    choice->setImage(UIImage::systemImageNamed("pencil"));
+    disabled->setImage(UIImage::systemImageNamed("doc.on.doc"));
     fixture.button->setMenu(UIMenu::menuWithTitle("Actions",{choice,disabled,hidden}));
     fixture.button->addAction(UIAction("Observe primary",[&]{++primary;}),UIControlEvent::primaryActionTriggered);
     fixture.button->addAction(UIAction("Observe menu",[&]{++opened;}),UIControlEvent::menuActionTriggered);
@@ -751,6 +826,13 @@ void menus() {
     expect(fixture.button->isHeld() && opened==1 && primary==0 && fixture.actions==0,"primary menu opens in held state and sends menuActionTriggered without primary action");
     const auto visible=descendantButton(fixture.window,"Choice A"),blocked=descendantButton(fixture.window,"Disabled");
     expect(visible && blocked && !blocked->isEnabled() && !descendantButton(fixture.window,"Hidden"),"menu presentation respects disabled and hidden action attributes");
+    waitForMenu(fixture.window);
+    if (visible && blocked && visible->currentImage() && blocked->currentImage()) {
+        expect(std::abs(visible->titleLabel()->frame().minX() - 79) < .1f &&
+               std::abs(blocked->titleLabel()->frame().minX() - 79) < .1f &&
+               std::abs(visible->titleLabel()->fontSize() - 17) < .1f,
+               "full menu rows align differently sized icons to the same title column at the native text size");
+    }
     if(visible){const auto point=visible->convertToView({visible->bounds().midX(),visible->bounds().midY()},fixture.window);auto touch=new_shared<UITouch>(30000,point,Timer());
         UIGestureRecognizerTestHarness::send(fixture.window,touch,UITouchPhase::began,point);UIGestureRecognizerTestHarness::send(fixture.window,touch,UITouchPhase::ended,point);}
     fixture.button->layoutIfNeeded();
@@ -778,6 +860,12 @@ void menus() {
     }
 }
 void persistentMenuCallbacks() {
+    const auto hasSelectionMark = [](const std::shared_ptr<UIButton>& row) {
+        return std::ranges::any_of(row->subviews(), [](const auto& view) {
+            const auto accessory = std::dynamic_pointer_cast<UIImageView>(view);
+            return accessory && accessory->image();
+        });
+    };
     const auto tap=[](TouchFixture& fixture,const std::shared_ptr<UIButton>& row){
         expect(row!=nullptr,"persistent menu exposes expected action row");if(!row)return;
         fixture.window->drawAndLayoutTreeIfNeeded();const auto point=row->convertToView({row->bounds().midX(),row->bounds().midY()},fixture.window);
@@ -790,30 +878,401 @@ void persistentMenuCallbacks() {
     for(int index=0;index<18;++index)elements.push_back(std::make_shared<UIAction>("Additional menu item "+std::to_string(index)));
     kept.button->setMenu(UIMenu::menuWithTitle("Persistent",std::move(elements)));kept.button->setShowsMenuAsPrimaryAction(true);
     kept.button->addAction(UIAction("Opened",[&]{++opened;}),UIControlEvent::menuActionTriggered);kept.button->performPrimaryAction();kept.window->drawAndLayoutTreeIfNeeded();
-    const auto row=descendantButton(kept.window,"Keep");const auto scroll=row?std::dynamic_pointer_cast<UIScrollView>(row->superview().lock()):nullptr;const auto overlay=scroll?scroll->superview().lock():nullptr;
+    const auto row=descendantButton(kept.window,"Keep");const auto scroll=row?std::dynamic_pointer_cast<UIScrollView>(row->superview().lock()):nullptr;const auto clip=scroll?scroll->superview().lock():nullptr;const auto overlay=clip?clip->superview().lock():nullptr;
     expect(row&&scroll&&overlay&&opened==1&&!row->currentImage(),"persistent menu begins with retained overlay/list/row and no off-state checkmark");
     expect(kept.button->isHeld()&&kept.button->isHighlighted()&&!GlassInteractionTestHarness::snapshot(kept.button).pressed,"menu highlight does not synthesize physical glass inflation");
     if(row&&scroll&&overlay){
+    waitForMenu(kept.window);
     if(scroll)scroll->setContentOffset({0,12},false);const auto offset=scroll?scroll->contentOffset():NXKit::NXPoint{};
     tap(kept,row);expect(keptCalls==1&&kept.button->isHeld()&&kept.button->isHighlighted()&&opened==1&&kept.actions==0,"kept selection remains held/highlighted without another open/primary event");
-    expect(descendantButton(kept.window,"Keep")==row&&row&&row->superview().lock()==scroll&&scroll&&scroll->superview().lock()==overlay&&overlay->superview().lock()==kept.window,"kept selection refreshes existing overlay/list/action identities");
+    expect(descendantButton(kept.window,"Keep")==row&&row&&row->superview().lock()==scroll&&scroll&&scroll->superview().lock()==clip&&clip->superview().lock()==overlay&&overlay->superview().lock()==kept.window,"kept selection refreshes existing overlay/list/action identities");
     const auto installed=std::dynamic_pointer_cast<UIAction>(kept.button->menu()->children().front());
-    expect(row&&row->currentImage()&&installed&&installed!=keep&&installed->state()==UIMenuElementState::on&&keep->state()==UIMenuElementState::off&&scroll&&scroll->contentOffset()==offset,"kept selection refreshes installed checkmark independently of original action while retaining scroll position");
-    tap(kept,row);expect(keptCalls==2&&kept.button->isHeld()&&kept.button->isHighlighted()&&opened==1&&descendantButton(kept.window,"Keep")==row&&!row->currentImage()&&scroll->contentOffset()==offset,"second kept callback clears checkmark without rebuilding presentation");
+    expect(row&&hasSelectionMark(row)&&installed&&installed!=keep&&installed->state()==UIMenuElementState::on&&keep->state()==UIMenuElementState::off&&scroll&&scroll->contentOffset()==offset,"kept selection refreshes installed checkmark independently of original action while retaining scroll position");
+    tap(kept,row);expect(keptCalls==2&&kept.button->isHeld()&&kept.button->isHighlighted()&&opened==1&&descendantButton(kept.window,"Keep")==row&&!hasSelectionMark(row)&&scroll->contentOffset()==offset,"second kept callback clears checkmark without rebuilding presentation");
     kept.button->setMenu(nullptr);expect(!kept.button->isHeld()&&!kept.button->isHighlighted()&&overlay->superview().expired(),"application can dismiss persistent menu and clear its highlight after repeated kept selections");
     }
     ++cases;TouchFixture dismissed(false,false);int dismissedCalls=0,dismissedOpens=0;
     auto dismiss=std::make_shared<UIAction>("Dismiss in callback","button.menu.dismiss",[&](const UIAction&){++dismissedCalls;expect(dismissed.button->isHeld()&&dismissed.button->isHighlighted()&&!dismissed.button->isTracking(),"dismissal callback begins in native held/highlighted state");dismissed.button->setMenu(nullptr);});dismiss->setAttributes(UIMenuElementAttributes::keepsMenuPresented);
     dismissed.button->setMenu(UIMenu::menuWithTitle("Dismiss",{dismiss}));dismissed.button->setShowsMenuAsPrimaryAction(true);dismissed.button->addAction(UIAction("Opened",[&]{++dismissedOpens;}),UIControlEvent::menuActionTriggered);
-    dismissed.button->performPrimaryAction();dismissed.window->drawAndLayoutTreeIfNeeded();tap(dismissed,descendantButton(dismissed.window,"Dismiss in callback"));
+    dismissed.button->performPrimaryAction();waitForMenu(dismissed.window);tap(dismissed,descendantButton(dismissed.window,"Dismiss in callback"));
     expect(dismissedCalls==1&&dismissedOpens==1&&!dismissed.button->menu()&&!dismissed.button->isHeld()&&!dismissed.button->isHighlighted()&&!descendantButton(dismissed.window,"Dismiss in callback"),"kept action respects callback dismissal and cannot restore stale menu");
     ++cases;TouchFixture replaced(false,false);int replacedCalls=0,replacedOpens=0;std::shared_ptr<UIView> callbackOverlay;
     const auto replacement=UIMenu::menuWithTitle("Replacement",{std::make_shared<UIAction>("New item")});
-    auto replace=std::make_shared<UIAction>("Replace in callback","button.menu.replace",[&](const UIAction&){++replacedCalls;expect(replaced.button->isHeld()&&replaced.button->isHighlighted()&&!replaced.button->isTracking(),"replacement callback begins in native held/highlighted state");replaced.button->setMenu(replacement);replaced.button->performPrimaryAction();replaced.window->drawAndLayoutTreeIfNeeded();const auto next=descendantButton(replaced.window,"New item");if(next)callbackOverlay=next->superview().lock()->superview().lock();});replace->setAttributes(UIMenuElementAttributes::keepsMenuPresented);
+    auto replace=std::make_shared<UIAction>("Replace in callback","button.menu.replace",[&](const UIAction&){++replacedCalls;expect(replaced.button->isHeld()&&replaced.button->isHighlighted()&&!replaced.button->isTracking(),"replacement callback begins in native held/highlighted state");replaced.button->setMenu(replacement);replaced.button->performPrimaryAction();replaced.window->drawAndLayoutTreeIfNeeded();const auto next=descendantButton(replaced.window,"New item");if(next)callbackOverlay=next->superview().lock()->superview().lock()->superview().lock();});replace->setAttributes(UIMenuElementAttributes::keepsMenuPresented);
     replaced.button->setMenu(UIMenu::menuWithTitle("Original",{replace}));replaced.button->setShowsMenuAsPrimaryAction(true);replaced.button->addAction(UIAction("Opened",[&]{++replacedOpens;}),UIControlEvent::menuActionTriggered);
-    replaced.button->performPrimaryAction();replaced.window->drawAndLayoutTreeIfNeeded();tap(replaced,descendantButton(replaced.window,"Replace in callback"));const auto next=descendantButton(replaced.window,"New item");
-    expect(replacedCalls==1&&replacedOpens==2&&replaced.button->isHeld()&&replaced.button->isHighlighted()&&next&&callbackOverlay&&next->superview().lock()->superview().lock()==callbackOverlay&&callbackOverlay->superview().lock()==replaced.window,"kept action respects callback replacement/opening without another dismiss/reopen cycle");
+    replaced.button->performPrimaryAction();waitForMenu(replaced.window);tap(replaced,descendantButton(replaced.window,"Replace in callback"));const auto next=descendantButton(replaced.window,"New item");
+    expect(replacedCalls==1&&replacedOpens==2&&replaced.button->isHeld()&&replaced.button->isHighlighted()&&next&&callbackOverlay&&next->superview().lock()->superview().lock()->superview().lock()==callbackOverlay&&callbackOverlay->superview().lock()==replaced.window,"kept action respects callback replacement/opening without another dismiss/reopen cycle");
     replaced.button->setMenu(nullptr);
+}
+
+void menuTouchTracking() {
+    ++cases;
+    TouchFixture fixture(false, false);
+    auto glass = UIButtonConfiguration::glassButtonConfiguration();
+    glass.setTitle("Source");
+    fixture.button->setConfiguration(glass);
+    auto first = std::make_shared<UIAction>("First");
+    auto disabled = std::make_shared<UIAction>("Disabled");
+    disabled->setAttributes(UIMenuElementAttributes::disabled);
+    std::vector<std::string> events;
+    auto last = std::make_shared<UIAction>("Last", [&] { events.push_back("action: Last"); });
+    for (const auto& item : {first, disabled, last}) {
+        item->setHighlightStateUpdateHandler([&](UIMenuElement& element, bool on) {
+            events.push_back(element.title() + (on ? " on" : " off"));
+        });
+    }
+    fixture.button->setShowsMenuAsPrimaryAction(true);
+    fixture.button->setMenu(UIMenu::menuWithChildren({first, disabled, last}));
+    auto center = [&](const std::shared_ptr<UIView>& view) {
+        return view->convertToView({view->bounds().midX(), view->bounds().midY()}, fixture.window);
+    };
+    auto send = [&](const auto& touch, UITouchPhase phase, NXKit::NXPoint location) {
+        UIGestureRecognizerTestHarness::send(fixture.window, touch, phase, location);
+        DispatchQueueTestHarness::drain();
+    };
+    auto drag = [&](NXKit::NXPoint start, NXKit::NXPoint finish) {
+        auto touch = new_shared<UITouch>(++TouchFixture::next, start, Timer());
+        send(touch, UITouchPhase::began, start);
+        send(touch, UITouchPhase::moved, finish);
+        send(touch, UITouchPhase::ended, finish);
+    };
+    fixture.button->performPrimaryAction();
+    waitForMenu(fixture.window);
+    auto firstRow = descendantButton(fixture.window, "First");
+    auto disabledRow = descendantButton(fixture.window, "Disabled");
+    auto lastRow = descendantButton(fixture.window, "Last");
+    if (!firstRow || !disabledRow || !lastRow) {
+        expect(false, "menu touch fixture exposes all three visible rows");
+        return;
+    }
+    drag(center(disabledRow), center(disabledRow));
+    expect(events.empty() && fixture.button->isHeld(), "disabled row ignores a tap and retains the menu");
+    const auto scroll = firstRow->superview().lock();
+    const auto foreground = scroll->superview().lock();
+    const auto overlay = foreground->superview().lock();
+    const auto material = menuMaterial(overlay);
+    expect(material && material->glassEffect()->isInteractive(), "menu has an interactive glass surface");
+    const auto start = center(firstRow);
+    const auto release = NXKit::NXPoint{10, 10};
+    const auto pan = new_shared<UITouch>(++TouchFixture::next, start, Timer());
+    send(pan, UITouchPhase::began, start);
+    if (material) {
+        GlassInteractionTestHarness::advance(material, .18);
+        expect(material->interactionTransform().isIdentity(),
+               "a stationary touch leaves the menu panel in place");
+    }
+    const auto pressed = material ? material->interactionTransform() : NXAffineTransform::identity;
+    send(pan, UITouchPhase::moved, release);
+    if (material) {
+        GlassInteractionTestHarness::advance(material, .18);
+        expect(material->interactionTransform() != pressed, "a menu pan pulls the glass toward the contact");
+        const auto foregroundLayer = std::static_pointer_cast<Internal::ForegroundBlurLayer>(foreground->layer());
+        expect(foregroundLayer->renderingTransform() == material->interactionTransform(),
+               "menu foreground and glass use the same interaction transform");
+    }
+    send(pan, UITouchPhase::ended, release);
+    if (material) {
+        GlassInteractionTestHarness::advance(material, 2);
+        expect(material->interactionTransform().isIdentity(), "releasing returns the menu glass to rest");
+    }
+    expect(events == std::vector<std::string>{"First on", "First off"} && fixture.button->isHeld(),
+           "releasing a row drag outside clears highlight and retains the menu");
+    events.clear();
+    const auto rowPan = new_shared<UITouch>(++TouchFixture::next, center(firstRow), Timer());
+    send(rowPan, UITouchPhase::began, center(firstRow));
+    const auto highlight = scroll->subviews().front()->layer();
+    const auto firstHighlight = highlight->position();
+    send(rowPan, UITouchPhase::moved, center(lastRow));
+    expect(highlight->position() != firstHighlight &&
+           highlight->presentationOrSelf()->position() != highlight->position(),
+           "moving to another row animates the existing highlight to its new frame");
+    const auto travel = highlight->position().y - firstHighlight.y;
+    highlight->animateAt(Timer(27));
+    const auto progress = (highlight->presentationOrSelf()->position().y - firstHighlight.y) / travel;
+    expect(progress > .35f && progress < .85f, "the menu highlight starts its row change with an ease-out curve");
+    send(rowPan, UITouchPhase::ended, center(lastRow));
+    expect(events == std::vector<std::string>{"First on", "First off", "Last on", "action: Last", "Last off"} &&
+           !fixture.button->isHeld(), "row drag moves highlight and dispatches the release row once");
+    waitForMenu(fixture.window);
+
+    events.clear();
+    const auto source = center(fixture.button);
+    auto contact = new_shared<UITouch>(++TouchFixture::next, source, Timer());
+    send(contact, UITouchPhase::began, source);
+    waitForMenu(fixture.window);
+    lastRow = descendantButton(fixture.window, "Last");
+    expect(lastRow && fixture.button->isHeld(), "touch-down on the source opens a menu with a live contact");
+    if (lastRow) {
+        const auto target = center(lastRow);
+        send(contact, UITouchPhase::moved, target);
+        send(contact, UITouchPhase::ended, target);
+        expect(std::ranges::count(events, "action: Last") == 1 && !fixture.button->isHeld(),
+               "the source touch can activate a menu row on release");
+    }
+}
+
+void menuOutsidePan() {
+    for (const bool cancelsResponder : {true, false}) {
+        ++cases;
+        TouchFixture fixture(true, false);
+        fixture.scroll->panGestureRecognizer()->setCancelsTouchesInView(cancelsResponder);
+        fixture.scroll->setDragSmoothingEnabled(false);
+        fixture.button->setShowsMenuAsPrimaryAction(true);
+        fixture.button->setMenu(UIMenu::menuWithChildren({std::make_shared<UIAction>("Menu row")}));
+
+        int activations = 0;
+        int taps = 0;
+        auto underneath = new_shared<UIButton>();
+        underneath->setFrame({25, 460, 110, 75});
+        underneath->addAction(UIAction("Activate", [&] { ++activations; }), UIControlEvent::primaryActionTriggered);
+        const auto tapRecognizer = new_shared<UITapGestureRecognizer>();
+        tapRecognizer->onStateChanged = [&](const auto& gesture) {
+            if (gesture->state() == UIGestureRecognizerState::ended) ++taps;
+        };
+        underneath->addGestureRecognizer(tapRecognizer);
+        fixture.scroll->addSubview(underneath);
+        const auto open = [&] {
+            fixture.button->performPrimaryAction();
+            waitForMenu(fixture.window);
+            expect(fixture.button->isHeld(), "the test menu is open");
+        };
+        const auto outside = underneath->convertToView({55, 37}, fixture.window);
+        expect(fixture.window->hitTest(outside, nullptr) == underneath,
+               "the test contact hits the underlying control with the menu closed");
+        const auto send = [&](const auto& touch, UITouchPhase phase, float dy, double time) {
+            UIGestureRecognizerTestHarness::send(fixture.window, touch, phase, outside + NXKit::NXPoint{0, dy}, time);
+            DispatchQueueTestHarness::drain();
+        };
+
+        open();
+        const auto tap = new_shared<UITouch>(++TouchFixture::next, outside, Timer());
+        send(tap, UITouchPhase::began, 0, 0);
+        expect(fixture.button->isHeld(), "touch-down outside leaves the menu open");
+        send(tap, UITouchPhase::ended, 0, .04);
+        expect(!fixture.button->isHeld() && activations == 0 && taps == 0 && fixture.scroll->contentOffset().y == 0,
+               "an outside tap dismisses the menu and is consumed before reaching the control or tap recognizer");
+        waitForMenu(fixture.window);
+
+        open();
+        const auto overlay = fixture.window->subviews().back();
+        const auto pan = new_shared<UITouch>(++TouchFixture::next, outside, Timer());
+        send(pan, UITouchPhase::began, 0, 1);
+        send(pan, UITouchPhase::moved, -4, 1.025);
+        expect(fixture.button->isHeld() && !fixture.scroll->isDragging(),
+               "movement below the scroll pan threshold keeps the menu open");
+        send(pan, UITouchPhase::moved, -28, 1.05);
+        expect(!fixture.button->isHeld() && fixture.scroll->isDragging() && overlay->window() == fixture.window,
+               "the underlying pan dismisses the menu on recognition and starts dragging during dismissal");
+        send(pan, UITouchPhase::moved, -45, 1.075);
+        send(pan, UITouchPhase::moved, -93, 1.10);
+        expect(fixture.scroll->contentOffset().y > 30 && activations == 0 && taps == 0,
+               "the same contact scrolls the view without activating the underlying control");
+        send(pan, UITouchPhase::ended, -93, 1.15);
+        expect(!fixture.scroll->isDragging() && activations == 0 && taps == 0,
+               "the forwarded pan ends normally and the outside control remains untouched");
+    }
+}
+
+void standaloneMenuForegroundAndMovingTarget() {
+    using namespace std::chrono_literals;
+    ++cases;
+    TouchFixture fixture(true, false);
+    auto configuration = UIButtonConfiguration::glassButtonConfiguration();
+    configuration.setIndicator(UIButtonConfigurationIndicator::none);
+    fixture.button->setConfiguration(configuration);
+    const auto ink = new_shared<UIView>(NXRect{0, 0, 8, 8});
+    ink->setBackgroundColor(UIColor(255, 0, 0));
+    fixture.button->setContentView(ink);
+    fixture.button->setContentHorizontalAlignment(UIControlContentHorizontalAlignment::center);
+    fixture.button->setContentVerticalAlignment(UIControlContentVerticalAlignment::center);
+    fixture.button->setShowsMenuAsPrimaryAction(true);
+    UIMenu::Children actions;
+    for (int i = 0; i < 7; ++i) actions.push_back(std::make_shared<UIAction>("Menu row " + std::to_string(i + 1)));
+    fixture.button->setMenu(UIMenu::menuWithChildren(std::move(actions)));
+    fixture.window->drawAndLayoutTreeIfNeeded();
+    fixture.button->layoutIfNeeded();
+    const auto surface = fixture.button->subviews().front();
+    const auto center = [&] { return surface->convertToView({surface->bounds().midX(), surface->bounds().midY()}, fixture.window); };
+    const auto marker = ink->convertToView({ink->bounds().midX(), ink->bounds().midY()}, fixture.window);
+    const auto start = center();
+    fixture.button->performPrimaryAction();
+    const auto overlay = fixture.window->subviews().back();
+    const auto material = menuMaterial(overlay);
+    expect(bool(material), "standalone button presents a glass menu");
+    if (!material) return;
+    const auto isSmallCircle = [&](NXRect frame, NXKit::NXPoint location) {
+        return frame.width() > 0 && frame.width() < surface->bounds().height() * .3f &&
+               std::abs(frame.width() - frame.height()) < .1f &&
+               std::abs(material->layer()->cornerRadius() - frame.width() * .5f) < .1f &&
+               std::abs(frame.midX() - location.x) < 1.f && std::abs(frame.midY() - location.y) < 1.f;
+    };
+    expect(isSmallCircle(material->frame(), start), "the opening pane starts as a small circle at the presenter center");
+    const auto seed = material->frame();
+    const auto initialMenuAlpha = material->layer()->opacity();
+
+    // Expose the hidden seed for this raster check and make its backdrop
+    // opaque so ink rendered in the old source pass cannot remain visible.
+    material->layer()->setOpacity(1);
+    auto glass = *material->glassEffect();
+    glass.setTintColor(UIColor::white);
+    glass.setTintOpacity(1);
+    material->setEffect(glass);
+    const auto buffer = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1080, 1800));
+    auto* canvas = buffer->getCanvas();
+    canvas->clear(SK_ColorWHITE);
+    canvas->scale(3, 3);
+    fixture.window->layer()->presentationOrSelf()->skiaRender(canvas);
+    SkBitmap pixel;
+    pixel.allocN32Pixels(1, 1);
+    const auto inkVisible = buffer->readPixels(pixel, int(marker.x * 3), int(marker.y * 3));
+    const auto color = inkVisible ? pixel.getColor(0, 0) : SK_ColorTRANSPARENT;
+    expect(material->frame().contains(marker) && SkColorGetR(color) > 200 && SkColorGetG(color) < 70,
+           "the standalone button artwork draws over the transitioning menu material (" +
+           std::to_string(marker.x) + ", " + std::to_string(marker.y) + " pixel " + std::to_string(color) + ")");
+    const auto sampleX = int((start.x + material->frame().width() * .38f) * 3);
+    const auto sampleY = int(start.y * 3);
+    const auto sampledInk = buffer->readPixels(pixel, sampleX, sampleY);
+    const auto withInk = pixel.getColor(0, 0);
+    ink->setHidden(true);
+    canvas->clear(SK_ColorWHITE);
+    fixture.window->layer()->presentationOrSelf()->skiaRender(canvas);
+    expect(sampledInk && buffer->readPixels(pixel, sampleX, sampleY) && pixel.getColor(0, 0) == withInk,
+           "toggling the button artwork leaves the adjacent menu glass sample unchanged");
+    ink->setHidden(false);
+    material->layer()->setOpacity(initialMenuAlpha);
+
+    std::this_thread::sleep_for(40ms);
+    DispatchQueueTestHarness::drain();
+    const auto pulled = GlassInteractionTestHarness::materialFrame(surface);
+    expect(pulled.width() < surface->bounds().width() && pulled.height() < surface->bounds().height() &&
+           material->frame().width() > seed.width() && material->frame().height() > seed.height() &&
+           material->layer()->opacity() > 0 && fixture.button->layer()->opacity() > 0 &&
+           (pulled.midY() - surface->bounds().midY()) * (material->frame().midY() - start.y) > 0,
+           "both visible glass members move on the opening frame, with the pane growing as the source shrinks");
+
+    waitForMenu(fixture.window);
+    const NXKit::NXPoint outside{20, 510};
+    const auto tap = new_shared<UITouch>(++TouchFixture::next, outside, Timer());
+    UIGestureRecognizerTestHarness::send(fixture.window, tap, UITouchPhase::began, outside, 2);
+    UIGestureRecognizerTestHarness::send(fixture.window, tap, UITouchPhase::ended, outside, 2.04);
+    DispatchQueueTestHarness::drain();
+    expect(!fixture.button->isHeld() && overlay->window() == fixture.window, "the outside tap starts the collapse");
+    fixture.scroll->setContentOffset({0, 65}, false);
+    std::this_thread::sleep_for(130ms);
+    DispatchQueueTestHarness::drain();
+    const auto returning = GlassInteractionTestHarness::materialFrame(surface);
+    expect(returning.width() > seed.width() && returning.width() < surface->bounds().width() &&
+           (returning.midY() - surface->bounds().midY()) * (material->frame().midY() - center().y) > 0,
+           "the source glass grows back from the direction of the returning pane");
+    std::this_thread::sleep_for(75ms);
+    DispatchQueueTestHarness::drain();
+    const auto oval = material->frame();
+    expect(oval.height() > oval.width() * 1.3f && material->layer()->opacity() > .2f &&
+           GlassInteractionTestHarness::materialFrame(surface).width() > returning.width(),
+           "the visible end of dismissal is elongated while the presenter continues growing");
+    std::this_thread::sleep_for(105ms);
+    DispatchQueueTestHarness::drain();
+    const auto destination = center();
+    const auto closingFrame = material->frame();
+    expect(overlay->window() == fixture.window && start.y - destination.y > 30 &&
+           isSmallCircle(closingFrame, destination) && material->layer()->opacity() == 0,
+           "the pane reaches its hidden endpoint at the scrolled presenter's current center (" +
+           std::to_string(closingFrame.midX()) + ", " + std::to_string(closingFrame.midY()) + ", " +
+           std::to_string(closingFrame.width()) + "x" + std::to_string(closingFrame.height()) +
+           " toward " + std::to_string(destination.x) + ", " + std::to_string(destination.y) +
+           " from " + std::to_string(start.y) + ")");
+    waitForMenu(fixture.window);
+    expect(GlassInteractionTestHarness::materialFrame(surface) == NXRect{{}, surface->bounds().size},
+           "dismissal restores the full source glass outline");
+}
+
+void glassBackedControllerTransition() {
+    using namespace std::chrono_literals;
+    ++cases;
+    TouchFixture fixture(false, false);
+    fixture.button->setConfiguration(UIButtonConfiguration::glassButtonConfiguration());
+    const auto panel = new_shared<BackdropEffectView>(UIGlassEffect());
+    panel->setFrame({105, 235, 230, 265});
+    panel->layer()->setCornerRadius(28);
+    const auto ink = new_shared<UIView>(NXRect{20, 20, 70, 38});
+    ink->layer()->setOpacity(.65f);
+    panel->addSubview(ink);
+    fixture.window->addSubview(panel);
+    fixture.window->drawAndLayoutTreeIfNeeded();
+    const auto source = fixture.button->subviews().front();
+    const auto sourceLayer = std::static_pointer_cast<CABackdropEffectLayer>(source->layer());
+    const auto panelLayer = std::static_pointer_cast<CABackdropEffectLayer>(panel->layer());
+    const auto restingFrame = panel->frame();
+    const auto run = [&](bool presenting) {
+        const auto completed = std::make_shared<bool>(false);
+        expect(UIGlassMorphTransition::animate(fixture.button, panel, presenting,
+            [completed](bool finished) { *completed = finished; }), "an attached glass button can morph into a compact panel");
+        const auto group = std::dynamic_pointer_cast<GlassContainerView>(fixture.window->subviews().at(1));
+        expect(group && group->contentView()->subviews().size() == 2 &&
+               !sourceLayer->backdropOpacity() && !panelLayer->backdropOpacity(),
+               "the transition composites both temporary materials together and suppresses both original backdrops");
+        if (group && group->contentView()->subviews().size() == 2) {
+            const auto glass = group->contentView()->subviews();
+            const auto initialSource = glass.front()->frame();
+            const auto initialPanel = glass.back()->frame();
+            std::this_thread::sleep_for(125ms);
+            DispatchQueueTestHarness::drain();
+            expect(presenting ? glass.front()->frame().width() < initialSource.width() &&
+                                glass.back()->frame().height() > initialPanel.height()
+                              : glass.front()->frame().width() > initialSource.width() &&
+                                glass.back()->frame().height() < initialPanel.height(),
+                   "both glass members change size together during opening and dismissal");
+        }
+        waitForMenu(fixture.window);
+        expect(*completed && fixture.window->subviews().size() == 2 && panel->frame() == restingFrame &&
+               sourceLayer->backdropOpacity() == 1 && panelLayer->backdropOpacity() == 1 &&
+               ink->layer()->opacity() == .65f && panelLayer->cornerRadius() == 28,
+               "completion restores the attached views and removes the temporary material group");
+    };
+    run(true);
+    run(false);
+}
+
+void deferredMenus() {
+    ++cases;
+    for (const bool cached : {true, false}) {
+        TouchFixture fixture(false, false);
+        UIDeferredMenuElement::Completion completion;
+        int requests = 0;
+        auto provider = [&](auto callback) { ++requests; completion = std::move(callback); };
+        auto deferred = cached ? UIDeferredMenuElement::elementWithProvider(provider)
+                               : UIDeferredMenuElement::elementWithUncachedProvider(provider);
+        auto menu = UIMenu::menuWithChildren({deferred});
+        fixture.button->setShowsMenuAsPrimaryAction(true);
+        fixture.button->setMenu(menu);
+        fixture.button->performPrimaryAction();
+        fixture.window->drawAndLayoutTreeIfNeeded();
+        const auto loading = descendantButton(fixture.window, "Loading…");
+        expect(requests == 1 && loading && !loading->isEnabled(), "deferred-only menu opens with a disabled loading element");
+
+        fixture.button->setMenu(menu);
+        fixture.button->performPrimaryAction();
+        expect(requests == (cached ? 1 : 2), "cached in-flight providers coalesce across copies and uncached providers rerun");
+        if (!completion) return;
+        completion({std::make_shared<UIAction>("Resolved")});
+        completion({std::make_shared<UIAction>("Duplicate completion")});
+        DispatchQueueTestHarness::drain();
+        DispatchQueueTestHarness::drain();
+        fixture.window->drawAndLayoutTreeIfNeeded();
+        expect(descendantButton(fixture.window, "Resolved") && !descendantButton(fixture.window, "Loading…") &&
+               !descendantButton(fixture.window, "Duplicate completion"),
+               "asynchronous completion replaces the placeholder once in the current presentation");
+
+        fixture.button->setMenu(menu);
+        fixture.button->performPrimaryAction();
+        fixture.window->drawAndLayoutTreeIfNeeded();
+        expect(requests == (cached ? 1 : 3) && bool(descendantButton(fixture.window, "Resolved")) == cached,
+               "only cached deferred menus retain completed elements on reopen");
+        fixture.button->setMenu(nullptr);
+        if (!cached) completion({});
+        DispatchQueueTestHarness::drain();
+        expect(!fixture.button->isHeld(), "a late deferred completion cannot reopen a dismissed menu");
+    }
 }
 void routedPointer() {
     ++cases;TouchFixture fixture;const auto point=fixture.point();
@@ -887,4 +1346,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menus();persistentMenuCallbacks();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuValueSemantics();menus();persistentMenuCallbacks();menuTouchTracking();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

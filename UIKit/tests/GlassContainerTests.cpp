@@ -4,6 +4,7 @@
 #include <CABasicAnimation.h>
 #include "CABackdropEffectLayer.hpp"
 #include "CAGlassContainerLayer.hpp"
+#include "ForegroundBlurView.hpp"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkSurface.h"
 #include <cmath>
@@ -79,6 +80,244 @@ void testDisconnectedFilterRegions() {
     const auto reachable=capture();
     expect(reachable.size()==1,"large explicit sampling reach conservatively keeps a common backdrop pass");
 }
+void testIsolatedMaterialPair() {
+    UIGlassContainerEffect effect;
+    effect.setSpacing(20);
+    const auto container = new_shared<GlassContainerView>(effect);
+    container->setFrame({0, 0, 320, 180});
+    const auto source = item({50, 50, 60, 60});
+    const auto moving = item({114, 50, 60, 60});
+    const auto neighbor = item({178, 50, 60, 60});
+    auto content = container->contentView();
+    content->addSubview(source);
+    content->addSubview(neighbor);
+    content->addSubview(moving);
+    const auto layer = std::static_pointer_cast<CAGlassContainerLayer>(container->layer());
+
+    layer->isolateMaterialPair(source->layer(), moving->layer());
+    auto pixels = render(container);
+    expect(red(pixels, 112, 80) > 240 && red(pixels, 176, 80) == 0,
+           "the isolated source and moving glasses join without pulling in the adjacent capsule");
+    expect(red(pixels, 208, 80) > 240, "the unrelated capsule still draws its material");
+    layer->clearIsolatedMaterialPair(moving->layer());
+    expect(red(render(container), 176, 80) > 240, "clearing the temporary pair restores ordinary group blending");
+
+    effect.setSpacing(12);
+    container->setEffect(effect);
+    moving->setFrame({118, 50, 60, 60});
+    neighbor->setFrame({186, 50, 60, 60});
+    layer->isolateMaterialPair(source->layer(), moving->layer());
+    expect(red(render(container), 114, 80) == 0, "ordinary spacing leaves the wider gap empty");
+    layer->isolateMaterialPair(source->layer(), moving->layer(), 8);
+    pixels = render(container);
+    expect(red(pixels, 114, 80) > 240 && red(pixels, 182, 80) == 0,
+           "increased pair spacing bridges the wider gap without merging the neighbor");
+    layer->clearIsolatedMaterialPair(moving->layer());
+    expect(red(render(container), 114, 80) == 0, "removing the pair also removes its extra spacing");
+}
+
+void testOverlayPairKeepsSourceInkAboveGlass() {
+    class PairPass final : public CALayer {
+    public:
+        std::shared_ptr<CAGlassContainerLayer> group;
+        void draw(SkCanvas* canvas) override { group->drawIsolatedMaterialPair(canvas); }
+    };
+
+    const auto root = new_shared<UIView>(NXRect{0, 0, 320, 180});
+    const auto container = new_shared<GlassContainerView>();
+    container->setFrame(root->bounds());
+    root->addSubview(container);
+    const auto source = item({60, 35, 100, 44});
+    const auto moving = item({105, 50, 100, 100});
+    container->contentView()->addSubview(source);
+    container->contentView()->addSubview(moving);
+    const auto ink = new_shared<UIView>(NXRect{34, 15, 8, 14});
+    ink->setBackgroundColor(UIColor(255, 0, 0));
+    source->addSubview(ink);
+
+    const auto pass = new_shared<PairPass>();
+    pass->group = std::static_pointer_cast<CAGlassContainerLayer>(container->layer());
+    root->addSubview(new_shared<UIView>(root->bounds(), pass));
+
+    constexpr int scale = 3;
+    const auto inkColor = [&](const SkBitmap& pixels) { return pixels.getColor(98 * scale, 57 * scale); };
+    expect(inkColor(render(root, scale)) == SK_ColorRED, "the source symbol is visible in the ordinary glass stack");
+    pass->group->isolateMaterialPair(source->layer(), moving->layer(), 8, true);
+    const auto paired = render(root, scale);
+    expect(inkColor(paired) == SK_ColorRED, "the navigation symbol is drawn after the late menu glass pass");
+    expect(SkColorGetG(paired.getColor(155 * scale, 110 * scale)) > 240,
+           "the moving glass still draws in the late menu glass pass");
+
+    UIGlassEffect translucent;
+    translucent.setTintOpacity(.12f);
+    translucent.setFrostRadius(8);
+    source->setEffect(translucent);
+    moving->setEffect(translucent);
+    const auto withInk = render(root, scale);
+    ink->setHidden(true);
+    const auto withoutInk = render(root, scale);
+    bool leakedInk = false;
+    for (int y = 30 * scale; y < 150 * scale && !leakedInk; ++y) {
+        for (int x = 60 * scale; x < 205 * scale; ++x) {
+            if (x >= 93 * scale && x < 103 * scale && y >= 49 * scale && y < 65 * scale) continue;
+            if (withInk.getColor(x, y) != withoutInk.getColor(x, y)) {
+                leakedInk = true;
+                break;
+            }
+        }
+    }
+    expect(inkColor(withInk) == SK_ColorRED && !leakedInk, "the optical pass does not pick up a second sample of the source symbol");
+    ink->setHidden(false);
+    moving->layer()->setOpacity(0);
+    expect(inkColor(render(root, scale)) == SK_ColorRED, "the source still draws normally when the returning pane fades out");
+}
+
+void testForegroundRefraction() {
+    const auto foreground = new_shared<Internal::ForegroundBlurView>();
+    foreground->setFrame({10, 10, 120, 100});
+    foreground->setClipsToBounds(true);
+    foreground->layer()->setCornerRadius(22);
+    const auto symbol = new_shared<UIView>(NXRect{17, 40, 3, 20});
+    symbol->setBackgroundColor(UIColor(240, 24, 10));
+    foreground->addSubview(symbol);
+    const auto center = new_shared<UIView>(NXRect{59, 40, 12, 20});
+    center->setBackgroundColor(UIColor(10, 240, 24));
+    foreground->addSubview(center);
+
+    for (int scale : {1, 2, 3}) {
+        const auto plain = render(foreground, scale);
+        foreground->setGlassRefraction(30, 30);
+        const auto refracted = render(foreground, scale);
+        expect(red(plain, 16, 60, scale) == 0 && red(refracted, 16, 60, scale) > 10,
+               "the near shoulder reflects a sample of the live foreground at each display scale");
+        expect(red(plain, 29, 60, scale) > 200 && red(refracted, 29, 60, scale) == 0,
+               "lensing remaps the original glyph instead of leaving a sharp duplicate");
+        expect(refracted.getColor(75 * scale, 60 * scale) == plain.getColor(75 * scale, 60 * scale),
+               "foreground past the shoulder retains its original color and position");
+        expect(red(refracted, 9, 60, scale) == 0, "reflection stays inside the panel clip");
+        foreground->setGlassRefraction(0, 0);
+        expect(render(foreground, scale).getColor(16 * scale, 60 * scale) == plain.getColor(16 * scale, 60 * scale),
+               "settled glass removes the reflected foreground");
+    }
+}
+
+void testForegroundRefractionPreservesDevicePixels() {
+    for (const int scale : {2, 3}) {
+        const auto foreground = new_shared<Internal::ForegroundBlurView>();
+        foreground->setFrame({10, 10, 120, 100});
+        for (int column = 0; column < 12; column += 2) {
+            const auto ink = new_shared<UIView>(NXRect{60 + float(column) / scale, 40, 1.f / scale, 20});
+            ink->setBackgroundColor(UIColor::white);
+            foreground->addSubview(ink);
+        }
+        const auto plain = render(foreground, scale);
+        foreground->setGlassRefraction(24, 12);
+        const auto refracted = render(foreground, scale);
+        for (int column = 0; column < 12; ++column) {
+            const int x = 70 * scale + column;
+            const int y = 60 * scale;
+            const auto original = plain.getColor(x, y);
+            expect(SkColorGetR(original) == (column % 2 == 0 ? 255 : 0),
+                   "the foreground reference resolves alternating device pixels");
+            expect(refracted.getColor(x, y) == original,
+                   "active refraction preserves device-pixel detail away from its shoulder");
+        }
+    }
+}
+
+void testFadingMaterialOverlap() {
+    const auto container = new_shared<GlassContainerView>();
+    container->setFrame({0, 0, 320, 180});
+    const auto source = item({40, 60, 130, 44});
+    const auto moving = item({87, 61, 44, 55});
+    const auto content = container->contentView();
+    content->addSubview(source);
+    content->addSubview(moving);
+    moving->layer()->setOpacity(.06f);
+    for (int count : {2, 4}) {
+        if (count == 4) {
+            content->addSubview(item({201, 60, 44, 44}));
+            content->addSubview(item({260, 60, 44, 44}));
+        }
+        const auto pixels = render(container);
+        expect(red(pixels, 109, 80) >= 250 && red(pixels, 66, 80) >= 250,
+               "a fading glass keeps the opaque glass visible through the overlap");
+        const auto exposedBubble = red(pixels, 109, 111);
+        expect(exposedBubble > 0 && exposedBubble < 28, "the exposed bubble still follows its own opacity");
+    }
+}
+
+void testCroppedGlassForeground() {
+    const auto platter = item({50, 50, 120, 44});
+    const auto centerGlyph = new_shared<UIView>(NXRect{52, 17, 16, 10});
+    centerGlyph->setBackgroundColor(UIColor::black);
+    platter->addSubview(centerGlyph);
+    const auto outerGlyph = new_shared<UIView>(NXRect{99, 17, 12, 10});
+    outerGlyph->setBackgroundColor(UIColor::red);
+    platter->addSubview(outerGlyph);
+    const auto layer = std::static_pointer_cast<CABackdropEffectLayer>(platter->layer());
+
+    const auto rest = render(platter);
+    auto glyphWidth = [](const SkBitmap& bitmap) {
+        int width = 0;
+        for (int x = 98; x < 126; ++x) width += red(bitmap, x, 72) < 64;
+        return width;
+    };
+    const NXRect narrowFrame{37, 0, 60, 44};
+    layer->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{.materialFrame = narrowFrame});
+    const auto cropped = render(platter);
+    expect(glyphWidth(rest) == 16 && glyphWidth(cropped) == 16,
+           "the glass crop preserves the center glyph's width and screen position");
+    const auto croppedEdge = cropped.getColor(140 * 2, 72 * 2);
+    expect(SkColorGetG(croppedEdge) > 240 && SkColorGetB(croppedEdge) > 240,
+           "the glass crop excludes an outer glyph instead of squeezing it into view");
+    layer->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{
+        .materialFrame = narrowFrame,
+        .blur = 2.5f,
+    });
+    const auto blurred = red(render(platter), 103, 72);
+    expect(blurred > 30 && blurred < 200, "the glass crop softens the foreground ink");
+    layer->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{
+        .materialFrame = narrowFrame,
+        .opacity = .25f,
+    });
+    const auto fadingInk = render(platter);
+    expect(red(fadingInk, 110, 72) > 180 && red(fadingInk, 110, 72) < 205,
+           "foreground opacity fades the ink independently");
+    for (int y = 44; y < 62; ++y) {
+        expect(fadingInk.getColor(110 * 2, y * 2) == cropped.getColor(110 * 2, y * 2),
+               "foreground opacity leaves the glass body and rim at full strength");
+    }
+
+    layer->setSurfaceTransition(std::nullopt);
+    expect(glyphWidth(render(platter)) == glyphWidth(rest), "the resting glass restores its ordinary foreground");
+}
+
+void testResizedGlassCap() {
+    const auto carrier = item({50, 50, 120, 44});
+    const auto narrow = item({87, 50, 60, 44});
+    std::static_pointer_cast<CABackdropEffectLayer>(carrier->layer())->setSurfaceTransition(
+        CABackdropEffectLayer::SurfaceTransition{.materialFrame = NXRect{37, 0, 60, 44}});
+    const auto checkCap = [](const SkBitmap& actual, const SkBitmap& expected) {
+        int maxDifference = 0;
+        for (int y = 46; y < 72; ++y) {
+            for (int x = 81; x < 152; ++x) {
+                maxDifference = std::max(maxDifference, std::abs(red(actual, x, y) - red(expected, x, y)));
+            }
+        }
+        expect(maxDifference <= 2, "the resized carrier has the same corners as a naturally narrow capsule");
+    };
+    checkCap(render(carrier), render(narrow));
+    const auto groupWithCap = [](const std::shared_ptr<UIView>& cap) {
+        auto group = new_shared<GlassContainerView>();
+        group->setFrame({0, 0, 320, 180});
+        group->contentView()->addSubview(cap);
+        group->contentView()->addSubview(item({70, 77, 104, 85}));
+        return group;
+    };
+    checkCap(render(groupWithCap(carrier)), render(groupWithCap(narrow)));
+}
+
 void testBehavior() {
     UIGlassContainerEffect effect;
     expect(effect.spacing() == 0, "spacing defaults to UIKit's observed zero");
@@ -330,6 +569,41 @@ void testPressMaterialResponse() {
             : "regular neutral/tint press overlays match native held-minus-settled opacity in both themes");
     }
 }
+void testContactLightingSpread() {
+    const auto root = new_shared<TraitRoot>(true);
+    root->setBackgroundColor(UIColor(24, 24, 24));
+    const auto panel = item({45, 28, 230, 124}, UIGlassEffect());
+    panel->layer()->setCornerRadius(24);
+    root->addSubview(panel);
+    const auto glass = std::static_pointer_cast<CABackdropEffectLayer>(panel->layer());
+    const auto resting = render(root, 3);
+    const auto gain = [&](const SkBitmap& lit, float x, float y) {
+        return red(lit, x, y, 3) - red(resting, x, y, 3);
+    };
+
+    Internal::GlassInteraction motion;
+    motion.glowProgress = 1;
+    motion.location = {35, 62};
+    glass->setGlassInteraction(motion);
+    const auto held = render(root, 3);
+    expect(gain(held, 80, 90) > gain(held, 240, 90) + 10,
+           "stationary glass press concentrates light near the contact");
+
+    motion.location = {195, 62};
+    glass->setGlassInteraction(motion);
+    const auto moved = render(root, 3);
+    expect(gain(moved, 240, 90) > gain(moved, 80, 90) + 10,
+           "the glass light follows the contact");
+
+    motion.lightSpread.value = 1;
+    glass->setGlassInteraction(motion);
+    const auto spread = render(root, 3);
+    expect(gain(spread, 80, 90) > gain(moved, 80, 90) + 3 &&
+           gain(spread, 240, 90) < gain(moved, 240, 90),
+           "spreading the light raises the distant shoulder and lowers its peak");
+    expect(gain(spread, 305, 90) == 0, "glass lighting never brightens the surrounding scene");
+}
+
 void testSingleItemEquivalence() {
     for (bool dark : {false,true}) for (int scale : {1,2,3}) for (bool pressed : {false,true}) {
         auto root = new_shared<TraitRoot>(dark); root->setBackgroundColor(UIColor(96,96,96));
@@ -532,7 +806,13 @@ void reference(const std::string& output, float offset, float factor, bool dark)
 }
 int main(int argc,char** argv) {
     testDisconnectedFilterRegions();
-    if (argc < 3) { testBackingScale(); testBehavior(); testExactMaterialHandoff(); testJoinLightingCoverage(); testSharedJoinLighting(); testPressMaterialResponse(); testSingleItemEquivalence(); testNeckDistanceCoverage(); testPressedMaterialScale(); testSharedNeutralMaterialSizing(); testLargeGroupSamplingBatches(); testIndependentMaterialLanes(); }
+    if (argc < 3) {
+        testForegroundRefraction();
+        testForegroundRefractionPreservesDevicePixels();
+        testOverlayPairKeepsSourceInkAboveGlass();
+        testContactLightingSpread();
+    }
+    if (argc < 3) { testBackingScale(); testIsolatedMaterialPair(); testFadingMaterialOverlap(); testCroppedGlassForeground(); testResizedGlassCap(); testBehavior(); testExactMaterialHandoff(); testJoinLightingCoverage(); testSharedJoinLighting(); testPressMaterialResponse(); testSingleItemEquivalence(); testNeckDistanceCoverage(); testPressedMaterialScale(); testSharedNeutralMaterialSizing(); testLargeGroupSamplingBatches(); testIndependentMaterialLanes(); }
     if (argc>1) reference(argv[1],argc>2?std::stof(argv[2]):0,argc>3?std::stof(argv[3]):1,argc>4?std::stoi(argv[4])!=0:false);
     if (failures) return 1;
     std::cout << "Glass container tests passed\n";

@@ -1,5 +1,6 @@
 #include "NativeGlassShader.hpp"
 #include "NativeGlassLighting.hpp"
+#include "GlassPressLighting.hpp"
 #include "NativeGlassAccent.hpp"
 #include "NativeGlassBlur.hpp"
 #include "LayerCornerGeometry.hpp"
@@ -20,6 +21,8 @@ uniform float maximumSampleRadius;
 uniform float contentScale;
 uniform float filterScale;
 uniform float interactionIntensity;
+uniform float interactionSpread;
+uniform float interactionPanel;
 uniform float2 interactionLocation;
 // Shared grouping/ownership state and portable optical overrides.
 uniform float bodyMode;
@@ -73,7 +76,7 @@ uniform float4 nativeBlurRadii;
 const float SMOOTH_EDGE_PX = 1.5;
 )sksl") + layerCornerShaderUniforms + std::string(nativeGlassLightingUniforms())
     + layerCornerShaderSource() + "float toBrightness(half3 c) { return dot(c,half3(.2126,.7152,.0722)); }\n"
-    + std::string(nativeGlassLightingShaderSource()) + R"sksl(
+    + std::string(nativeGlassLightingShaderSource()) + glassPressLightingShader + R"sksl(
 )sksl" + std::string(nativeGlassBlurShaderSource()) + R"sksl(
 float3 nativeUnpremul(half4 p) { return float3(p.rgb)/max(float(p.a),.000001); }
 float nativeRamp(float x,float a,float b) {
@@ -228,40 +231,7 @@ half4 nativeGlassDecorate(float2 xy,float sdf,float2 normal,float2 worldNormal,f
             +nativeSharp(xy,xy+normal*nativeReflectionDistance-tangent))*.5;
         rgb=mix(rgb,nativeUnpremul(reflected),inside*inside*.1);
     }
-    // The material is already composed over its original backdrop here.
-    // Press lighting belongs to the glass surface, not the exterior pixels
-    // retained for its shadow/rim. Brightening those pixels creates a halo.
-    float glow = clamp(interactionIntensity, 0.0, 1.0) * surfaceCoverage;
-    if (glow > 0.0) {
-    float glowRadius = max(1.0, min(lensSize.x, lensSize.y) * 1.6);
-    float sheen = 1.0 - smoothstep(0.0, glowRadius, length(xy - interactionLocation));
-    // Native held-minus-settled samples separate regular neutral and tinted
-    // responses: the neutral total white opacity is about .50/.44 in light/
-    // dark, while explicit regular tints use .30 ambient plus the local sheen.
-    // Clear retains its existing response.
-    float ambientPressOpacity = bodyMode > 0.5 ? mix(0.14, 0.22, backdropLuma)
-        : (tintMode > 1.5 ? 0.30 : mix(0.385, 0.47, backdropLuma));
-    float3 restingResult = rgb;
-    rgb = mix(rgb, float3(1.0), glow * ambientPressOpacity);
-    rgb = mix(rgb, float3(1.0), glow * sheen * mix(0.07, 0.10, backdropLuma));
-    // Long neutral platters brighten transmitted color instead of painting
-    // the button's white press veil over the entire surface. Native four-tab
-    // captures in both themes retain blue/brown chroma; over black the dark
-    // interior rises from32 to44, rather than32 to121. Keep short buttons,
-    // explicit tints and clear glass on their independently calibrated path.
-    float shortSide = max(1.0, min(lensSize.x,lensSize.y));
-    float longSide = max(lensSize.x,lensSize.y);
-    float platterPress = (bodyMode < 0.5 && tintMode < 0.5 ? 1.0 : 0.0)
-        * smoothstep(160.0,280.0,longSide) * smoothstep(2.5,4.0,longSide/shortSide);
-    float peak = max(restingResult.r,max(restingResult.g,restingResult.b));
-    float chromaticRange = peak-min(restingResult.r,min(restingResult.g,restingResult.b));
-    float neutralPress = 1.0-smoothstep(0.01,0.10,chromaticRange);
-    float lightAppearance = smoothstep(0.15,0.85,backdropLuma);
-    float pressGain = mix(1.18-0.06*peak,1.06,lightAppearance);
-    float3 colorPress = mix(float3(toBrightness(restingResult)),restingResult,mix(1.03,1.06,lightAppearance))*pressGain;
-    colorPress += float3(neutralPress*mix(7.0/255.0,11.5/255.0,lightAppearance));
-    rgb = mix(rgb,mix(restingResult,colorPress,glow),platterPress);
-    }
+    rgb = shadeGlassPress(rgb, xy, surfaceCoverage);
     rgb=nativeLightingClampColor(rgb,min(nativeLightingClamp.x,nativeDisplayHeadroom),nativeLightingClamp.y);
     float alpha=clamp(materialAlpha,0,1);
     return half4(half3(rgb*alpha),half(alpha));

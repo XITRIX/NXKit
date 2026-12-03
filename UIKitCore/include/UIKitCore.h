@@ -28,7 +28,9 @@
 #include <UIBlurView.h>
 #include <UIControl.h>
 #include <UIHoverGestureRecognizer.h>
+#include <UIDeferredMenuElement.h>
 #include <UIMenu.h>
+#include <UIMenuDisplayPreferences.h>
 #include <UIMenuElement.h>
 #include <NSDirectionalEdgeInsets.h>
 #include <NSAttributedString.h>

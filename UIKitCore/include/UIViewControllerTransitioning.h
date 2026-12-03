@@ -2,7 +2,9 @@
 
 #include <Geometry.h>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 namespace NXKit {
 
@@ -24,6 +26,35 @@ enum class UIModalTransitionStyle {
     flipHorizontal,
     crossDissolve,
     partialCurl,
+};
+
+struct UIZoomTransitionSourceViewProviderContext {
+    std::shared_ptr<UIViewController> zoomedViewController;
+    std::shared_ptr<UIViewController> sourceViewController;
+};
+
+class UIViewControllerTransition {
+public:
+    using ZoomSourceViewProviderContext = UIZoomTransitionSourceViewProviderContext;
+    using SourceViewProvider = std::function<std::shared_ptr<UIView>(const ZoomSourceViewProviderContext&)>;
+
+    static UIViewControllerTransition zoom(SourceViewProvider provider) {
+        return UIViewControllerTransition(std::move(provider));
+    }
+    static UIViewControllerTransition coverVertical() { return UIViewControllerTransition(UIModalTransitionStyle::coverVertical); }
+    static UIViewControllerTransition flipHorizontal() { return UIViewControllerTransition(UIModalTransitionStyle::flipHorizontal); }
+    static UIViewControllerTransition crossDissolve() { return UIViewControllerTransition(UIModalTransitionStyle::crossDissolve); }
+    static UIViewControllerTransition partialCurl() { return UIViewControllerTransition(UIModalTransitionStyle::partialCurl); }
+
+    [[nodiscard]] UIModalTransitionStyle fallbackStyle() const { return _style; }
+    [[nodiscard]] const SourceViewProvider& sourceViewProvider() const { return _sourceViewProvider; }
+
+private:
+    explicit UIViewControllerTransition(UIModalTransitionStyle style) : _style(style) {}
+    explicit UIViewControllerTransition(SourceViewProvider provider)
+        : _style(UIModalTransitionStyle::crossDissolve), _sourceViewProvider(std::move(provider)) {}
+    UIModalTransitionStyle _style;
+    SourceViewProvider _sourceViewProvider;
 };
 
 enum class UITransitionContextViewControllerKey {

@@ -16,6 +16,7 @@ struct NavigationButton {
     std::shared_ptr<UIView> ink;
     std::shared_ptr<UIView> custom;
     std::shared_ptr<UIButton> menuButton;
+    std::weak_ptr<UIMenu> configuredMenu;
     bool back=false,spacer=false;
     NXFloat width=44;
 };

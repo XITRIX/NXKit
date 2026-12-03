@@ -8,7 +8,7 @@ namespace NXKit { class UISlider; class UISwitch; class UIButton; }
 /** Demo-only navigation destinations for exercising the public UIKit controls. */
 class SystemControlsDemoViewController final:public NXKit::UIViewController {
 public:
-    enum class Page { catalog, slider, switchControl, button };
+    enum class Page { catalog, slider, switchControl, button, menu };
     explicit SystemControlsDemoViewController(Page page=Page::catalog);
     void loadView() override;
     std::shared_ptr<NXKit::UIControl> action(const std::string& identifier);

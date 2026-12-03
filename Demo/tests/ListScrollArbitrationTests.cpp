@@ -8,6 +8,8 @@
 #include <UIWindow.h>
 #include <UITouch.h>
 #include <UISwitch.h>
+#include <UIDeferredMenuElement.h>
+#include <UIMenu.h>
 #include <UISlider.h>
 #include <UIButton.h>
 #include <UINavigationController.h>
@@ -221,10 +223,49 @@ void buttonPlayground() {
     navigation->popViewController(false);expect(navigation->topViewController()==catalog,"Button playground returns to system component catalog");
     UIApplication::shared->keyWindow=previousKeyWindow;
 }
+
+void menuPlayground() {
+    ++cases;
+    auto window = new_shared<UIWindow>();
+    auto catalog = new_shared<SystemControlsDemoViewController>();
+    auto navigation = new_shared<UINavigationController>(catalog);
+    window->setRootViewController(navigation);
+    const auto previousKeyWindow = UIApplication::shared->keyWindow;
+    window->makeKeyAndVisible();
+    window->setFrame({0, 0, 400, 600});
+    window->drawAndLayoutTreeIfNeeded();
+    const auto entry = catalog->action("menu");
+    expect(entry != nullptr, "system controls catalog contains a Menu destination");
+    if (entry) UIView::performWithoutAnimation([&] { entry->performPrimaryAction(); });
+    UIView::completePendingAnimations();
+    DispatchQueueTestHarness::pump();
+    const auto page = std::dynamic_pointer_cast<SystemControlsDemoViewController>(navigation->topViewController());
+    const auto preview = page ? page->button() : nullptr;
+    expect(page && page != catalog && preview && preview->showsMenuAsPrimaryAction(),
+           "Menu destination pushes the menu preview and opens on tap by default");
+    if (preview) {
+        expect(preview->menu() && preview->menu()->children().size() == 5, "default menu contains five action examples");
+        window->drawAndLayoutTreeIfNeeded();
+        preview->performPrimaryAction();
+        expect(preview->isHeld(), "the Demo preview presents its menu through the public button path");
+        page->action("menu-size")->performPrimaryAction();
+        expect(!preview->isHeld() && preview->menu()->preferredElementSize() == UIMenuElementSize::small,
+               "size setting replaces the preview menu and dismisses its previous presentation");
+        page->action("menu-icons")->performPrimaryAction();
+        expect(!preview->menu()->children().front()->image(), "icon setting is applied to preview actions");
+        for (int i = 0; i < 3; ++i) page->action("menu-preset")->performPrimaryAction();
+        expect(std::ranges::any_of(preview->menu()->children(), [](const auto& element) {
+            return std::dynamic_pointer_cast<UIDeferredMenuElement>(element) != nullptr;
+        }), "deferred preset uses a real deferred element");
+        page->action("menu-primary")->performPrimaryAction();
+        expect(!preview->showsMenuAsPrimaryAction(), "trigger setting switches the preview to long press");
+    }
+    UIApplication::shared->keyWindow = previousKeyWindow;
+}
 }
 int main() {
     SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>(); UIApplication::shared = new_shared<UIApplication>();
-    actualRows(); explicitPoliciesAndAccessories();buttonPlayground();
+    actualRows(); explicitPoliciesAndAccessories();buttonPlayground();menuPlayground();
     UIApplication::shared.reset(); SkiaCtx::_main.reset();
     std::cout << "Demo list arbitration: " << cases << " cases, " << failures << " failures\n"; return failures ? 1 : 0;
 }

@@ -20,6 +20,8 @@
 #include <cmath>
 #include <stdexcept>
 #include <filesystem>
+#include <chrono>
+#include <thread>
 using namespace NXKit;
 namespace NXKit {
 void renderApplicationFrame();
@@ -973,6 +975,129 @@ void landscapeSafeAreas(const std::shared_ptr<UIWindow>& window, const std::shar
            "rotation restores portrait navigation and full-width list geometry");
 }
 }
+void navigationMenuGlassLifecycle(const std::shared_ptr<UIWindow>& window) {
+    using namespace std::chrono_literals;
+    for (const bool sharesBackground : {true, false}) {
+        auto controller = new_shared<LargeTitleScreen>("Menus");
+        auto searchController = new_shared<UISearchController>();
+        controller->navigationItem()->setSearchController(searchController);
+        std::vector<std::shared_ptr<UIMenuElement>> actions;
+        for (const auto* title : {"Copy", "Move", "Rename", "Share", "Open", "Print", "Save"})
+            actions.push_back(std::make_shared<UIAction>(title));
+        auto menu = UIMenu::menuWithChildren(actions);
+        auto item = std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::add, menu);
+        auto neighbor = std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::search);
+        item->setSharesBackground(sharesBackground);
+        controller->navigationItem()->setRightBarButtonItems({item, neighbor});
+
+        auto navigation = new_shared<UINavigationController>(controller);
+        navigation->navigationBar()->setPrefersLargeTitles(true);
+        window->setRootViewController(navigation);
+        window->makeKeyAndVisible();
+        frame();
+        settle();
+
+        auto& bar = Internal::NavigationBarAccess::state(*navigation->navigationBar());
+        const auto glassGroup = bar.glass->contentView();
+        const auto normalMembers = glassGroup->subviews();
+        const auto host = bar.right.buttons.front()->control->superview().lock();
+        const auto restingTransform = host->transform();
+        const auto restingAlpha = host->alpha();
+        const auto button = bar.right.buttons.front()->menuButton;
+        const auto search = searchController->searchBar();
+        const auto marker = new_shared<UIView>(NXRect{search->bounds().width() - 112, search->bounds().midY() - 8, 16, 16});
+        marker->setBackgroundColor(UIColor(255, 0, 0));
+        marker->setUserInteractionEnabled(false);
+        search->addSubview(marker);
+        const auto sample = marker->convertToView({8, 8}, window);
+        const auto sampleWindow = [&] {
+            constexpr int scale = 3;
+            auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(
+                window->bounds().width() * scale, window->bounds().height() * scale));
+            auto* canvas = surface->getCanvas();
+            canvas->clear(SK_ColorWHITE);
+            canvas->scale(scale, scale);
+            window->layer()->presentationOrSelf()->skiaRender(canvas);
+            SkBitmap pixel;
+            pixel.allocN32Pixels(1, 1);
+            expect(surface->readPixels(pixel, sample.x * scale, sample.y * scale), "menu overlap pixel is readable");
+            return pixel.getColor(0, 0);
+        };
+        expect(sampleWindow() == SK_ColorRED, "the search accessory is visible before presentation");
+        button->performPrimaryAction();
+
+        const auto bubble = std::dynamic_pointer_cast<BackdropEffectView>(glassGroup->subviews().back());
+        expect(button->isHeld() && glassGroup->subviews().size() == normalMembers.size() + 1 &&
+               bubble,
+               "navigation menu mounts its glass in the bar's Glass container");
+        if (!bubble) return;
+        std::this_thread::sleep_for(580ms);
+        DispatchQueueTestHarness::pump();
+        window->drawAndLayoutTreeIfNeeded();
+        expect(bubble->superview().lock() == glassGroup,
+               "resting navigation menu retains its glass container and material identity");
+        auto opaqueMaterial = *bubble->glassEffect();
+        opaqueMaterial.setTintOpacity(1);
+        opaqueMaterial.setTintColor(UIColor::white);
+        bubble->setEffect(opaqueMaterial);
+        const auto sampleInMenu = window->convertToView(sample, bubble);
+        expect(bubble->bounds().contains(sampleInMenu), "the menu face overlaps the search accessory");
+        expect(SkColorGetG(sampleWindow()) > 180, "the menu glass covers the overlapping search accessory");
+
+        const auto bounds = window->bounds();
+        const NXKit::NXPoint outside{bounds.minX() + bounds.width() * .15f, bounds.minY() + bounds.height() * .75f};
+        const auto dismissalControl = std::dynamic_pointer_cast<UIControl>(window->hitTest(outside, nullptr));
+        expect(dismissalControl && dismissalControl == window->subviews().back(),
+               "an outside touch hits the menu's dismissal control above the Glass container");
+        const auto [touch, event] = UIGestureRecognizerTestHarness::begin(window, outside);
+        UIGestureRecognizerTestHarness::send(window, touch, event, UITouchPhase::ended, outside);
+        expect(!button->isHeld() && bubble->superview().lock() == glassGroup,
+               "dismissal keeps the same material grouped during closing");
+        std::this_thread::sleep_for(570ms);
+        DispatchQueueTestHarness::pump();
+        expect(glassGroup->subviews() == normalMembers && bubble->superview().expired() &&
+               host->transform() == restingTransform && host->alpha() == restingAlpha,
+               "closing removes the bubble and restores the original navigation platter");
+        expect(sampleWindow() == SK_ColorRED, "the search accessory is visible after dismissal");
+        window->setRootViewController(nullptr);
+        settle();
+    }
+}
+
+void preferredZoomLifecycle(const std::shared_ptr<NXKit::UIWindow>& window) {
+    using namespace NXKit;
+    auto root = new_shared<Screen>("Zoom source");
+    auto destination = new_shared<Screen>("Zoom destination");
+    auto sourceView = new_shared<UIView>(NXRect{32, 132, 84, 48});
+    root->view()->addSubview(sourceView);
+    auto navigation = new_shared<UINavigationController>(root);
+    window->setRootViewController(navigation);
+    window->makeKeyAndVisible();
+    frame();
+    settle();
+
+    int calls = 0;
+    destination->setPreferredTransition(UIViewController::Transition::zoom([&](const auto& context) {
+        ++calls;
+        expect(context.zoomedViewController == destination && context.sourceViewController == root,
+               "zoom provider receives the same controller roles in each direction");
+        return sourceView;
+    }));
+    navigation->pushViewController(destination, true);
+    expect(calls == 1, "animated push asks the zoom source provider");
+    settle();
+    expect(navigation->visibleViewController() == destination && destination->appearances == 1,
+           "preferred push zoom completes through normal navigation lifecycle");
+    navigation->popViewController(true);
+    expect(calls == 2, "animated pop resolves its source again");
+    settle();
+    expect(navigation->visibleViewController() == root && destination->disappearances == 1,
+           "preferred pop zoom restores navigation content");
+    destination->setPreferredTransition(std::nullopt);
+    window->setRootViewController(nullptr);
+    settle();
+}
+
 int main(int argc,char**argv){
     auto ctx=std::make_shared<Context>();if(argc>3)ctx->dark=std::string(argv[3])=="dark";SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
     auto a=new_shared<Screen>("Home"),b=new_shared<Screen>("Details"),c=new_shared<Screen>("Editor");
@@ -1132,6 +1257,8 @@ int main(int argc,char**argv){
     nav->setNavigationBarHidden(true,true);settle();frame();expect(a->view()->safeAreaInsets().top==69,"hiding chrome removes only the bar reservation");nav->setNavigationBarHidden(false,true);settle();frame();expect(!bar->isHidden()&&bar->alpha()==1,"animated show restores chrome visibility");
     for(float scale:{1.f,2.f,3.f})for(bool dark:{false,true}){ctx->density=scale;ctx->dark=dark;frame();bar->drawAndLayoutTreeIfNeeded();expect(bar->traitCollection()->displayScale()==scale,"bar inherits density and theme");}
     ctx->size={844,390};frame();expect(bar->frame().width()==844&&bar->sizeThatFits({844,390}).height==44,"compact-height layout uses the inline compact bar");
+    navigationMenuGlassLifecycle(window);
+    preferredZoomLifecycle(window);
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
     UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;

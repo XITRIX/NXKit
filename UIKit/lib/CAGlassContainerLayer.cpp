@@ -10,6 +10,7 @@
 #include "include/core/SkSamplingOptions.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <cctype>
 #include <future>
 #include <regex>
@@ -21,6 +22,7 @@
 using namespace NXKit;
 namespace {
 thread_local std::vector<const CABackdropEffectLayer*> groupedLayers;
+thread_local std::vector<const CABackdropEffectLayer*> deferredForegrounds;
 struct MaterialUniform { std::string type, name; int count; };
 struct MaterialInput { const char* materialName; const char* shaderName; const char* function; };
 constexpr MaterialInput materialInputs[] = {
@@ -114,7 +116,8 @@ std::string shaderSource(size_t count, size_t first, size_t last, bool composite
     if (!composite) for(size_t i=first;i<last;++i) {
         const auto index=std::to_string(i);auto& names=materialNames[i];
         for(const auto& u:materialUniforms())
-            if(u.name!="interactionIntensity" && u.name!="interactionLocation")
+            if(u.name!="interactionIntensity" && u.name!="interactionLocation" && u.name!="interactionSpread"
+                && u.name!="interactionPanel")
                 names[u.name]="material_"+u.name+"["+index+"]";
         names["activeMaterial"]=index;
         names["materialForwardX"]="(forwardX["+index+"].xyz)";
@@ -157,7 +160,16 @@ float3 itemDistanceINDEX(float2 xy) {
         helpers += "if (record) { weights[" + index + "] = 1 - h; geometryBlended = geometryBlended || (h > 0 && h < 1); } mergedNormal = mix(item.yz, mergedNormal, h);\n"
             "d = mix(other, d, h) - k * h * (1 - h); }\n";
     }
-    helpers += "return d; }\nvoid materialOwnership() {\n";
+    helpers += "return d; }\nvoid materialOwnership() { float occupiedOpacity = 0; float shapeOpacity = 0;\n";
+    for (size_t i = 0; i < count; ++i) {
+        const auto index = std::to_string(i);
+        helpers += "weights[" + index + "] *= itemAlpha[" + index + "]; occupiedOpacity += weights[" + index + "];\n"
+                   "shapeOpacity = max(shapeOpacity, itemAlpha[" + index + "] * "
+                   "clamp(0.5 - distances[" + index + "] * max(contentScale,1), 0, 1));\n";
+    }
+    // Retain the bridge's weighted opacity, or that of an underlying
+    // shape if it covers this point more strongly than the blended field.
+    helpers += "shapeOpacity = max(shapeOpacity, occupiedOpacity);\n";
     // UIKit gives explicit regular tints ownership over neutral material,
     // independent of insertion order. Equal-priority materials retain painter
     // order. This changes color ownership only, never the merged zero contour.
@@ -167,9 +179,17 @@ float3 itemDistanceINDEX(float2 xy) {
         const auto index = std::to_string(i);
         helpers += "{ float cover = smoothstep(0.0, 1.0, 1.1875 - distances[" + index + "] / 8.0);\n";
         helpers += "if (material_tintMode[" + index + "] " + (tintedPass ? "<=" : ">") + " 1.5) cover = 0;\n";
-        for (size_t j = 0; j < count; ++j) helpers += "weights[" + std::to_string(j) + "] *= 1-cover;\n";
-        helpers += "weights[" + index + "] += cover; }\n";
+        // A fading surface can contribute its material without removing
+        // coverage already supplied by a more opaque member of the union.
+        helpers += "float alpha = itemAlpha[" + index + "]; float opacity = max(occupiedOpacity, alpha);\n"
+                   "float handoff = cover * alpha / max(opacity, 0.0001);\n";
+        for (size_t j = 0; j < count; ++j) helpers += "weights[" + std::to_string(j) + "] *= 1-handoff;\n";
+        helpers += "weights[" + index + "] += handoff * opacity; occupiedOpacity = mix(occupiedOpacity, opacity, handoff); }\n";
     }
+    // The material handoff has a wider reach than either shape's
+    // coverage. Limit the final color weights at exposed edges.
+    helpers += "float normalization = shapeOpacity / max(occupiedOpacity, 0.0001);\n";
+    for (size_t i = 0; i < count; ++i) helpers += "weights[" + std::to_string(i) + "] *= normalization;\n";
     helpers += "}\n";
     source.insert(source.find("float toBrightness"), helpers);
     source.erase(source.find("half4 main(float2 filterXY)"));
@@ -214,7 +234,7 @@ half4 main(float2 filterXY) {
     if (composite) {
         main += "float weight = 0;\n";
         for (size_t i=0;i<count;++i)
-            main += "weight += weights["+std::to_string(i)+"] * itemAlpha["+std::to_string(i)+"];\n";
+            main += "weight += weights["+std::to_string(i)+"];\n";
         main += "return original * half(1-weight) + materialSum.eval(filterXY); }\n";
         return source+main;
     }
@@ -222,11 +242,13 @@ half4 main(float2 filterXY) {
     if(partial) replaceAll(main,"half4 result = original;","half4 result = half4(0);");
     // Touch lighting belongs to the merged surface. Preserve source ownership
     // and transform its touch to whichever material owns the shaded point.
-    main += "float groupInteraction = 0; float2 groupTouch = xy;\n";
+    main += "float groupInteraction = 0; float groupSpread = 0; float groupPanel = 0; float2 groupTouch = xy;\n";
     for (size_t i = 0; i < count; ++i) {
         const auto index = std::to_string(i);
         main += "{ float intensity = material_interactionIntensity[" + index + "] * clamp(0.5 - distances[" + index + "] * max(contentScale,1), 0, 1);\n"
-            "if (intensity > groupInteraction) { groupInteraction = intensity; float3 touch = float3(material_interactionLocation[" + index + "],1); groupTouch = float2(dot(forwardX[" + index + "].xyz,touch),dot(forwardY[" + index + "].xyz,touch)); } }\n";
+            "if (intensity > groupInteraction) { groupInteraction = intensity; groupSpread = material_interactionSpread[" + index + "];\n"
+            "groupPanel = material_interactionPanel[" + index + "];\n"
+            "float3 touch = float3(material_interactionLocation[" + index + "],1); groupTouch = float2(dot(forwardX[" + index + "].xyz,touch),dot(forwardY[" + index + "].xyz,touch)); } }\n";
     }
     for (size_t i = first; i < last; ++i) {
         const auto index = std::to_string(i);
@@ -235,7 +257,8 @@ half4 main(float2 filterXY) {
         main += "float2 localXY = float2(dot(inverseX[" + index + "].xyz,float3(xy,1)),dot(inverseY[" + index + "].xyz,float3(xy,1)));\n"
             "float2 localGradient = float2(forwardX[" + index + "].x * sceneNormal.x + forwardY[" + index + "].x * sceneNormal.y, forwardX[" + index + "].y * sceneNormal.x + forwardY[" + index + "].y * sceneNormal.y);\n"
             "float localMetric = max(length(localGradient),0.0001); materialNormal = localGradient / localMetric;\n"
-            "interactionIntensity = groupInteraction; interactionLocation = float2(dot(inverseX[" + index + "].xyz,float3(groupTouch,1)),dot(inverseY[" + index + "].xyz,float3(groupTouch,1)));\n"
+            "interactionIntensity = groupInteraction; interactionSpread = groupSpread; interactionPanel = groupPanel;\n"
+            "interactionLocation = float2(dot(inverseX[" + index + "].xyz,float3(groupTouch,1)),dot(inverseY[" + index + "].xyz,float3(groupTouch,1)));\n"
             "float localDistance=sceneDistance/localMetric;\n"
             "if(nativeGlassOutputCoverage(localDistance)>0 || coverage>0) {\n"
             // Shift the union itself. A normal-dot-offset shortcut changes
@@ -249,13 +272,13 @@ half4 main(float2 filterXY) {
             "float2 shadowOffset=float2(dot(materialForwardX.xy,nativeShadowOffset),dot(materialForwardY.xy,nativeShadowOffset));\n"
             "shadowDistance=mergeGeometry(xy-shadowOffset,false)/localMetric; }\n"
             "half4 color=nativeGlassSurface(localXY,localDistance,materialNormal,sceneNormal,min(cornerRadius,min(lensSize.x,lensSize.y)*.5),shadowDistance,ringDistance,original,coverage,contentScale*localMetric);\n"
-            "result += half(weights[" + index + "] * itemAlpha[" + index + "]) * (color-original); } }\n";
+            "result += half(weights[" + index + "]) * (color-original); } }\n";
         main.replace(block,main.size()-block,replaceShaderIdentifiers(main.substr(block),materialNames.at(i)));
     }
     if(partial) {
         replaceAll(main,"(color-original)","color");
         for(size_t i=first;i<last;++i) {
-            const auto weight="half(weights["+std::to_string(i)+"] * itemAlpha["+std::to_string(i)+"])";
+            const auto weight="half(weights["+std::to_string(i)+"])";
             replaceAll(main,"result += "+weight+" * color; } }",
                 "result += "+weight+" * color; } else result += "+weight+" * original; }");
         }
@@ -303,8 +326,9 @@ sk_sp<SkRuntimeEffect> groupProgram(size_t count,size_t first,size_t last,bool c
 
 struct CAGlassContainerLayer::Item {
     std::shared_ptr<CABackdropEffectLayer> layer;
-    SkMatrix matrix, inverse;
-    NXFloat alpha;
+    SkMatrix matrix, inverse, parent;
+    NXRect frame;
+    NXFloat alpha, foregroundAlpha;
     std::shared_ptr<const BackdropEffect> material;
 };
 CAGlassContainerLayer::CAGlassContainerLayer(const UIGlassContainerEffect& effect): _effect(effect) {
@@ -312,24 +336,58 @@ CAGlassContainerLayer::CAGlassContainerLayer(const UIGlassContainerEffect& effec
     preparedPairProgram();
 }
 CAGlassContainerLayer::CAGlassContainerLayer(CAGlassContainerLayer* layer):
-    CALayer(layer), _effect(layer->_effect), _runtime(layer->_runtime), _runtimeCount(layer->_runtimeCount) {}
+    CALayer(layer), _pairSource(layer->_pairSource), _pairMoving(layer->_pairMoving),
+    _pairSpacingIncrease(layer->_pairSpacingIncrease), _pairRendersInOverlay(layer->_pairRendersInOverlay),
+    _effect(layer->_effect), _runtime(layer->_runtime), _runtimeCount(layer->_runtimeCount) {}
 std::shared_ptr<CALayer> CAGlassContainerLayer::copy() { return new_shared<CAGlassContainerLayer>(this); }
 void CAGlassContainerLayer::setEffect(const UIGlassContainerEffect& effect) {
     _effect = effect;
     if (auto active = presentation()) std::static_pointer_cast<CAGlassContainerLayer>(active)->_effect = effect;
     setNeedsDisplay();
 }
+void CAGlassContainerLayer::isolateMaterialPair(const std::shared_ptr<CALayer>& source,
+                                               const std::shared_ptr<CALayer>& moving, NXFloat spacingIncrease,
+                                               bool renderInOverlay) {
+    _pairSource = source;
+    _pairMoving = moving;
+    _pairSpacingIncrease = spacingIncrease;
+    _pairRendersInOverlay = renderInOverlay;
+    if (const auto active = std::static_pointer_cast<CAGlassContainerLayer>(presentation())) {
+        active->_pairSource = source;
+        active->_pairMoving = moving;
+        active->_pairSpacingIncrease = spacingIncrease;
+        active->_pairRendersInOverlay = renderInOverlay;
+    }
+    setNeedsDisplay();
+}
+
+void CAGlassContainerLayer::clearIsolatedMaterialPair(const std::shared_ptr<CALayer>& moving) {
+    if (_pairMoving.lock() == moving) isolateMaterialPair(nullptr, nullptr);
+}
+
 bool CAGlassContainerLayer::contains(const CABackdropEffectLayer* layer) {
     return std::find(groupedLayers.begin(), groupedLayers.end(), layer) != groupedLayers.end();
 }
+bool CAGlassContainerLayer::defersForeground(const CABackdropEffectLayer* layer) {
+    return std::ranges::find(deferredForegrounds, layer) != deferredForegrounds.end();
+}
+
 void CAGlassContainerLayer::renderSublayers(SkCanvas* canvas) {
     // Traversal-scoped suppression, never persistent child flags: removal,
     // reparenting and nested containers cannot leave a material suppressed.
-    const auto previousSize = groupedLayers.size();
+    struct Restore {
+        size_t glassCount = groupedLayers.size();
+        size_t foregroundCount = deferredForegrounds.size();
+        ~Restore() {
+            groupedLayers.resize(glassCount);
+            deferredForegrounds.resize(foregroundCount);
+        }
+    } restore;
     groupedLayers.insert(groupedLayers.end(), _renderedItems.begin(), _renderedItems.end());
-    struct Restore { size_t size; ~Restore() { groupedLayers.resize(size); } } restore{previousSize};
+    if (_overlayForeground) deferredForegrounds.push_back(_overlayForeground);
     CALayer::renderSublayers(canvas);
     _renderedItems.clear();
+    _overlayForeground = nullptr;
 }
 void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const SkMatrix& parent,
                                    float alpha, std::vector<Item>& items) {
@@ -354,25 +412,111 @@ void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const
     SkMatrix inverse;
     if (!matrix.isFinite() || !matrix.invert(&inverse)) return;
     alpha *= layer->opacity();
-    if (glass && glass->_glassMaterial && glass->backdropOpacity() > 0
-        && std::isfinite(size.width) && std::isfinite(size.height)
-        && size.width > 0 && size.height > 0) {
-        items.push_back({glass, matrix, inverse, alpha * glass->backdropOpacity(),
-            glass->resolvedEffect(size)});
+    if (glass && glass->_glassMaterial && glass->backdropOpacity() > 0) {
+        const auto frame = glass->materialFrame();
+        auto materialMatrix = matrix;
+        materialMatrix.preTranslate(frame.origin.x, frame.origin.y);
+        auto materialInverse = inverse;
+        materialInverse.postTranslate(-frame.origin.x, -frame.origin.y);
+        if (materialMatrix.isFinite() && std::isfinite(frame.width()) && std::isfinite(frame.height()) &&
+            frame.width() > 0 && frame.height() > 0) {
+            items.push_back({glass, materialMatrix, materialInverse, parent, frame,
+                             alpha * glass->backdropOpacity(), alpha, glass->resolvedEffect(frame.size)});
+        }
     }
     matrix.preTranslate(-layer->bounds().origin.x, -layer->bounds().origin.y);
     auto children = layer->sublayers();
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a->zPosition() < b->zPosition(); });
     for (const auto& child : children) collect(child, matrix, alpha, items);
 }
-void CAGlassContainerLayer::draw(SkCanvas* canvas) {
-    _renderedItems.clear();
-    if (canvas->getTotalMatrix().hasPerspective()) return;
+std::vector<CAGlassContainerLayer::Item> CAGlassContainerLayer::collectItems() {
     std::vector<Item> items;
     auto parent = SkMatrix::Translate(-bounds().origin.x, -bounds().origin.y);
     auto children = sublayers();
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a->zPosition() < b->zPosition(); });
     for (const auto& child : children) collect(child, parent, 1, items);
+    return items;
+}
+
+std::vector<CAGlassContainerLayer::Item> CAGlassContainerLayer::takeIsolatedPair(std::vector<Item>& items) {
+    const auto moving = _pairMoving.lock();
+    if (!moving) return {};
+    const auto movingLayer = moving->presentationOrSelf();
+    if (std::ranges::none_of(items, [&](const Item& item) { return item.layer == movingLayer; })) return {};
+    const auto source = _pairSource.lock();
+    const auto sourceLayer = source ? source->presentationOrSelf() : nullptr;
+    const auto first = std::stable_partition(items.begin(), items.end(), [&](const Item& item) {
+        return item.layer != movingLayer && item.layer != sourceLayer;
+    });
+    std::vector<Item> pair(std::make_move_iterator(first), std::make_move_iterator(items.end()));
+    items.erase(first, items.end());
+    return pair;
+}
+
+void CAGlassContainerLayer::draw(SkCanvas* canvas) {
+    _renderedItems.clear();
+    _overlayForeground = nullptr;
+    if (canvas->getTotalMatrix().hasPerspective()) return;
+    auto items = collectItems();
+    auto pair = takeIsolatedPair(items);
+    const auto spacing = _effect.spacing();
+    drawGroup(canvas, items, spacing);
+    if (_pairRendersInOverlay) {
+        const auto source = _pairSource.lock();
+        const auto sourceLayer = source ? source->presentationOrSelf() : nullptr;
+        for (const auto& item : pair) {
+            _renderedItems.push_back(item.layer.get());
+            if (item.layer == sourceLayer) _overlayForeground = item.layer.get();
+        }
+    } else {
+        drawGroup(canvas, pair, spacing + _pairSpacingIncrease);
+    }
+}
+
+void CAGlassContainerLayer::drawIsolatedMaterialPair(SkCanvas* canvas) {
+    if (!_pairRendersInOverlay || canvas->getTotalMatrix().hasPerspective()) return;
+    auto items = collectItems();
+    auto pair = takeIsolatedPair(items);
+    if (pair.size() == 1) {
+        SkAutoCanvasRestore restore(canvas, true);
+        canvas->concat(pair.front().parent);
+        pair.front().layer->skiaRender(canvas);
+        return;
+    }
+    if (pair.empty()) return;
+
+    const auto previousSize = _renderedItems.size();
+    drawGroup(canvas, pair, _effect.spacing() + _pairSpacingIncrease);
+    _renderedItems.resize(previousSize);
+
+    // The carrier's icons are foreground. Draw them into the late pass only
+    // after the paired glass has taken its backdrop sample.
+    const auto source = _pairSource.lock();
+    if (!source) return;
+    const auto sourceLayer = source->presentationOrSelf();
+    const auto ink = std::ranges::find(pair, sourceLayer, &Item::layer);
+    if (ink == pair.end()) return;
+
+    SkAutoCanvasRestore restore(canvas, true);
+    canvas->concat(ink->matrix);
+    canvas->translate(-ink->frame.origin.x, -ink->frame.origin.y);
+    if (sourceLayer->masksToBounds()) {
+        const auto size = sourceLayer->bounds().size;
+        const auto& corners = sourceLayer->_configuredCornerRadii;
+        const auto path = corners ? Internal::layerCornerPath(size, *corners, sourceLayer->cornerCurve())
+                                  : Internal::layerCornerPath(size, sourceLayer->cornerRadius(), sourceLayer->cornerCurve());
+        canvas->clipPath(path, true);
+    }
+    if (ink->foregroundAlpha < 1) {
+        SkPaint opacity;
+        opacity.setAlphaf(ink->foregroundAlpha);
+        canvas->saveLayer(SkCanvas::SaveLayerRec(nullptr, &opacity, SkCanvas::kInitWithPrevious_SaveLayerFlag));
+    }
+    if (const auto delegate = sourceLayer->delegate.lock()) delegate->updateCurrentEnvironment();
+    ink->layer->renderSublayers(canvas);
+}
+
+void CAGlassContainerLayer::drawGroup(SkCanvas* canvas, std::vector<Item>& items, NXFloat spacing) {
     if (items.size() < 2) return;
     // Native group captures share the largest neutral regular member's
     // material context, including disconnected members. Resolve that context
@@ -381,7 +525,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
     for (const auto& item : items) {
         const auto& effect = *item.layer->_glassMaterial;
         if (effect.style() == UIGlassEffect::Style::regular && !effect.tintColor()) {
-            const auto size = item.layer->bounds().size;
+            const auto size = item.frame.size;
             sharedMaterialSize = std::max(sharedMaterialSize,std::min(size.width,size.height));
         }
     }
@@ -421,11 +565,11 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         const double norm=a*a+b*b+c*c+d*d,det=a*d-b*c;
         const auto stretch=static_cast<NXFloat>(std::sqrt((norm+std::sqrt(std::max(0.0,norm*norm-4*det*det)))*.5));
         itemStretch.push_back(stretch);
-        pyramidDomain.join(m.mapRect(SkRect::MakeWH(item.layer->bounds().width(),item.layer->bounds().height())));
+        pyramidDomain.join(m.mapRect(SkRect::MakeWH(item.frame.width(),item.frame.height())));
         pyramidMargin=std::max(pyramidMargin,(item.material->maximumSampleRadius()+item.material->outputOutset())*stretch+2);
         if(item.material->backdropPyramid()) {
             auto [domain,insertedDomain]=pyramidDomains.try_emplace(item.material->backdropScale(),SkRect::MakeEmpty());
-            domain->second.join(m.mapRect(SkRect::MakeWH(item.layer->bounds().width(),item.layer->bounds().height())));
+            domain->second.join(m.mapRect(SkRect::MakeWH(item.frame.width(),item.frame.height())));
             auto& maxRadius=pyramidRadii[item.material->backdropScale()];
             maxRadius=std::max(maxRadius,item.material->backdropPyramid()->maximumRadius*stretch);
             const auto minimum=item.material->uniform("nativeMinimumBlurRadius")->front()*stretch;
@@ -442,7 +586,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         // expansion, and the ownership ramp's 1.1875 * 8 point support. The
         // capture lattice remains anchored in group coordinates, so distant
         // materials no longer force an otherwise identical full-width atlas.
-        const auto padding=pyramidMargin+_effect.spacing()*items.size()+1.1875f*8;
+        const auto padding=pyramidMargin+spacing*items.size()+1.1875f*8;
         domain.outset(padding,padding);
         domain=SkRect::MakeLTRB(domain.left()*scale,domain.top()*scale,domain.right()*scale,domain.bottom()*scale);
         domain.intersect(pyramidDomain);
@@ -469,7 +613,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         const auto& m = item.inverse;
         const auto& layer = item.layer;
         const auto& forward = item.matrix;
-        const auto size = layer->bounds().size;
+        const auto size = item.frame.size;
         inverseX.insert(inverseX.end(), {m.getScaleX(), m.getSkewX(), m.getTranslateX(), 0});
         inverseY.insert(inverseY.end(), {m.getSkewY(), m.getScaleY(), m.getTranslateY(), 0});
         forwardX.insert(forwardX.end(), {forward.getScaleX(), forward.getSkewX(), forward.getTranslateX(), 0});
@@ -534,7 +678,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         values.reserve(items.size() * u.count);
         for (size_t itemIndex=0;itemIndex<items.size();++itemIndex) {
             const auto& item=items[itemIndex];
-            const auto size = item.layer->bounds().size;
+            const auto size = item.frame.size;
             const auto center = SkPoint::Make(size.width * 0.5f, size.height * 0.5f);
             if(u.name=="backdropPyramidRect")values.insert(values.end(),itemPyramids[itemIndex].rect.begin(),itemPyramids[itemIndex].rect.end());
             else if(u.name=="backdropPyramidInfo")values.insert(values.end(),itemPyramids[itemIndex].info.begin(),itemPyramids[itemIndex].info.end());
@@ -552,9 +696,11 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
                 values.insert(values.end(),components.begin(),components.end());
             }
             else if (u.name == "interactionIntensity") values.push_back(item.layer->_interaction->glow());
+            else if (u.name == "interactionSpread") values.push_back(item.layer->_interaction->lightSpread.value);
+            else if (u.name == "interactionPanel") values.push_back(item.layer->_interaction->menuPanel ? 1.f : 0.f);
             else if (u.name == "interactionLocation") {
-                const auto location = SkPoint::Make(item.layer->_interaction->location.x, item.layer->_interaction->location.y);
-                values.insert(values.end(), {location.x(), location.y()});
+                const auto location = item.layer->localGlassContact(item.frame);
+                values.insert(values.end(), {location.x, location.y});
             } else if (u.name == "maximumSampleRadius") values.push_back(item.material->maximumSampleRadius());
             else {
                 const auto uniform = Internal::BackdropShader::uniformValues(*item.material, u.name);
@@ -579,7 +725,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
     builder.uniform("forwardY").set(forwardY.data(), forwardY.size());
     builder.uniform("geometry").set(geometry.data(), geometry.size());
     builder.uniform("itemAlpha").set(alphas.data(), alphas.size());
-    builder.uniform("mergeSpacing") = _effect.spacing();
+    builder.uniform("mergeSpacing") = spacing;
     builder.uniform("contentScale") = scale;
     builder.uniform("filterScale") = scale;
     if(_runtime->findUniform("outputBounds")) {
@@ -588,17 +734,17 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
         // union and derivative calculation; its width is not globally constant.
         bool bounded=true;
         for(const auto& item:items) {
-            const auto size=item.layer->bounds().size;
+            const auto size=item.frame.size;
             const auto r=std::min(item.layer->renderingCornerRadius(),std::min(size.width,size.height)*.5f);
             const bool exact=item.layer->cornerCurve()==CALayerCornerCurve::circular||r<=0
                 ||(size.width==size.height&&r==size.width*.5f);
             const auto& m=item.matrix;
             bounded=bounded&&exact&&m.isScaleTranslate()&&std::abs(m.getScaleX())==std::abs(m.getScaleY());
         }
-        const auto padding=_effect.spacing()*.25f*(items.size()-1)+2*outputMargin+2/scale;
+        const auto padding=spacing*.25f*(items.size()-1)+2*outputMargin+2/scale;
         std::vector<float> rectangles;rectangles.reserve(items.size()*4);
         for(const auto& item:items) {
-            auto rect=bounded?item.matrix.mapRect(SkRect::MakeWH(item.layer->bounds().width(),item.layer->bounds().height())):area;
+            auto rect=bounded?item.matrix.mapRect(SkRect::MakeWH(item.frame.width(),item.frame.height())):area;
             rect.outset(padding,padding);
             rectangles.insert(rectangles.end(),{rect.left(),rect.top(),rect.right(),rect.bottom()});
         }
@@ -606,7 +752,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
     }
     if (_runtime->findUniform("externalShapeCoverage")) builder.uniform("externalShapeCoverage") = 1.0f;
     auto sharpDomain=pyramidDomain;
-    const auto unionOutset=_effect.spacing()*.25f*(items.size()-1)*scale;
+    const auto unionOutset=spacing*.25f*(items.size()-1)*scale;
     sharpDomain.outset(unionOutset,unionOutset);
     const auto sharpInput=SkImageFilters::Crop(sharpDomain,nullptr);
     sk_sp<SkImageFilter> filter;
@@ -647,7 +793,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
     if (!filter) return;
     // Polynomial unions extend beyond member bounds. Add the transformed
     // native output mask and antialias reach, not a calibrated fixed shadow.
-    const float margin = _effect.spacing() * .25f * (items.size() - 1) + outputMargin + 1/scale;
+    const float margin = spacing * .25f * (items.size() - 1) + outputMargin + 1/scale;
     area.outset(margin, margin);
     if (!area.isFinite()) return;
     // Keep the same shared material/union program but avoid shading empty
@@ -657,7 +803,7 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
     std::vector<SkRect> regions;
     const auto reach=std::max(margin,samplingReach);
     for(const auto& item:items) {
-        auto region=item.matrix.mapRect(SkRect::MakeWH(item.layer->bounds().width(),item.layer->bounds().height()));
+        auto region=item.matrix.mapRect(SkRect::MakeWH(item.frame.width(),item.frame.height()));
         region.outset(reach,reach);
         if(!region.intersect(area))continue;
         for(size_t i=0;i<regions.size();) {

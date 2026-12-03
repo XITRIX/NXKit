@@ -7,6 +7,8 @@
 
 namespace NXKit {
 
+namespace Internal { class PresentationViewAccess; }
+
 enum class UIWindowInputType {
     touch,
     focus
@@ -55,6 +57,8 @@ private:
     friend class UIViewController;
     friend class UIFocusSystem;
     friend class UIPress;
+    friend class Internal::PresentationViewAccess;
+    std::weak_ptr<UIView> _transientFocusRoot;
     std::shared_ptr<UIView> focusRootView();
     void addPresentedViewController(const std::shared_ptr<UIViewController>& controller);
     void removePresentedViewController(const std::shared_ptr<UIViewController>& controller);
@@ -71,6 +75,10 @@ private:
                              const std::shared_ptr<UIEvent>& event,
                              const std::shared_ptr<UIView>& target);
     void flushResponderTouches();
+    bool transferResponderTouch(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIView>& receiver);
+    void beginPansBehindPresentation(const UIView& presentation, const std::shared_ptr<UITouch>& touch,
+                                     const std::shared_ptr<UIEvent>& event);
+    bool hasRecognizedPan(const std::shared_ptr<UITouch>& touch) const;
     void invalidateResponderTouchesForView(const UIView* view);
     bool hasDeliveredResponderTouch(const std::shared_ptr<UITouch>& touch) const;
     friend class UIGestureRecognizer;

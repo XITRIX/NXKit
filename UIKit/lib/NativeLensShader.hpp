@@ -12,9 +12,9 @@ float lensShoulder(float depth,float height,float offset) {
     float t=height>0?clamp((depth-offset)/height,0,1):step(offset,depth);
     return 1.0-sqrt(max(t*(2.0-t),0));
 }
-float2 lensDisplaced(float2 p,float2 size,float amount,float height,float curvature,float ovalization) {
+float2 lensDisplacedAlongField(float2 p,float2 size,float3 field,float amount,float height,float curvature,float ovalization) {
     if(amount==0 || height<=0)return p;
-    float3 field=lensShape(p,size);float depth=-field.x;
+    float depth=-field.x;
     float width=max((abs(field.y)+abs(field.z))/max(contentScale,1),.0001);
     float t=clamp(depth/height,0,1);
     float flatBand=t<1?.292899996:0;
@@ -28,6 +28,10 @@ float2 lensDisplaced(float2 p,float2 size,float amount,float height,float curvat
         if(length(blended)>.000001)normal=normalize(blended);
     }
     return p+normal*(amount*strength*endpoint);
+}
+float2 lensDisplaced(float2 p,float2 size,float amount,float height,float curvature,float ovalization) {
+    if(amount==0 || height<=0)return p;
+    return lensDisplacedAlongField(p,size,lensShape(p,size),amount,height,curvature,ovalization);
 }
 float lensEdgeOpacity(float sdf,float4 edge) {
     float t=abs(edge.y-edge.x)>.000001?clamp((sdf-edge.x)/(edge.y-edge.x),0,1):step(edge.x,sdf);

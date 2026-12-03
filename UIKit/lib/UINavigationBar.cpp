@@ -265,10 +265,25 @@ void UINavigationBar::refresh(bool animated,int direction) {
                 entry->ink->addSubview(entry->image);entry->ink->addSubview(entry->label);revealingInk.push_back(entry->ink);
             }
             entry->item=item;entry->back=item==_state->backButton;
-            if(item->menu()) {
-                if(!entry->menuButton){auto configuration=UIButtonConfiguration::plainButtonConfiguration();configuration.setIndicator(UIButtonConfigurationIndicator::none);entry->menuButton=UIButton::buttonWithConfiguration(configuration);entry->control->addSubview(entry->menuButton);}
-                entry->menuButton->setMenu(item->menu());entry->menuButton->setShowsMenuAsPrimaryAction(true);
-            }else if(entry->menuButton){entry->menuButton->removeFromSuperview();entry->menuButton=nullptr;}
+            if (const auto menu = item->menu()) {
+                if (!entry->menuButton) {
+                    auto configuration = UIButtonConfiguration::plainButtonConfiguration();
+                    configuration.setIndicator(UIButtonConfigurationIndicator::none);
+                    entry->menuButton = UIButton::buttonWithConfiguration(configuration);
+                    entry->control->addSubview(entry->menuButton);
+                }
+                if (entry->configuredMenu.lock() != menu) {
+                    entry->menuButton->setMenu(menu);
+                    entry->configuredMenu = menu;
+                }
+                const auto primary = item->primaryAction();
+                entry->menuButton->setShowsMenuAsPrimaryAction(!primary);
+                entry->menuButton->primaryAction = primary;
+            } else if (entry->menuButton) {
+                entry->menuButton->removeFromSuperview();
+                entry->menuButton.reset();
+                entry->configuredMenu.reset();
+            }
 
             const auto system=Internal::BarItemAccess::systemItem(*item);
             entry->spacer=system&&(system==UIBarButtonSystemItem::fixedSpace||system==UIBarButtonSystemItem::flexibleSpace);
@@ -632,7 +647,14 @@ void UINavigationBar::arrange() {
             for(const auto& entry:group.buttons) {
                 const auto localX=right?width-offset-entry->width:offset;
                 entry->control->setFrame({localX,0,entry->width,44});entry->control->setHidden(false);
-                if(entry->menuButton)entry->menuButton->setFrame(entry->control->bounds());
+                if (entry->menuButton) {
+                    entry->menuButton->setFrame(entry->control->bounds());
+                    const bool individual = group.buttons.size() == 1;
+                    entry->menuButton->setMenuPresentationAnchor(individual ? group.view : entry->control,
+                        group.hiddenBackground ? nullptr : individual ? group.view : entry->ink,
+                        !individual && !group.hiddenBackground ? group.view : nullptr,
+                        group.hiddenBackground ? nullptr : s.glass);
+                }
                 entry->ink->setFrame({0,0,entry->width,44});
                 entry->label->setFrame({0,0,entry->width,44});if(entry->back)entry->label->setFontSize(30);
                 if(const auto image=entry->image->image()){const auto intrinsic=image->size();entry->image->setFrame({(entry->width-intrinsic.width)*.5f,(44-intrinsic.height)*.5f,intrinsic.width,intrinsic.height});}

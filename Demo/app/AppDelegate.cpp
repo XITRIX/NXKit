@@ -17,6 +17,7 @@
 #include "DemoRootControllers.hpp"
 #include "GlassAppearanceSettings.hpp"
 #include "DemoPerformanceReplay.hpp"
+#include "../MenuComparison/PortableMenuReference.hpp"
 
 namespace NXKit {
 
@@ -85,6 +86,13 @@ bool UIApplicationDelegate::applicationDidFinishLaunchingWithOptions(UIApplicati
         .identifier = "NXKit.application.exit",
         .priority = -100,
     }.registerOn(window);
+
+    const auto menuComparison = std::getenv("NXKIT_MENU_COMPARISON");
+    if (menuComparison && std::string_view(menuComparison) == "1") {
+        window->setRootViewController(makeMenuComparisonController());
+        window->makeKeyAndVisible();
+        return true;
+    }
 
     // Direct launch for Instruments/Metal captures without navigating the Demo.
     const auto demoReplay = std::getenv("NXKIT_IOS_DEMO_REPLAY");

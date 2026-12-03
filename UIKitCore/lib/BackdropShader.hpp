@@ -38,7 +38,8 @@ public:
     static sk_sp<SkImageFilter> makeFilter(
         const BackdropEffect& effect, const sk_sp<SkRuntimeEffect>& runtimeEffect,
         NXSize size, NXFloat radius, CALayerCornerCurve curve, NXFloat scale,
-        NXFloat intensity = 0, NXPoint location = {}, SkCanvas* canvas=nullptr,bool omitBaseTile=false
+        NXFloat intensity = 0, NXPoint location = {}, SkCanvas* canvas=nullptr,bool omitBaseTile=false,
+        NXFloat interactionSpread = 0, bool menuPanel = false
     );
 };
 }

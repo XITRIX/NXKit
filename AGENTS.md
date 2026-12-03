@@ -53,6 +53,8 @@ Use sources in this order:
 
 When borrowing an algorithm or porting code, check its license, preserve required attribution, and adapt it to NXKit's architecture rather than copying assumptions tied to Swift ARC or SDL_gpu.
 
+Use iOS 27 or later for native UIKit reference captures. Record the OS build and device model, and compare the native and NXKit samples on the same device profile and runtime. Earlier captures may be retained as historical evidence.
+
 ## Compatibility rules
 
 - Reproduce semantics, state transitions, lifecycle ordering, defaults, and edge cases—not just UIKit class names.

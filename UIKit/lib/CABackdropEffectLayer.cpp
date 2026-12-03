@@ -13,6 +13,7 @@
 #include <CABasicAnimation.h>
 #include <DispatchQueue.h>
 #include <SkiaCtx.h>
+#include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
 #include "src/core/SkCanvasPriv.h"
 #include "src/core/SkDevice.h"
@@ -90,8 +91,10 @@ CABackdropEffectLayer::CABackdropEffectLayer(CABackdropEffectLayer* layer):
     _cachedFilterContentsScale(layer->_cachedFilterContentsScale),
     _hasCachedFilterState(layer->_hasCachedFilterState),
     _cachedInteractionGlow(layer->_cachedInteractionGlow),
+    _cachedInteractionSpread(layer->_cachedInteractionSpread),
     _cachedInteractionLocation(layer->_cachedInteractionLocation),
     _interaction(layer->_interaction),
+    _surfaceTransition(layer->_surfaceTransition),
     _appearanceObservation(layer->_appearanceObservation),
     _glassMaterial(layer->_glassMaterial),
     _glassTraits(layer->_glassTraits)
@@ -147,7 +150,7 @@ void CABackdropEffectLayer::setAppearanceObserver(std::function<void(std::option
 
 void CABackdropEffectLayer::observeBackdrop(SkCanvas* context) {
     const auto state = _appearanceObservation;
-    const auto size = bounds().size;
+    const auto size = materialFrame().size;
     if (!state->observer) return;
     if (state->pending) {
         state->missedFrame = true;
@@ -233,13 +236,20 @@ NXAffineTransform CABackdropEffectLayer::renderingTransform() const {
 
 void CABackdropEffectLayer::setGlassInteraction(const Internal::GlassInteraction& interaction) {
     const bool lightingChanged = _interaction->glow() != interaction.glow()
-        || _interaction->location != interaction.location;
-    const bool transformChanged = _interaction->inflation.value != interaction.inflation.value
-        || _interaction->dragX.value != interaction.dragX.value
-        || _interaction->dragY.value != interaction.dragY.value;
+        || _interaction->menuPanel != interaction.menuPanel
+        || (interaction.glow() > 0 && (_interaction->location != interaction.location
+            || _interaction->lightSpread.value != interaction.lightSpread.value));
+    const bool transformChanged = _interaction->transform(bounds().size) != interaction.transform(bounds().size);
     *_interaction = interaction;
     if (lightingChanged) invalidateImageFilterCache();
     if (lightingChanged || transformChanged) setNeedsDisplay();
+}
+
+NXPoint CABackdropEffectLayer::localGlassContact(NXRect frame) const {
+    // Touch input is in model coordinates. Undo the visual deformation so
+    // rendering the highlight through it keeps the light under the finger.
+    const auto inverse = renderingTransform().inverted();
+    return (inverse ? _interaction->location.applying(*inverse) : _interaction->location) - frame.origin;
 }
 
 sk_sp<SkRuntimeEffect> CABackdropEffectLayer::compile(const BackdropEffect& effect) {
@@ -309,7 +319,10 @@ std::shared_ptr<const BackdropEffect> CABackdropEffectLayer::resolvedEffect(NXSi
 }
 
 sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas* canvas) {
-    const auto layerSize = bounds().size;
+    const auto frame = materialFrame();
+    const auto layerSize = frame.size;
+    const auto localInteraction = localGlassContact(frame);
+    const auto spread = static_cast<NXFloat>(_interaction->lightSpread.value);
     const auto layerCornerRadius = renderingCornerRadius();
     const auto layerContentsScale = contentsScale();
     const bool framePyramid=resolvedEffect(layerSize)->backdropPyramid().has_value()
@@ -324,7 +337,8 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
         && _cachedGlassShadowOpacity == shadowOpacity()
         && _cachedGlassHasExplicitShadow == shadowColor().has_value()
         && _cachedInteractionGlow == _interaction->glow()
-        && _cachedInteractionLocation == _interaction->location)
+        && _cachedInteractionSpread == spread
+        && _cachedInteractionLocation == localInteraction)
     {
         return _cachedImageFilter;
     }
@@ -352,7 +366,8 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
     // backdrop programs retain the complete atlas by default.
     auto imageFilter = _variableBlur ? Internal::progressiveBlurFilter(*_variableBlur,layerSize,layerContentsScale) : Internal::BackdropShader::makeFilter(
         effect, _runtimeEffect, layerSize, layerCornerRadius, cornerCurve(),
-        layerContentsScale, _interaction->glow(), _interaction->location,canvas,_glassMaterial.has_value()
+        layerContentsScale, _interaction->glow(), localInteraction, canvas, _glassMaterial.has_value(), spread,
+        _interaction->menuPanel
     );
     if (!imageFilter) {
         invalidateImageFilterCache();
@@ -371,21 +386,58 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
     _cachedGlassShadowOpacity = shadowOpacity();
     _cachedGlassHasExplicitShadow = shadowColor().has_value();
     _cachedInteractionGlow = _interaction->glow();
-    _cachedInteractionLocation = _interaction->location;
+    _cachedInteractionSpread = spread;
+    _cachedInteractionLocation = localInteraction;
     _hasCachedFilterState = true;
     return _cachedImageFilter;
 }
 
-void CABackdropEffectLayer::renderSublayers(SkCanvas* canvas) {
-    if(_backdropOpacity <= 0 || !_glassMaterial || !_glassMaterial->isContentVibrancyEnabled() || sublayers().empty()) {
-        CALayer::renderSublayers(canvas);return;
+void CABackdropEffectLayer::setSurfaceTransition(std::optional<SurfaceTransition> transition) {
+    if (_surfaceTransition == transition) return;
+    _surfaceTransition = transition;
+    if (const auto active = std::static_pointer_cast<CABackdropEffectLayer>(presentation())) {
+        active->_surfaceTransition = transition;
     }
-    SkPaint paint;paint.setBlender(Internal::glassForegroundBlender(
-        _glassTraits&&_glassTraits->userInterfaceStyle()==UIUserInterfaceStyle::dark));
-    // Only isolate children. The material is already painted into backdrop;
-    // applying this to the whole layer would blend the glass twice.
-    const auto contentBounds=SkRect::MakeWH(bounds().width(),bounds().height());
-    canvas->saveLayer(&contentBounds,&paint);CALayer::renderSublayers(canvas);canvas->restore();
+    setNeedsDisplay();
+}
+
+NXRect CABackdropEffectLayer::materialFrame() const {
+    return _surfaceTransition && _surfaceTransition->materialFrame
+        ? *_surfaceTransition->materialFrame : NXRect{{}, bounds().size};
+}
+
+void CABackdropEffectLayer::renderSublayers(SkCanvas* canvas) {
+    if (CAGlassContainerLayer::defersForeground(this)) return;
+    const bool vibrancy = _glassMaterial && _glassMaterial->isContentVibrancyEnabled() && !sublayers().empty();
+    if (!_surfaceTransition && !vibrancy) {
+        CALayer::renderSublayers(canvas);
+        return;
+    }
+
+    SkAutoCanvasRestore restore(canvas, true);
+    SkPaint paint;
+    if (vibrancy) {
+        paint.setBlender(Internal::glassForegroundBlender(
+            _glassTraits && _glassTraits->userInterfaceStyle() == UIUserInterfaceStyle::dark));
+    }
+    const auto frame = materialFrame();
+    const auto contentBounds = SkRect::MakeXYWH(frame.minX(), frame.minY(), frame.width(), frame.height());
+    if (_surfaceTransition) {
+        const auto& transition = *_surfaceTransition;
+        if (transition.opacity <= 0) return;
+        paint.setAlphaf(transition.opacity);
+        // The ink keeps its resting horizontal positions. Only its viewport
+        // changes, using the same resized outline as the glass material.
+        const auto path = Internal::layerCornerPath(frame.size, renderingCornerRadius(), cornerCurve());
+        canvas->clipPath(path.makeOffset(frame.origin.x, frame.origin.y), true);
+        if (transition.blur >= .01f) {
+            paint.setImageFilter(SkImageFilters::Blur(transition.blur, transition.blur, nullptr));
+        }
+    }
+    // Only isolate children. The material is already painted into the backdrop.
+    if (vibrancy || paint.getImageFilter() || paint.getAlphaf() < 1) canvas->saveLayer(&contentBounds, &paint);
+    if (frame.origin.y != 0) canvas->translate(0, frame.origin.y);
+    CALayer::renderSublayers(canvas);
 }
 
 void CABackdropEffectLayer::draw(SkCanvas* context) {
@@ -393,7 +445,7 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
     auto* metrics = Internal::RenderPerformance::current;
     if (metrics) ++metrics->glass;
     Internal::RenderPerformanceScope timer(metrics ? &metrics->glassMs : nullptr);
-    const auto layerBounds = bounds();
+    const auto layerBounds = materialFrame();
     if (!_runtimeEffect
         || !std::isfinite(layerBounds.width())
         || !std::isfinite(layerBounds.height())
@@ -403,6 +455,9 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
         return;
     }
 
+    const bool movedMaterial = layerBounds.origin != NXPoint{};
+    SkAutoCanvasRestore restoreMaterial(context, movedMaterial);
+    if (movedMaterial) context->translate(layerBounds.origin.x, layerBounds.origin.y);
     observeBackdrop(context);
     auto imageFilter = imageFilterForCurrentState(context);
     if (!imageFilter) return;

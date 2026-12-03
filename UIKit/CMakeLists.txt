@@ -45,6 +45,7 @@ add_library(XITRIXUIKit
         lib/UISlider.cpp
         lib/UISliderTrackConfiguration.cpp
         include/UIGlassEffect.h
+        include/UIGlassMorphTransition.h
         include/UIGlassContainerEffect.h
         include/BackdropEffectView.h
         include/GlassContainerView.h
@@ -84,7 +85,10 @@ add_library(XITRIXUIKit
         lib/UITabBarViewInternal.hpp
         lib/TabSelectionMaterial.hpp
         lib/UIButton.cpp
+        lib/ForegroundBlurView.cpp
+        lib/MenuPresentation.cpp
         lib/UIGlassEffect.cpp
+        lib/UIGlassMorphTransition.cpp
         lib/GlassMaterialProfile.cpp
         lib/GlassMaterialProfile.hpp
         lib/NativeGlassProfile.cpp

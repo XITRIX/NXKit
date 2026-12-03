@@ -23,6 +23,8 @@ bool isAutomaticUniformName(const std::string& name) {
         || name == "backdropPyramidRect" || name == "backdropPyramidInfo"
         || name == "maximumSampleRadius"
         || name == "interactionIntensity"
+        || name == "interactionSpread"
+        || name == "interactionPanel"
         || name == "interactionLocation";
 }
 

@@ -1,4 +1,5 @@
 #include <UIBarButtonItem.h>
+#include <UIMenu.h>
 #include <cmath>
 #include <stdexcept>
 using namespace NXKit;
@@ -11,6 +12,12 @@ UIBarButtonItem::UIBarButtonItem(UIBarButtonSystemItem item,std::optional<UIActi
     if (int(item)<0 || int(item)>int(UIBarButtonSystemItem::close)) throw std::invalid_argument("Unknown system bar button");
     if(item==UIBarButtonSystemItem::done)_style=UIBarButtonItemStyle::prominent;
 }
+UIBarButtonItem::UIBarButtonItem(std::string title, std::shared_ptr<UIMenu> menu)
+    : UIBarButtonItem(std::move(title), UIBarButtonItemStyle::plain) { setMenu(std::move(menu)); }
+UIBarButtonItem::UIBarButtonItem(std::shared_ptr<UIImage> image, std::shared_ptr<UIMenu> menu)
+    : UIBarButtonItem(std::move(image), UIBarButtonItemStyle::plain) { setMenu(std::move(menu)); }
+UIBarButtonItem::UIBarButtonItem(UIBarButtonSystemItem systemItem, std::shared_ptr<UIMenu> menu)
+    : UIBarButtonItem(systemItem, std::optional<UIAction>{}) { setMenu(std::move(menu)); }
 UIBarButtonItem::UIBarButtonItem(UIAction action) {setPrimaryAction(std::move(action));}
 UIBarButtonItem::UIBarButtonItem(std::shared_ptr<UIView> view):_customView(std::move(view)) {}
 void UIBarButtonItem::setStyle(UIBarButtonItemStyle style) {
@@ -33,4 +40,7 @@ std::shared_ptr<UIBarButtonItem> UIBarButtonItem::fixedSpaceItemOfWidth(NXFloat 
     auto item=std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::fixedSpace);item->setWidth(width);return item;
 }
 
-void UIBarButtonItem::setMenu(std::shared_ptr<UIMenu> value){_menu=std::move(value);notifyChanged();}
+void UIBarButtonItem::setMenu(std::shared_ptr<UIMenu> value) {
+    _menu = value ? value->copy() : nullptr;
+    notifyChanged();
+}

@@ -42,6 +42,7 @@
  */
 
 #include "GlassShader.hpp"
+#include "GlassPressLighting.hpp"
 #include "LayerCornerGeometry.hpp"
 
 using namespace NXKit;
@@ -86,6 +87,8 @@ uniform float materialFrost;
 uniform float contentScale;
 uniform float filterScale;
 uniform float interactionIntensity;
+uniform float interactionSpread;
+uniform float interactionPanel;
 uniform float2 interactionLocation;
 uniform shader content;
 uniform shader sharpContent;
@@ -113,7 +116,7 @@ half4 sampleSharpBackdrop(float2 origin, float2 sampleXY) {
     return sharpContent.eval(boundedBackdropXY(origin, sampleXY) * max(filterScale, 1.0));
 }
 
-)SKSL") + Internal::layerCornerShaderUniforms + Internal::layerCornerShaderSource() + R"SKSL(
+)SKSL") + Internal::layerCornerShaderUniforms + Internal::layerCornerShaderSource() + Internal::glassPressLightingShader + R"SKSL(
 float toBrightness(half3 c) {
     return dot(c, half3(0.2126, 0.7152, 0.0722));
 }
@@ -466,39 +469,7 @@ half4 referenceGlass(float2 xy, float2 halfDim, float r, float2 p, float sdf, fl
     }
     result *= 1.0 - smoothstep(0.85, 0.98, toBrightness(result)) * brightBackdropShade;
 
-    // A single press overlay: stacking the fallback's additive glow and the
-    // native button overlay together produced a milky white plate on touch.
-    float glow = clamp(interactionIntensity, 0.0, 1.0);
-    if (glow > 0.0) {
-    float glowRadius = max(1.0, min(lensSize.x, lensSize.y) * 1.6);
-    float sheen = 1.0 - smoothstep(0.0, glowRadius, length(xy - interactionLocation));
-    // Native held-minus-settled samples separate regular neutral and tinted
-    // responses: the neutral total white opacity is about .50/.44 in light/
-    // dark, while explicit regular tints use .30 ambient plus the local sheen.
-    // Clear retains its existing response.
-    float ambientPressOpacity = bodyMode > 0.5 ? mix(0.14, 0.22, backdropLuma)
-        : (tintMode > 1.5 ? 0.30 : mix(0.385, 0.47, backdropLuma));
-    half3 restingResult = result;
-    result = mix(result, half3(1.0), glow * ambientPressOpacity);
-    result = mix(result, half3(1.0), glow * sheen * mix(0.07, 0.10, backdropLuma));
-    // Long neutral platters brighten transmitted color instead of painting
-    // the button's white press veil over the entire surface. Native four-tab
-    // captures in both themes retain blue/brown chroma; over black the dark
-    // interior rises from32 to44, rather than32 to121. Keep short buttons,
-    // explicit tints and clear glass on their independently calibrated path.
-    float shortSide = max(1.0, min(lensSize.x,lensSize.y));
-    float longSide = max(lensSize.x,lensSize.y);
-    float platterPress = (bodyMode < 0.5 && tintMode < 0.5 ? 1.0 : 0.0)
-        * smoothstep(160.0,280.0,longSide) * smoothstep(2.5,4.0,longSide/shortSide);
-    float peak = max(restingResult.r,max(restingResult.g,restingResult.b));
-    float chromaticRange = peak-min(restingResult.r,min(restingResult.g,restingResult.b));
-    float neutralPress = 1.0-smoothstep(0.01,0.10,chromaticRange);
-    float lightAppearance = smoothstep(0.15,0.85,backdropLuma);
-    float pressGain = mix(1.18-0.06*peak,1.06,lightAppearance);
-    half3 colorPress = mix(half3(toBrightness(restingResult)),restingResult,mix(1.03,1.06,lightAppearance))*pressGain;
-    colorPress += half3(neutralPress*mix(7.0/255.0,11.5/255.0,lightAppearance));
-    result = mix(result,mix(restingResult,colorPress,glow),platterPress);
-    }
+    result = half3(shadeGlassPress(float3(result), xy, 1.0));
     float alpha = externalShapeCoverage > 0.5 ? 1.0 : clamp(0.5 - sdf / pixelWidth, 0.0, 1.0);
     return mix(background, half4(clamp(result, 0.0, 1.0) * pixel.a, pixel.a), alpha);
 }

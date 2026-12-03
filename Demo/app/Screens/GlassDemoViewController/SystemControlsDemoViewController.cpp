@@ -1,6 +1,7 @@
 #include "SystemControlsDemoViewController.hpp"
 #include "GlassDemoListView.hpp"
 #include "GlassScreenTypography.hpp"
+#include <DispatchQueue.h>
 #include <UIKit.h>
 #include <UIMenu.h>
 #include <UIPointerStyle.h>
@@ -12,6 +13,15 @@
 using namespace NXKit;
 namespace {
 using Page=SystemControlsDemoViewController::Page;
+enum class MenuPreset { actions, states, groups, deferred, palette, longList };
+constexpr std::array menuPresetNames{"Actions", "Action states", "Sections", "Deferred", "Palette", "Long list"};
+constexpr std::array menuSizes{UIMenuElementSize::automatic, UIMenuElementSize::small,
+                               UIMenuElementSize::medium, UIMenuElementSize::large};
+constexpr std::array menuSizeNames{"Automatic", "Small", "Medium", "Large"};
+constexpr std::array menuOrders{UIContextMenuConfigurationElementOrder::automatic,
+                                UIContextMenuConfigurationElementOrder::priority,
+                                UIContextMenuConfigurationElementOrder::fixed};
+constexpr std::array menuOrderNames{"Automatic", "Priority", "Fixed"};
 std::string number(NXFloat value){std::ostringstream out;out<<std::fixed<<std::setprecision(2)<<value;return out.str();}
 auto makeLabel(const std::string& text,GlassScreenTypography::Style style,UIColor color=UIColor::label) {
     auto label=new_shared<UILabel>();label->setText(text);GlassScreenTypography::apply(label,style);
@@ -90,7 +100,13 @@ public:
         setBackgroundColor(UIColor::systemGroupedBackground);setBounceVertically(true);
         setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes);
         _content=new_shared<UIView>();addSubview(_content);
-        if(page==Page::catalog)buildCatalog();else if(page==Page::slider)buildSlider();else if(page==Page::button)buildButton();else buildSwitch();
+        switch (page) {
+            case Page::catalog: buildCatalog(); break;
+            case Page::slider: buildSlider(); break;
+            case Page::switchControl: buildSwitch(); break;
+            case Page::button: buildButton(); break;
+            case Page::menu: buildMenu(); break;
+        }
         refresh();
     }
     std::shared_ptr<UIControl> action(const std::string& id)const{const auto it=_actions.find(id);return it==_actions.end()?nullptr:it->second;}
@@ -138,6 +154,12 @@ private:
     size_t _buttonStyle=3,_buttonSize=0,_buttonCorner=5,_buttonRole=0,_buttonImagePlacement=0,_buttonForeground=0,_buttonBackground=0,_buttonPadding=0,_buttonTitle=0,_buttonTitleAlignment=0,_buttonSymbol=0,_buttonPointerStyle=0;
     unsigned _buttonActions=0,_configurationUpdates=0;
     bool _buttonSubtitle=true,_buttonImage=true,_buttonActivity=false,_buttonCustom=false,_buttonHandler=false,_buttonMenu=false;
+    MenuPreset _menuPreset = MenuPreset::actions;
+    std::size_t _menuSize = 0, _menuOrder = 0;
+    bool _menuIcons = true, _menuHeading = false, _menuSingleSelection = false, _menuKeepPresented = false,
+         _menuReload = false;
+    unsigned _menuOpenCount = 0, _menuActionCount = 0;
+    std::string _menuLastAction = "None yet";
     void text(const std::string& value,bool heading=false) {
         auto label=makeLabel(value,heading?GlassScreenTypography::headline:GlassScreenTypography::footnote,UIColor::secondaryLabel);
         if(!heading){label->setNumberOfLines(0);label->setLineBreakMode(NSLineBreakMode::byWordWrapping);}
@@ -166,6 +188,7 @@ private:
         row("slider","Slider",[push]{push(Page::slider);})->setValue("UISlider ›");
         row("switch","Switch",[push]{push(Page::switchControl);})->setValue("UISwitch ›");
         row("button","Button",[push]{push(Page::button);})->setValue("UIButton ›");
+        row("menu", "Menu", [push] { push(Page::menu); })->setValue("UIMenu ›");
     }
     void observe(const std::shared_ptr<UIControl>& control) {
         const auto weak=weak_from_base<ControlsView>();
@@ -348,6 +371,170 @@ private:
         text("Attach a menu and hold the preview button, or enable Menu is primary action to open it with a tap. The menu includes a selected, disabled, destructive and nested action.");
         backgroundSetting();eventSection();
     }
+
+    std::shared_ptr<UIAction> menuAction(std::string title, const char* symbol,
+                                         UIMenuElementAttributes attributes = UIMenuElementAttributes::none) {
+        const auto weak = weak_from_base<ControlsView>();
+        auto action = std::make_shared<UIAction>(std::move(title), UIActionIdentifier{}, [weak](const UIAction& item) {
+            if (const auto self = weak.lock()) {
+                ++self->_menuActionCount;
+                self->_menuLastAction = item.title();
+                self->refresh();
+            }
+        });
+        if (_menuIcons) action->setImage(UIImage::systemImageNamed(symbol));
+        action->setAttributes(attributes);
+        return action;
+    }
+
+    UIMenu::Children menuActions() {
+        return {menuAction("Copy", "doc.on.doc"), menuAction("Share", "square.and.arrow.up"),
+                menuAction("Rename", "pencil"), menuAction("Duplicate", "plus.square.on.square"),
+                menuAction("Move", "folder")};
+    }
+
+    UIMenu::Children menuPresetActions() {
+        switch (_menuPreset) {
+            case MenuPreset::states: {
+                auto selected = menuAction("Favorite", "star");
+                selected->setState(UIMenuElementState::on);
+                auto mixed = menuAction("Mixed selection", "checklist");
+                mixed->setState(UIMenuElementState::mixed);
+                return {menuAction("Copy", "doc.on.doc"), selected, mixed,
+                        menuAction("Unavailable", "lock", UIMenuElementAttributes::disabled),
+                        menuAction("Hidden action", "eye.slash", UIMenuElementAttributes::hidden),
+                        menuAction("Delete", "trash", UIMenuElementAttributes::destructive)};
+            }
+            case MenuPreset::groups: {
+                auto share = menuAction("Share", "square.and.arrow.up");
+                share->setSubtitle("Send a link");
+                auto newest = menuAction("Newest first", "arrow.down");
+                newest->setState(UIMenuElementState::on);
+                auto sort = UIMenu::menuWithTitle("Sort by",
+                    _menuIcons ? UIImage::systemImageNamed("list.bullet") : nullptr, {},
+                    UIMenuOptions::singleSelection, {newest, menuAction("Oldest first", "arrow.up")});
+                auto tools = UIMenu::menuWithTitle("Tools", nullptr, {}, UIMenuOptions::displayInline,
+                    {menuAction("Duplicate", "plus.square.on.square"), sort});
+                return {share, tools, menuAction("Move", "folder")};
+            }
+            case MenuPreset::deferred: {
+                auto provider = [weak = weak_from_base<ControlsView>()](UIDeferredMenuElement::Completion completion) {
+                    if (const auto self = weak.lock()) {
+                        self->_menuLastAction = "Requested deferred actions";
+                        self->refresh();
+                    }
+                    DispatchQueue::main()->asyncAfter(1.5, [weak, completion = std::move(completion)] {
+                        const auto self = weak.lock();
+                        if (!self) { completion({}); return; }
+                        completion({self->menuAction("Recent document", "clock"),
+                                    self->menuAction("Browse documents", "folder")});
+                    });
+                };
+                auto deferred = _menuReload ? UIDeferredMenuElement::elementWithUncachedProvider(provider)
+                                            : UIDeferredMenuElement::elementWithProvider(provider);
+                return {menuAction("New document", "doc.badge.plus"), deferred};
+            }
+            case MenuPreset::longList: {
+                UIMenu::Children actions;
+                for (int i = 1; i <= 30; ++i) actions.push_back(menuAction("Document " + std::to_string(i), "doc"));
+                return actions;
+            }
+            default:
+                return menuActions();
+        }
+    }
+
+    void configureMenuPreview() {
+        auto actions = menuPresetActions();
+        if (_menuKeepPresented) {
+            const auto leaf = std::ranges::find_if(actions, [](const auto& action) {
+                return std::dynamic_pointer_cast<UIAction>(action) != nullptr;
+            });
+            if (leaf != actions.end()) {
+                auto action = std::static_pointer_cast<UIAction>(*leaf);
+                action->setAttributes(action->attributes() | UIMenuElementAttributes::keepsMenuPresented);
+            }
+        }
+        auto options = _menuSingleSelection ? UIMenuOptions::singleSelection : UIMenuOptions::none;
+        if (_menuPreset == MenuPreset::palette) options |= UIMenuOptions::displayAsPalette;
+        auto menu = UIMenu::menuWithTitle(_menuHeading ? "Document actions" : "", nullptr, {}, options, std::move(actions));
+        menu->setPreferredElementSize(menuSizes[_menuSize]);
+        _button->setPreferredMenuElementOrder(menuOrders[_menuOrder]);
+        _button->setMenu(std::move(menu));
+        refresh();
+    }
+
+    void buildMenu() {
+        auto configuration = UIButtonConfiguration::glassButtonConfiguration();
+        configuration.setTitle("Open Menu");
+        configuration.setImage(UIImage::systemImageNamed("ellipsis"));
+        configuration.setIndicator(UIButtonConfigurationIndicator::none);
+        _button = UIButton::buttonWithConfiguration(configuration);
+        _button->setShowsMenuAsPrimaryAction(true);
+        preview(_button);
+        const auto weak = weak_from_base<ControlsView>();
+        _button->addAction(UIAction("Menu opened", [weak] {
+            if (const auto self = weak.lock()) {
+                ++self->_menuOpenCount;
+                self->refresh();
+            }
+        }), UIControlEvent::menuActionTriggered);
+        section("Menu content");
+        row("menu-preset", "Preset", [weak] {
+            if (const auto self = weak.lock()) {
+                self->_menuPreset = MenuPreset((std::size_t(self->_menuPreset) + 1) % menuPresetNames.size());
+                self->configureMenuPreview();
+            }
+        });
+        row("menu-size", "Element size", [weak] {
+            if (const auto self = weak.lock()) {
+                self->_menuSize = (self->_menuSize + 1) % menuSizes.size();
+                self->configureMenuPreview();
+            }
+        });
+        toggle("menu-icons", "Action icons", true, [weak](bool value) {
+            if (const auto self = weak.lock()) { self->_menuIcons = value; self->configureMenuPreview(); }
+        });
+        toggle("menu-heading", "Menu heading", false, [weak](bool value) {
+            if (const auto self = weak.lock()) { self->_menuHeading = value; self->configureMenuPreview(); }
+        });
+        section("Interaction");
+        toggle("menu-primary", "Tap to open", true, [weak](bool value) {
+            if (const auto self = weak.lock()) {
+                self->_button->setShowsMenuAsPrimaryAction(value);
+                self->_button->setText(value ? "Open Menu" : "Hold for Menu");
+                self->refresh();
+            }
+        });
+        toggle("menu-selection", "Single selection", false, [weak](bool value) {
+            if (const auto self = weak.lock()) { self->_menuSingleSelection = value; self->configureMenuPreview(); }
+        });
+        toggle("menu-keep", "Keep first action open", false, [weak](bool value) {
+            if (const auto self = weak.lock()) { self->_menuKeepPresented = value; self->configureMenuPreview(); }
+        });
+        toggle("menu-reload", "Reload deferred items", false, [weak](bool value) {
+            if (const auto self = weak.lock()) { self->_menuReload = value; self->configureMenuPreview(); }
+        });
+        row("menu-order", "Element order", [weak] {
+            if (const auto self = weak.lock()) {
+                self->_menuOrder = (self->_menuOrder + 1) % menuOrders.size();
+                self->_button->setPreferredMenuElementOrder(menuOrders[self->_menuOrder]);
+                self->refresh();
+            }
+        });
+        section("Appearance");
+        backgroundSetting();
+        section("Session");
+        row("menu-reset", "Clear event counts", [weak] {
+            if (const auto self = weak.lock()) {
+                self->_menuOpenCount = self->_menuActionCount = 0;
+                self->_menuLastAction = "None yet";
+                self->refresh();
+            }
+        });
+        configureMenuPreview();
+    }
+
     void backgroundSetting() {
         const auto weak=weak_from_base<ControlsView>();
         row("background","Preview background",[weak]{if(const auto self=weak.lock()){
@@ -368,6 +555,12 @@ private:
             if(_toggles["on"]->isOn()!=_switch->isOn())_toggles["on"]->setOn(_switch->isOn());
             _rows["on-tint"]->setValue(tintName(_switchTint));
             _rows["style"]->setValue(std::array{"Automatic","Checkbox","Sliding"}[int(_switch->preferredStyle())]);
+        }else if(_page == Page::menu) {
+            _preview->setValue("Last: " + _menuLastAction + "\n" + std::to_string(_menuOpenCount) +
+                               " openings · " + std::to_string(_menuActionCount) + " actions");
+            _rows["menu-preset"]->setValue(menuPresetNames[std::size_t(_menuPreset)]);
+            _rows["menu-size"]->setValue(menuSizeNames[_menuSize]);
+            _rows["menu-order"]->setValue(menuOrderNames[_menuOrder]);
         }else if(_button) {
             _preview->setValue(std::string(_button->isSelected()?"Selected":"Unselected")+"   ·   "+std::to_string(_buttonActions)+" activations   ·   "+std::to_string(_configurationUpdates)+" updates");
             _rows["button-style"]->setValue(buttonStyleName(_buttonStyle));_rows["button-size"]->setValue(std::array{"Medium","Mini","Small","Large"}[_buttonSize]);
@@ -389,7 +582,13 @@ private:
 };
 }
 SystemControlsDemoViewController::SystemControlsDemoViewController(Page page):_page(page) {
-    setTitle(page==Page::catalog?"System UI elements":page==Page::slider?"Slider":page==Page::button?"Button":"Switch");
+    switch (page) {
+        case Page::catalog: setTitle("System UI elements"); break;
+        case Page::slider: setTitle("Slider"); break;
+        case Page::switchControl: setTitle("Switch"); break;
+        case Page::button: setTitle("Button"); break;
+        case Page::menu: setTitle("Menu"); break;
+    }
     navigationItem()->setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::always);
 }
 void SystemControlsDemoViewController::loadView() {

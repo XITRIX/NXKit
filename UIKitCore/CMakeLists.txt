@@ -56,7 +56,9 @@ add_library(UIKitCore
         include/NSAttributedString.h
         include/NSLineBreakMode.h
         include/UIImageSymbolConfiguration.h
+        include/UIDeferredMenuElement.h
         include/UIMenu.h
+        include/UIMenuDisplayPreferences.h
         include/UIMenuElement.h
         include/tools/DragSmoother.hpp
         include/UINavigationControllerInterface.h
@@ -80,6 +82,7 @@ add_library(UIKitCore
         include/CALayerCornerCurve.h
         lib/LayerAnimationTimeline.hpp
         lib/LayerContentMask.hpp
+        lib/LayerForegroundPortal.hpp
         lib/YGLayout.cpp
         include/UIBarButtonItem.h
         include/UIBarButtonItemGroup.h
@@ -97,6 +100,8 @@ add_library(UIKitCore
         lib/BarItemAccess.hpp
         lib/ViewControllerContainerAccess.hpp
         lib/UIAction.cpp
+        lib/UIDeferredMenuElement.cpp
+        lib/UIMenu.cpp
         lib/UIApplication.cpp
         lib/UIApplicationDelegateImpl.cpp
         lib/UIApplicationMain.cpp
@@ -138,6 +143,7 @@ add_library(UIKitCore
         lib/UIViewCorners.cpp
         lib/UIViewAnimationGroup.cpp
         lib/UIViewAnimationOptions.cpp
+        lib/PreferredZoomTransition.cpp
         lib/UIViewController.cpp
         lib/UIViewControllerScroll.cpp
         lib/ViewControllerContentScrollAccess.hpp

@@ -1,3 +1,4 @@
+#include "PreferredZoomTransition.hpp"
 #include <UISheetPresentationController.h>
 #include <UINavigationController.h>
 #include <UIWindow.h>
@@ -232,6 +233,22 @@ void UINavigationController::mount(int direction,bool animated,std::vector<std::
         self->finish();
     };
     if(!animate){completion(true);return;}
+    const auto zoomed = direction < 0 ? previous : next;
+    const auto source = direction < 0 ? next : previous;
+    const auto destination = direction < 0 ? oldView : nextView;
+    if (zoomed->preferredTransition() && zoomed->preferredTransition()->sourceViewProvider()) {
+        try {
+            if (Internal::animatePreferredZoom(zoomed, source, destination, direction >= 0, completion)) {
+                if (dimming) dimming->removeFromSuperview();
+                endNavigationCard(oldView);
+                endNavigationCard(nextView);
+                return;
+            }
+        } catch (...) {
+            completion(false);
+            throw;
+        }
+    }
     const auto width=bounds.width();
     const auto from=NXAffineTransform::translationBy(direction<0?-width*.3f:width,0);
     const auto to=NXAffineTransform::translationBy(direction<0?width:-width*.3f,0);

@@ -4,6 +4,7 @@
 
 #include "CALayer.h"
 #include "LayerContentMask.hpp"
+#include "LayerForegroundPortal.hpp"
 #include "LayerUniformPrefix.hpp"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkPicture.h"
@@ -13,6 +14,7 @@
 #include <tools/Tools.hpp>
 #include <utility>
 #include <algorithm>
+#include <iterator>
 
 #include "include/core/SkRRect.h"
 #include "include/core/SkRegion.h"
@@ -104,6 +106,7 @@ CALayer::CALayer(CALayer* layer) {
     _shadowOpacity = layer->_shadowOpacity;
     _mask = layer->_mask;
     _contentMasks = layer->_contentMasks;
+    _foregroundPortal = layer->_foregroundPortal;
     _masksToBounds = layer->_masksToBounds;
     _contents = layer->_contents; // XXX: we should make a copy here
     _contentsScale = layer->_contentsScale;
@@ -339,6 +342,13 @@ NXFloat CALayer::renderingCornerRadius() const {
 void CALayer::draw(SkCanvas* context) {}
 
 void CALayer::skiaRender(SkCanvas* canvas) {
+    skiaRender(canvas, false);
+}
+
+void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal) {
+    if (!fromForegroundPortal) {
+        if (const auto portal = _foregroundPortal.lock(); portal && portal->canDefer()) return;
+    }
     const ContentMaskFrame maskFrame(this,canvas,_contentMasks);
     if (Internal::RenderPerformance::current) ++Internal::RenderPerformance::current->layers;
     if (_lensSourceOwners) {
@@ -546,6 +556,99 @@ void CALayer::skiaRender(SkCanvas* canvas) {
     // Initial save 1 // restore
     canvas->restore();
 //    printf("End!\n");
+}
+
+Internal::LayerForegroundPortal::LayerForegroundPortal(const std::shared_ptr<CALayer>& source,
+                                                        const std::shared_ptr<CALayer>& destination)
+    : _source(source), _destination(destination) {}
+
+std::shared_ptr<Internal::LayerForegroundPortal> Internal::LayerForegroundPortal::attach(
+        const std::shared_ptr<CALayer>& source, const std::shared_ptr<CALayer>& destination) {
+    auto portal = std::shared_ptr<LayerForegroundPortal>(new LayerForegroundPortal(source, destination));
+    source->_foregroundPortal = portal;
+    if (const auto active = source->presentation()) active->_foregroundPortal = portal;
+    source->setNeedsDisplay();
+    return portal;
+}
+
+SkM44 Internal::LayerForegroundPortal::localTransform(const CALayer& layer) {
+    auto matrix = CATransform3DMakeTranslation(layer._position.x, layer._position.y, layer._zPosition)
+        .concat(layer._transform).toSkM44();
+    matrix.preTranslate(-layer._bounds.width() * layer._anchorPoint.x, -layer._bounds.height() * layer._anchorPoint.y);
+    matrix.preConcat(NXTransform3DMakeAffineTransform(layer.renderingTransform()).toSkM44());
+    return matrix;
+}
+
+bool Internal::LayerForegroundPortal::resolve(LayerPath& sourcePath, SkM44& fromCommon) const {
+    const auto source = _source.lock();
+    const auto destination = _destination.lock();
+    if (!source || !destination) return false;
+    LayerPath destinationPath;
+    for (auto layer = source; layer; layer = layer->_superlayer.lock()) sourcePath.push_back(layer);
+    for (auto layer = destination; layer; layer = layer->_superlayer.lock()) destinationPath.push_back(layer);
+
+    std::shared_ptr<CALayer> common;
+    while (!sourcePath.empty() && !destinationPath.empty() && sourcePath.back() == destinationPath.back()) {
+        common = sourcePath.back();
+        sourcePath.pop_back();
+        destinationPath.pop_back();
+    }
+    if (!common || sourcePath.empty() || destinationPath.empty()) return false;
+    const auto sourceBranch = sourcePath.back()->presentationOrSelf();
+    const auto destinationBranch = destinationPath.back()->presentationOrSelf();
+    const auto& siblings = common->_sublayers;
+    if (sourceBranch->_zPosition > destinationBranch->_zPosition ||
+        (sourceBranch->_zPosition == destinationBranch->_zPosition &&
+         std::ranges::find(siblings, sourcePath.back()) >= std::ranges::find(siblings, destinationPath.back()))) return false;
+
+    // An explicit ancestor mask composites the whole subtree as a group.
+    // Keep that source in its ordinary render pass.
+    for (auto ancestor = std::next(sourcePath.begin()); ancestor != sourcePath.end(); ++ancestor)
+        if ((*ancestor)->presentationOrSelf()->_mask) return false;
+
+    SkM44 toCommon;
+    for (auto node = destinationPath.rbegin(); node != destinationPath.rend(); ++node) {
+        const auto layer = (*node)->presentationOrSelf();
+        if (layer->_isHidden || layer->_opacity < .001f || layer->_mask) return false;
+        toCommon.preConcat(localTransform(*layer));
+        if (*node != destination)
+            toCommon.preTranslate(-layer->_bounds.origin.x, -layer->_bounds.origin.y);
+    }
+    return toCommon.isFinite() && toCommon.invert(&fromCommon);
+}
+
+bool Internal::LayerForegroundPortal::canDefer() const {
+    LayerPath sourcePath;
+    SkM44 fromCommon;
+    return resolve(sourcePath, fromCommon);
+}
+
+void Internal::LayerForegroundPortal::draw(SkCanvas* canvas) const {
+    LayerPath sourcePath;
+    SkM44 fromCommon;
+    if (!resolve(sourcePath, fromCommon)) return;
+    SkAutoCanvasRestore restore(canvas, true);
+    canvas->concat(fromCommon);
+    NXFloat alpha = 1;
+    for (auto ancestor = sourcePath.rbegin(); ancestor != std::prev(sourcePath.rend()); ++ancestor) {
+        const auto layer = (*ancestor)->presentationOrSelf();
+        alpha *= layer->_opacity;
+        if (layer->_isHidden || alpha < .001f) return;
+        canvas->concat(localTransform(*layer));
+        if (layer->_masksToBounds) {
+            const auto path = layer->_configuredCornerRadii
+                ? layerCornerPath(layer->_bounds.size, *layer->_configuredCornerRadii, layer->_cornerCurve)
+                : layerCornerPath(layer->_bounds.size, layer->_cornerRadius, layer->_cornerCurve);
+            canvas->clipPath(path, true);
+        }
+        canvas->translate(-layer->_bounds.origin.x, -layer->_bounds.origin.y);
+    }
+    if (alpha < 1) {
+        SkPaint opacity;
+        opacity.setAlphaf(alpha);
+        canvas->saveLayer(SkCanvas::SaveLayerRec(nullptr, &opacity, SkCanvas::kInitWithPrevious_SaveLayerFlag));
+    }
+    sourcePath.front()->presentationOrSelf()->skiaRender(canvas, true);
 }
 
 void CALayer::renderSublayers(SkCanvas* canvas) {

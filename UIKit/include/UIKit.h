@@ -17,6 +17,7 @@
 #include <UISwitch.h>
 #include <UISliderTrackConfiguration.h>
 #include <UIGlassEffect.h>
+#include <UIGlassMorphTransition.h>
 #include <UIGlassContainerEffect.h>
 #include <UIKitRegistration.h>
 

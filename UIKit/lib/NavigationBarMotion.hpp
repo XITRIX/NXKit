@@ -2,12 +2,14 @@
 #include <UIView.h>
 #include <CABasicAnimation.h>
 #include <UIViewAnimationGroup.h>
-#include "include/effects/SkImageFilters.h"
+#include "ForegroundBlurView.hpp"
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
 
 namespace NXKit::Internal {
+using NavigationInkView = ForegroundBlurView;
+using NavigationInkLayer = ForegroundBlurLayer;
 inline auto navigationAnimation(const char* property) {
     auto animation=new_shared<CABasicAnimation>(property);
     animation->animationGroup=new_shared<UIViewAnimationGroup>(UIViewAnimationOptions(allowUserInteraction|preferredFramesPerSecond120),std::nullopt);
@@ -55,33 +57,6 @@ inline double navigationLeadingTravel(double t) {
 inline double navigationLeadingAbsorption(double t) {
     return navigationCurve(t,{{0,0},{.07,0},{.1,.025},{.15,.18},{.2,.47},{.25,.78},{.3,.93},{.35,1},{.4,1}});
 }
-// Navigation-only foreground filtering. The glass and hit-testing ancestors
-// stay sharp; only the outgoing/incoming ink is isolated and filtered.
-class NavigationInkLayer final : public CALayer {
-public:
-    NavigationInkLayer()=default;
-    explicit NavigationInkLayer(NavigationInkLayer* other):CALayer(other),_blur(other->_blur){}
-    std::shared_ptr<CALayer> copy() override{return new_shared<NavigationInkLayer>(this);}
-    NXFloat blur() const{return _blur;}
-protected:
-    void update(std::shared_ptr<CALayer> presentation,std::shared_ptr<CABasicAnimation> animation,float progress) override {
-        if(animation->keyPath=="navigationInkBlur"){
-            if(!animation->fromValue||!animation->toValue)return;
-            const auto from=std::any_cast<NXFloat>(&*animation->fromValue),to=std::any_cast<NXFloat>(&*animation->toValue);
-            if(from&&to)std::static_pointer_cast<NavigationInkLayer>(presentation)->_blur=std::max(0.f,*from+(*to-*from)*progress);
-        }else CALayer::update(std::move(presentation),std::move(animation),progress);
-    }
-    void renderSublayers(SkCanvas* canvas) override {
-        if(_blur<.01f){CALayer::renderSublayers(canvas);return;}
-        SkPaint paint;paint.setImageFilter(SkImageFilters::Blur(_blur,_blur,nullptr));
-        const auto area=SkRect::MakeLTRB(-_blur*4,-_blur*4,bounds().width()+_blur*4,bounds().height()+_blur*4);
-        canvas->saveLayer(&area,&paint);CALayer::renderSublayers(canvas);canvas->restore();
-    }
-private:NXFloat _blur=0;
-};
-class NavigationInkView final : public UIView {
-public:NavigationInkView():UIView({},new_shared<NavigationInkLayer>()){}
-};
 inline void navigationInkBlur(const std::shared_ptr<UIView>& view,NXFloat from,NXFloat to,double duration,double delay=0) {
     auto animation=navigationAnimation("navigationInkBlur");animation->fromValue=from;animation->toValue=to;animation->duration=duration;animation->delay=delay;
     animation->timingFunction=new_shared<CAMediaTimingFunction>(kCAMediaTimingFunctionEaseInEaseOut);view->layer()->add(animation,"navigationInkBlur");

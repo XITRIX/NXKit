@@ -9,7 +9,27 @@ The patch fixes mixed-material bands at joins, transforms each material in its
 own coordinate system, corrects optical distance at thin bridges, and replaces
 the previous one-size motion with measured UIKit response. Pressed regular
 neutral/tinted lighting is calibrated independently in light and dark modes.
-See the [material, seam and lighting comparison](material-and-press.md).
+See the [material, seam and lighting comparison](material-and-press.md)
+for the stationary-hold calibration.
+
+## Contact lighting through a drag
+
+The iPhone 18 Pro comparison on iOS 27.3 build `24C5049d` used the same
+off-center holds and drags in native UIKit and NXKit on a dark gray
+backdrop at 3×. UIKit brightened the contact side first. At the end of the
+drag, the light followed the new contact and spread across more of the
+material with a lower peak. In the native compact panel, sample gains at
+the initial and final contact positions were about +87 and +55 during the
+initial hold, then +45 and +50 during the final hold on an 8-bit luma
+scale. The large panel gained about +16 and +2 during the initial hold,
+then +5 and +8.
+
+The shared SkSL pass uses a point-based falloff with a wider, lower peak as
+the contact moves. It maps the touch through the inverse of the live glass
+deformation. Grouped glass carries the active member's light into the
+same coordinates used to shade the group and clips it to that member's
+coverage. Compact held and resting response tests still cover clear and
+tinted materials. See the [matched fixture](../../Demo/MenuComparison/README.md).
 
 ## Observations and fitted behavior
 

@@ -1,4 +1,6 @@
+#include "GlassMorphAnimation.hpp"
 #include <BackdropEffectView.h>
+#include "BackdropInteractionAccess.hpp"
 
 #include "CABackdropEffectLayer.hpp"
 #include "GlassAppearance.hpp"
@@ -84,6 +86,7 @@ BackdropEffectView::BackdropEffectView(const UIGlassEffect& effect):
     ),
     _glassEffect(effect)
 {
+    Internal::installGlassZoomAnimator();
     _updateDisplayScale();
     _updateGlassEffect(true);
     _configureAppearance();
@@ -140,6 +143,7 @@ void BackdropEffectView::setEffect(const BackdropEffect& effect) {
 }
 
 void BackdropEffectView::setEffect(const UIGlassEffect& effect) {
+    Internal::installGlassZoomAnimator();
     const auto size = bounds().size;
     const auto traits = traitCollection();
     const auto resolved = effect._backdropEffect(size, traits);
@@ -244,6 +248,12 @@ void BackdropEffectView::_setControlManagedInteraction(bool managed) {
     if (_interaction->observer) _interaction->observer->setEnabled(!managed);
 }
 
+void Internal::BackdropInteractionAccess::useMenuPanelInteraction(BackdropEffectView& view, bool trailing) {
+    if (!view._interaction) view._interaction = std::make_unique<BackdropEffectView::InteractionState>();
+    view._interaction->motion.menuPanel = true;
+    view._interaction->motion.menuHorizontalAnchor = trailing ? 1 : .5f;
+}
+
 void BackdropEffectView::_setBackdropOpacity(NXFloat opacity) {
     const auto material = _backdropEffectLayer();
     if (material->backdropOpacity() == opacity) return;
@@ -275,7 +285,11 @@ void BackdropEffectView::_resetInteraction() {
     _interaction->window.reset();
     _interaction->parent.reset();
     _interaction->manuallyPressed = false;
+    const bool menuPanel = _interaction->motion.menuPanel;
+    const auto menuHorizontalAnchor = _interaction->motion.menuHorizontalAnchor;
     _interaction->motion = {};
+    _interaction->motion.menuPanel = menuPanel;
+    _interaction->motion.menuHorizontalAnchor = menuHorizontalAnchor;
     _backdropEffectLayer()->setGlassInteraction(_interaction->motion);
 }
 

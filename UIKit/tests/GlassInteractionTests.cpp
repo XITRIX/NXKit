@@ -101,6 +101,31 @@ void invariants() {
     horizontal.advance(2,{52,52});
     expect(horizontal.dragX.value < 0 && horizontal.stretchX.value > 0,
         "reversed pull changes translation direction while preserving elongation axis");
+
+    GlassInteraction menu;
+    menu.menuPanel = true;
+    menu.menuHorizontalAnchor = 1;
+    menu.pressed = true;
+    const NXSize pane{250, 356};
+    menu.move({155, 32}, {});
+    menu.advance(2, pane);
+    expect(menu.transform(pane).isIdentity(), "the menu pane stays in place during a held press");
+
+    // Steady edges measured in the matching eight-row UIKit fixture.
+    for (const auto& [delta, top, bottom] : {std::array{266.f, 1.f, 4.f},
+                                           std::array{421.f, 8.f, 16.f},
+                                           std::array{652.f, 23.f, 45.f}}) {
+        menu.move({155, 32 + delta}, {0, delta});
+        menu.advance(2, pane);
+        const auto frame = NXRect(0, 0, pane.width, pane.height).applying(menu.transform(pane));
+        expect(std::abs(frame.minY() - top) <= 2 && std::abs(frame.maxY() - pane.height - bottom) <= 2,
+               "menu pull matches the measured in-pane and outside-pane edge travel");
+        expect(std::abs(frame.maxX() - pane.width) < .001 && frame.width() < pane.width,
+               "vertical menu pull narrows the pane around its trailing edge");
+    }
+    menu.pressed = false;
+    menu.advance(2, pane);
+    expect(menu.atRest() && menu.transform(pane).isIdentity(), "a long menu pull settles exactly after release");
 }
 }
 

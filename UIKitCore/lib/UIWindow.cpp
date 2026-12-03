@@ -7,11 +7,13 @@
 #include <UIPressesEvent.h>
 #include <UIScrollView.h>
 #include <UIHoverGestureRecognizer.h>
+#include <UIPanGestureRecognizer.h>
 #include <UIEvent.h>
 #include <SkiaCtx.h>
 
 #include <algorithm>
 #include <deque>
+#include <iterator>
 
 using namespace NXKit;
 
@@ -81,6 +83,27 @@ bool UIWindow::hasDeliveredResponderTouch(const std::shared_ptr<UITouch>& touch)
             return delivery->touch == touch && delivery->beganDelivered
                 && !delivery->terminalDelivered && !delivery->suppressed;
         });
+}
+
+bool UIWindow::transferResponderTouch(const std::shared_ptr<UITouch>& touch,
+                                      const std::shared_ptr<UIView>& receiver) {
+    if (!touch || !receiver || receiver->window().get() != this) return false;
+    const auto found = std::ranges::find_if(_responderTouchDeliveries, [&](const auto& delivery) {
+        return delivery->touch == touch && delivery->beganDelivered && !delivery->terminalDelivered &&
+               !delivery->suppressed && !delivery->invalidated && !delivery->inputFinished;
+    });
+    if (found == _responderTouchDeliveries.end()) return false;
+
+    // The presenter has ended tracking. Route the remaining samples to the
+    // presentation, even if its source becomes hidden during the transition.
+    const auto delivery = *found;
+    delivery->target = receiver;
+    touch->_view = receiver;
+    const auto recognizers = std::exchange(touch->_gestureRecognizers, {});
+    for (const auto& weak : recognizers) {
+        if (const auto recognizer = weak.lock()) recognizer->_touchesCancelled({touch}, delivery->latest.event);
+    }
+    return true;
 }
 
 void UIWindow::flushResponderTouches() {
@@ -199,6 +222,46 @@ std::vector<std::weak_ptr<UIGestureRecognizer>> getRecognizerHierachyFromView(st
     return recognizers;
 }
 
+void UIWindow::beginPansBehindPresentation(const UIView& presentation, const std::shared_ptr<UITouch>& touch,
+                                          const std::shared_ptr<UIEvent>& event) {
+    if (touch->phase() != UITouchPhase::began || touch->view().lock().get() != &presentation) return;
+    const auto children = subviews();
+    const auto overlay = std::find_if(children.rbegin(), children.rend(),
+        [&](const auto& child) { return child.get() == &presentation; });
+    if (overlay == children.rend()) return;
+
+    std::shared_ptr<UIView> hit;
+    const auto point = touch->locationIn(shared_from_base<UIWindow>());
+    for (auto child = std::next(overlay); child != children.rend() && !hit; ++child) {
+        hit = (*child)->hitTest(convertToView(point, *child), nullptr);
+    }
+
+    // The presentation owns responder delivery. Only pan recognizers behind
+    // it participate, using the original touch-down sample and gesture arena.
+    std::vector<std::shared_ptr<UIPanGestureRecognizer>> pans;
+    for (const auto& weak : getRecognizerHierachyFromView(hit)) {
+        const auto pan = std::dynamic_pointer_cast<UIPanGestureRecognizer>(weak.lock());
+        if (!pan || std::ranges::any_of(touch->_gestureRecognizers,
+                [&](const auto& existing) { return existing.lock() == pan; })) continue;
+        touch->_gestureRecognizers.push_back(pan);
+        pans.push_back(pan);
+    }
+    if (pans.empty()) return;
+    UIGestureRecognizer::beginEventDispatch();
+    try {
+        for (const auto& pan : pans) pan->_touchesBegan({touch}, event);
+    } catch (...) { UIGestureRecognizer::endEventDispatch(); throw; }
+    UIGestureRecognizer::endEventDispatch();
+}
+
+bool UIWindow::hasRecognizedPan(const std::shared_ptr<UITouch>& touch) const {
+    return std::ranges::any_of(touch->_gestureRecognizers, [&](const auto& weak) {
+        const auto pan = std::dynamic_pointer_cast<UIPanGestureRecognizer>(weak.lock());
+        return pan && (pan->state() == UIGestureRecognizerState::began || pan->state() == UIGestureRecognizerState::changed)
+            && std::ranges::find(pan->_allTouches, touch) != pan->_allTouches.end();
+    });
+}
+
 UIWindow::UIWindow() {
     _focusSystem = new_shared<UIFocusSystem>();
     _focusSystem->_rootWindow = weak_from_base<UIWindow>();
@@ -257,13 +320,17 @@ void UIWindow::updateFocus() {
 }
 
 std::shared_ptr<UIView> UIWindow::focusRootView() {
-    if (!_presentedViewControllers.empty()) {
-        return _presentedViewControllers.back()->view();
+    const auto controller = _presentedViewControllers.empty()
+        ? _rootViewController : _presentedViewControllers.back();
+    const auto controllerView = controller ? controller->view() : nullptr;
+    if (const auto transient = _transientFocusRoot.lock();
+        transient && transient->superview().lock().get() == this) {
+        const auto& children = subviews();
+        const auto controllerPosition = std::ranges::find(children, controllerView);
+        if (controllerPosition == children.end() ||
+            std::ranges::find(children, transient) > controllerPosition) return transient;
     }
-    if (_rootViewController) {
-        return _rootViewController->view();
-    }
-    return shared_from_base<UIWindow>();
+    return controllerView ? controllerView : shared_from_base<UIWindow>();
 }
 
 void UIWindow::sendEvent(const std::shared_ptr<UIEvent>& event) {

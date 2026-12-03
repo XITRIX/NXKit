@@ -1,5 +1,10 @@
 # Container optics and press lighting
 
+The press-opacity figures below describe the historical stationary,
+centered fixtures. Current contact lighting uses a point-based falloff on
+hold and a wider, dimmer field during a drag. See the [contact-light
+comparison](README.md#contact-lighting-through-a-drag).
+
 **Color-profile correction, 2026-10-27:** the historical figures and numeric tables below compared native Display P3 channel values directly with untagged sRGB raster output. They are retained as the original experiment record, not current color-error evidence. In particular, the large resting-blue discrepancy reported below is mostly a profile mismatch and must not guide shader fitting. New comparison tools convert the embedded native ICC profile to sRGB before measuring or displaying paired pixels; originals remain untouched. The [expanded retained-join report](retained-joins/README.md) supersedes these color metrics.
 
 Verified against native UIKit 27.0 on 2026-10-27. These comparisons complement the [touch-motion replay report](README.md). They do not establish pixel-identical glass.

@@ -20,7 +20,7 @@
 namespace NXKit {
 
 namespace Internal { class LensLayer; }
-namespace Internal { class LayerContentMask; class LayerContentMaskAccess; }
+namespace Internal { class LayerContentMask; class LayerContentMaskAccess; class LayerForegroundPortal; }
 
 class CALayerDelegate {
 public:
@@ -180,6 +180,7 @@ private:
     friend class UIView;
     friend class Internal::LayerAnimationTimeline;
     friend class Internal::LayerContentMaskAccess;
+    friend class Internal::LayerForegroundPortal;
     friend class CAGlassContainerLayer;
     friend class Internal::LensLayer;
     friend class LensView;
@@ -187,6 +188,7 @@ private:
     friend void renderApplicationFrame();
 
     void setLayerTreeDirtyIfNeeded() const;
+    void skiaRender(SkCanvas* canvas, bool fromForegroundPortal);
 
     /// Defaults to 1.0 but if the layer is associated with a view,
     /// the view sets this value to match the screen.
@@ -198,6 +200,7 @@ private:
     std::vector<std::shared_ptr<CALayer>> _sublayers;
     std::shared_ptr<CALayer> _mask;
     std::vector<std::weak_ptr<Internal::LayerContentMask>> _contentMasks;
+    std::weak_ptr<Internal::LayerForegroundPortal> _foregroundPortal;
 
     bool _isHidden = false;
     bool _needsDisplay = true;

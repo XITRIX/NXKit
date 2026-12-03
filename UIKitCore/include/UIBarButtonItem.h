@@ -18,6 +18,9 @@ public:
     UIBarButtonItem(std::string title, UIBarButtonItemStyle style, std::optional<UIAction> action = {});
     UIBarButtonItem(std::shared_ptr<UIImage> image, UIBarButtonItemStyle style, std::optional<UIAction> action = {});
     UIBarButtonItem(UIBarButtonSystemItem systemItem, std::optional<UIAction> action = {});
+    UIBarButtonItem(std::string title, std::shared_ptr<UIMenu> menu);
+    UIBarButtonItem(std::shared_ptr<UIImage> image, std::shared_ptr<UIMenu> menu);
+    UIBarButtonItem(UIBarButtonSystemItem systemItem, std::shared_ptr<UIMenu> menu);
     explicit UIBarButtonItem(UIAction primaryAction);
     explicit UIBarButtonItem(std::shared_ptr<UIView> customView);
     [[nodiscard]] UIBarButtonItemStyle style() const { return _style; }

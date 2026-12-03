@@ -467,7 +467,8 @@ void SkiaCtx_ios::swapBuffers() {
     }
     [commandBuffer presentDrawable:currentDrawable];
     [commandBuffer commit];
-    _lastPresentation.reset(NX_OBJC_BRIDGE_RETAIN(commandBuffer));
+    // commandBuffer is autoreleased in manual reference-counting builds.
+    _lastPresentation.retain(NX_OBJC_BRIDGE(CFTypeRef, commandBuffer));
     if(const auto metrics=Internal::RenderPerformance::current;metrics&&_pipelineCache) {
         const auto now=CACurrentMediaTime();
         if(now-_diagnosticMemoryTime>=5) {

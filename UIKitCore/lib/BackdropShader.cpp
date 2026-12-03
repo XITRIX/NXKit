@@ -114,6 +114,8 @@ void BackdropShader::validate(
     validateAutomaticUniform(runtimeEffect, "backdropPyramidRect", UniformType::kFloat4);
     validateAutomaticUniform(runtimeEffect, "backdropPyramidInfo", UniformType::kFloat4);
     validateAutomaticUniform(runtimeEffect, "interactionIntensity", UniformType::kFloat);
+    validateAutomaticUniform(runtimeEffect, "interactionSpread", UniformType::kFloat);
+    validateAutomaticUniform(runtimeEffect, "interactionPanel", UniformType::kFloat);
     validateAutomaticUniform(runtimeEffect, "interactionLocation", UniformType::kFloat2);
 
     for (const auto& [name, components] : effect._uniforms) {
@@ -363,7 +365,7 @@ sk_sp<SkImageFilter> BackdropShader::filteredInput(BackdropBlurKernel kernel,
 sk_sp<SkImageFilter> BackdropShader::makeFilter(
     const BackdropEffect& effect, const sk_sp<SkRuntimeEffect>& runtimeEffect,
     NXSize layerSize, NXFloat radius, CALayerCornerCurve curve, NXFloat scale,
-    NXFloat intensity, NXPoint location, SkCanvas* canvas,bool omitBaseTile
+    NXFloat intensity, NXPoint location, SkCanvas* canvas,bool omitBaseTile, NXFloat interactionSpread, bool menuPanel
 ) {
     SkRuntimeEffectBuilder builder(runtimeEffect);
     const auto size = SkV2{layerSize.width, layerSize.height};
@@ -413,6 +415,12 @@ sk_sp<SkImageFilter> BackdropShader::makeFilter(
 
     if (findUniform(*runtimeEffect, "interactionIntensity")) {
         builder.uniform("interactionIntensity") = intensity;
+    }
+    if (findUniform(*runtimeEffect, "interactionSpread")) {
+        builder.uniform("interactionSpread") = interactionSpread;
+    }
+    if (findUniform(*runtimeEffect, "interactionPanel")) {
+        builder.uniform("interactionPanel") = menuPanel ? 1.f : 0.f;
     }
     if (findUniform(*runtimeEffect, "interactionLocation")) {
         builder.uniform("interactionLocation") = SkV2{location.x, location.y};

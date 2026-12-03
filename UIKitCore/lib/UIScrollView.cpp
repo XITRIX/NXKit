@@ -205,7 +205,9 @@ UIScrollView::UIScrollView(const NXRect frame): UIView(frame) {
         const auto containingWindow = self->window();
         for (const auto& touch : self->_panGestureRecognizer->_touches) {
             const auto contentView = touch->view().lock();
+            // A presentation can admit the pan while keeping responder delivery.
             if (!containingWindow || !contentView || contentView.get() == self.get()
+                || !contentView->isDescendantOf(self)
                 || !containingWindow->hasDeliveredResponderTouch(touch)) continue;
             // Receiving responder touches does not imply a UIControl accepted
             // tracking (for example a slider hit outside its thumb). There is

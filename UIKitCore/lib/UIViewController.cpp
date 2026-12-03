@@ -1,3 +1,4 @@
+#include "PreferredZoomTransition.hpp"
 #include <UIViewController.h>
 #include "BarItemAccess.hpp"
 #include "NavigationItemAccess.hpp"
@@ -177,6 +178,13 @@ public:
         const auto transitionController = context->viewControllerForKey(
             _presenting ? UITransitionContextViewControllerKey::to
                         : UITransitionContextViewControllerKey::from);
+        const auto otherController = context->viewControllerForKey(
+            _presenting ? UITransitionContextViewControllerKey::from : UITransitionContextViewControllerKey::to);
+        if (context->isAnimated() && transitionController &&
+            Internal::animatePreferredZoom(transitionController, otherController, transitionView,
+                                           _presenting, [context](bool finished) {
+                                               context->completeTransition(finished);
+                                           })) return;
         // A sheet's detents and component-kit floating surface own its live
         // geometry. Keep the minimum modal animation on an independent property
         // so a detent update cannot cancel presentation by replacing transform.
@@ -537,7 +545,8 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
     const bool usesBuiltInAnimator = !animator;
     if (usesBuiltInAnimator) {
         animator = new_shared<ModalTransitionAnimator>(
-            otherViewController->modalTransitionStyle(),
+            otherViewController->_preferredTransition ? otherViewController->_preferredTransition->fallbackStyle()
+                                                       : otherViewController->modalTransitionStyle(),
             true
         );
     }
@@ -550,7 +559,8 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
     otherViewController->_isPerformingModalTransition = true;
     otherViewController->_isBeingPresented = true;
     otherViewController->_activePresentationCanBeInterrupted =
-        animated && usesBuiltInAnimator;
+        animated && usesBuiltInAnimator &&
+        (!otherViewController->_preferredTransition || !otherViewController->_preferredTransition->sourceViewProvider());
 
     const auto previousTraitCollection = otherViewController->_traitCollection;
     otherViewController->_traitCollection = presentingViewController->_traitCollection;
@@ -780,7 +790,8 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
     }
     if (!animator) {
         animator = new_shared<ModalTransitionAnimator>(
-            topDismissed->modalTransitionStyle(),
+            topDismissed->_preferredTransition ? topDismissed->_preferredTransition->fallbackStyle()
+                                               : topDismissed->modalTransitionStyle(),
             false
         );
     }
