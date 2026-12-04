@@ -405,8 +405,11 @@ void UINavigationController::layout(bool scrolling) {
             }
         }
     }
+    barState.elasticAccessoryCollapse=0;
     if(selected) {
         const auto& screen=_scrollLayout->screen(selected);
+        if (!screen.searching)
+            barState.elasticAccessoryCollapse = std::max(0.f, screen.visible - selectedVisible);
         Internal::NavigationBarAccess::setAccessoryOffset(*_bar,
             screen.range - (screen.searching ? screen.visible : selectedVisible));
     }
@@ -452,6 +455,7 @@ void UINavigationController::handlePopGesture(const std::shared_ptr<UIGestureRec
 }
 void UINavigationController::beginInteractivePop() {
     _updating=true;_interactive=std::make_shared<InteractivePop>();const auto transition=_interactive;auto& state=*transition;
+    Internal::NavigationBarAccess::state(*_bar).elasticAccessoryCollapse=0;
     state.original=_controllers;state.source=_controllers.back();state.target=_controllers[_controllers.size()-2];state.sourceHost=_displayedHost;state.width=_content->bounds().width();
     _controllers.pop_back();_displayed=state.target;_outgoingHost=state.sourceHost;
     state.targetHost=Internal::makeScrollPocketHost(state.target);state.targetHost->setFrame(_content->bounds());_displayedHost=state.targetHost;

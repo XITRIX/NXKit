@@ -75,6 +75,23 @@ sk_sp<SkShader> profileGradient(NXSize size,int edge,NXFloat extent,float outer,
 }
 bool isSoft(const Internal::ScrollPocketSnapshot& state){return state.style==UIScrollEdgeEffectStyle::soft;}
 
+NXFloat elasticTopPocketReduction(UIViewController& controller,
+                                 const std::shared_ptr<UIView>& host, NXFloat viewportTop) {
+    const auto navigation = std::dynamic_pointer_cast<UINavigationController>(controller.parent().lock());
+    if (!navigation || !navigation->viewIsLoaded() || navigation->isNavigationBarHidden()
+        || navigation->topViewController().get() != &controller)
+        return 0;
+    const auto bar = navigation->navigationBar();
+    const auto collapse = Internal::NavigationBarAccess::state(*bar).elasticAccessoryCollapse;
+    if (collapse <= 0) return 0;
+
+    // A short list retains the resting inset for scroll physics. Remove
+    // only the missing part of the chrome that overlaps this viewport.
+    const auto bounds = bar->bounds();
+    const auto visibleBottom = bar->convertToView({bounds.minX(), bounds.maxY()}, host).y;
+    return std::clamp(visibleBottom + collapse - viewportTop, 0.f, collapse);
+}
+
 std::optional<NXFloat> activeSearchTop(UIViewController& controller,
                                       const std::shared_ptr<UIView>& host) {
     const auto navigation=std::dynamic_pointer_cast<UINavigationController>(controller.parent().lock());
@@ -106,6 +123,8 @@ Internal::ScrollPocketSnapshot Internal::scrollPocketSnapshot(UIViewController& 
     auto extent=extents[edge];
     const auto origin=scroll->convertToView(scroll->bounds().origin,host);
     if(!finite(origin.x)||!finite(origin.y))return result;
+    if (edge == 0)
+        extent = std::max(0.f, extent - elasticTopPocketReduction(controller, host, origin.y));
     if(chrome.container) {
         const NXRect containerRect{chrome.container->convertToView(chrome.container->bounds().origin,host),chrome.container->bounds().size};
         const NXFloat reach[]={containerRect.maxY()-origin.y,containerRect.maxX()-origin.x,origin.y+size.height-containerRect.minY(),origin.x+size.width-containerRect.minX()};

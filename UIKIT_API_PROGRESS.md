@@ -2,8 +2,8 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-12-04** (large-title motion during short-list rubber banding)
-- NXKit revision: **working tree after `4bcc01f`**
+- Last audited: **2026-12-05** (scroll-edge extent during large-title rubber banding)
+- NXKit revision: **working tree after `9ac760c`**
 
 `UIScrollView` rubber-bands on overflowing axes by default during both a
 drag and an inertial edge impact. The combined `bounces` switch and the
@@ -1148,9 +1148,11 @@ rows with its screen's automatically discovered or explicitly selected content
 scroll view. On short content, the available height after content and insets
 determines which whole rows keep their resting safe-area reservation. During
 rubber banding, the presented rows follow the elastic content offset and
-return with the spring. Search collapses before the title, and the regular
+return with the spring. The top scroll pocket follows the presented bar
+height while scroll physics keeps its resting inset. Search collapses before the title, and the regular
 scroll range reaches the boundary of the last collapsible row. Explicitly
-pinned search retains its reservation. Container observation is weak, separate from the
+pinned search retains its reservation. Scroll-driven changes arrange the
+accessories once using the updated bar frame. Container observation is weak, separate from the
 application's delegate and disabled for inline-only screens. Selection and
 hierarchy changes rebind observation. Per-screen extents/offsets survive push,
 pop, tab switches and cancelled edge pops; title rows share the existing

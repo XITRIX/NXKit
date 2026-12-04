@@ -6,6 +6,7 @@
 #include <SkiaCtx.h>
 #include "UINavigationBarInternal.hpp"
 #include "NavigationBarMotion.hpp"
+#include "UIScrollPocket.hpp"
 #include "ViewControllerContainerAccess.hpp"
 #ifdef __APPLE__
 #include "platforms/apple/AppleSystemFont.hpp"
@@ -545,7 +546,12 @@ void shortNavigationAccessories(const std::shared_ptr<UIWindow>& window) {
         NXFloat offset;
         NXFloat heldTitleHeight;
         NXFloat heldBarHeight;
-        NXFloat returningBarHeight;
+        NXFloat returningBarHeight = 0;
+        Internal::ScrollPocketSnapshot heldPocket;
+        Internal::ScrollPocketSnapshot returningPocket;
+    };
+    const auto topPocket = [&] {
+        return Internal::scrollPocketSnapshot(*root, collection->superview().lock(), 0);
     };
     const auto drag = [&](NXFloat delta) {
         const auto origin = Timer();
@@ -554,11 +560,13 @@ void shortNavigationAccessories(const std::shared_ptr<UIWindow>& window) {
             UIGestureRecognizerTestHarness::sendAt(window, touch, event, UITouchPhase::moved,
                                                    {200, 500 + fraction * delta}, origin, time);
         DragResult result{collection->contentOffset().y, state.largeTitleClip->frame().height(),
-                          bar->frame().height(), 0};
+                          bar->frame().height()};
+        result.heldPocket = topPocket();
         UIGestureRecognizerTestHarness::sendAt(window, touch, event, UITouchPhase::ended,
                                                {200, 500 + delta}, origin, 500);
         UIScrollViewPhysicsTestHarness::advance(collection, .10);
         result.returningBarHeight = bar->frame().height();
+        result.returningPocket = topPocket();
         UIScrollViewPhysicsTestHarness::settle(collection);
         frame();
         return result;
@@ -616,6 +624,27 @@ void shortNavigationAccessories(const std::shared_ptr<UIWindow>& window) {
                title.returningBarHeight > title.heldBarHeight &&
                state.largeTitleClip->frame().height() == titleHeight,
            "a short list with only a title collapses it during the pull and restores it on release");
+    expect(title.heldPocket.strength < .001f,
+           "a partially collapsed title does not blur content aligned with the visible bar");
+
+    collection->topEdgeEffect()->setStyle(UIScrollEdgeEffectStyle::soft);
+    const auto deepPull = drag(-280);
+    const auto topOfBar = bar->frame().minY();
+    const auto followsBar = [&](const auto& pocket, NXFloat height) {
+        return pocket.visible && std::abs(pocket.safeExtent - topOfBar - height) < .01f &&
+               std::abs(pocket.effectExtent - pocket.safeExtent - 12) < .01f;
+    };
+    expect(followsBar(deepPull.heldPocket, deepPull.heldBarHeight) &&
+               followsBar(deepPull.returningPocket, deepPull.returningBarHeight),
+           "soft blur uses the visible bar plus its normal feather during the pull and spring");
+    expect(!topPocket().visible, "the top pocket clears at the restored resting offset");
+
+    root->setAdditionalSafeAreaInsets({13, 0, 0, 0});
+    frame();
+    const auto paddedPull = drag(-280);
+    expect(paddedPull.heldPocket.visible &&
+               std::abs(paddedPull.heldPocket.safeExtent - topOfBar - paddedPull.heldBarHeight - 13) < .01f,
+           "elastic collapse preserves the controller's additional safe area outside the bar");
 }
 std::shared_ptr<UIView> visibleSearchAccessory(const std::shared_ptr<UIView>& field) {
     for (const auto& view : field->subviews()) {

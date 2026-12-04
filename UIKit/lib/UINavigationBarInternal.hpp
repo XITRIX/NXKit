@@ -49,6 +49,7 @@ struct NavigationBarState {
     std::optional<UIEdgeInsets> floatingInsets;
     std::optional<UIEdgeInsets> previewSafeArea;
     NXFloat accessoryOffset=0;
+    NXFloat elasticAccessoryCollapse=0;
     std::function<void()> metricsChanged;
     std::weak_ptr<UINavigationItem> renderedItem;
     std::shared_ptr<UIView> customTitle;
@@ -79,7 +80,13 @@ public:
         const std::shared_ptr<UINavigationItem>& item, NXFloat expanded, NXFloat available);
     static bool isSearchActive(const std::shared_ptr<UINavigationItem>& item);
     static void updateSearchPresentation(UINavigationBar& bar,const UIView& search);
-    static void setAccessoryOffset(UINavigationBar& bar,NXFloat offset) {bar._state->accessoryOffset=offset;bar.arrange();}
+    static void setAccessoryOffset(UINavigationBar& bar,NXFloat offset) {
+        if (bar._state->accessoryOffset == offset) return;
+        // The controller lays out the bar after updating its frame. Arrange
+        // once with that final geometry.
+        bar._state->accessoryOffset = offset;
+        bar.setNeedsLayout();
+    }
     static void beginInteractivePop(UINavigationBar&,std::vector<std::shared_ptr<UINavigationItem>>,double span,NXFloat accessoryOffset=0);
     static void endInteractivePop(UINavigationBar&,bool commit,double progress);
     static void finishInteractivePop(UINavigationBar&);
