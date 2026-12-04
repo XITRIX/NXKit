@@ -25,7 +25,10 @@ namespace {
 class GlassTouchObserver final: public UIGestureRecognizer {
 public:
     std::function<void(UITouchPhase, const std::shared_ptr<UITouch>&)> observe;
-    GlassTouchObserver() { setCancelsTouchesInView(false); }
+    GlassTouchObserver() {
+        setCancelsTouchesInView(false);
+        setDelaysTouchesEnded(false);
+    }
     bool canPrevent(const std::shared_ptr<UIGestureRecognizer>&) const override { return false; }
     bool canBePreventedBy(const std::shared_ptr<UIGestureRecognizer>&) const override { return false; }
     void touchesBegan(std::vector<std::shared_ptr<UITouch>> touches, std::shared_ptr<UIEvent>) override {
@@ -46,7 +49,7 @@ public:
 
 struct BackdropEffectView::InteractionState {
     Internal::GlassInteraction motion;
-    std::shared_ptr<GlassTouchObserver> observer;
+    std::shared_ptr<UIGestureRecognizer> observer;
     std::shared_ptr<CADisplayLink> displayLink;
     std::weak_ptr<UITouch> touch;
     std::weak_ptr<UIWindow> window;
@@ -229,17 +232,27 @@ void BackdropEffectView::_configureInteraction() {
     }
     if (!_interaction) _interaction = std::make_unique<InteractionState>();
     if (!_interaction->observer) {
-        _interaction->observer = new_shared<GlassTouchObserver>();
         const auto weak = weak_from_base<BackdropEffectView>();
-        _interaction->observer->observe = [weak](UITouchPhase phase, const auto& touch) {
+        _interaction->observer = Internal::BackdropInteractionAccess::makeTouchObserver([weak](UITouchPhase phase, const auto& touch) {
             if (const auto view = weak.lock()) view->_handleGlassTouch(phase, touch);
-        };
+        });
         addGestureRecognizer(_interaction->observer);
     }
     // Keep this passive observer enabled after an effect is switched off.
     // It must finish accounting for an in-flight touch even if the effect is
     // enabled again before that finger lifts. _handleGlassTouch gates visuals.
     _interaction->observer->setEnabled(!_interaction->controlManaged);
+}
+
+std::shared_ptr<UIGestureRecognizer> Internal::BackdropInteractionAccess::makeTouchObserver(
+    std::function<void(UITouchPhase, const std::shared_ptr<UITouch>&)> observe) {
+    auto recognizer = new_shared<GlassTouchObserver>();
+    recognizer->observe = std::move(observe);
+    return recognizer;
+}
+
+void Internal::BackdropInteractionAccess::cancelTouch(BackdropEffectView& view) {
+    if (view._interaction) view._handleGlassTouch(UITouchPhase::cancelled, view._interaction->touch.lock());
 }
 
 void BackdropEffectView::_setControlManagedInteraction(bool managed) {

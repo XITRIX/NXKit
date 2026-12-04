@@ -39,6 +39,11 @@ outside tap over a button, then a drag from the same point. The tap closes
 the menu. The drag closes it and scrolls the striped view underneath. The
 button action stays inactive for both contacts.
 
+`testNativeMenuEdgeBounce` and `testPortableMenuEdgeBounce` capture a
+160-point outward drag at each edge of the 30-item menu. Record both runs
+to see the held stretch and return. The screenshot attachments show the
+resting rows before and after each pull.
+
 In the regular NXKit Demo, open **System UI elements → Menu** to choose a
 preset interactively and change element size, symbols, heading, opening
 gesture, ordering, selection, and deferred reload behavior.

@@ -1,13 +1,15 @@
 #pragma once
 
 #include <BackdropEffectView.h>
+#include <functional>
 
 namespace NXKit::Internal {
 
-// Controls forward only contacts admitted by UIControl's gesture arbitration.
 // Rendering and spring ownership remain with the shared interactive material.
 class BackdropInteractionAccess {
 public:
+    static std::shared_ptr<UIGestureRecognizer> makeTouchObserver(
+        std::function<void(UITouchPhase, const std::shared_ptr<UITouch>&)> observe);
     static void setBackdropOpacity(BackdropEffectView& view, NXFloat opacity) {
         view._setBackdropOpacity(opacity);
     }
@@ -19,6 +21,7 @@ public:
                             const std::shared_ptr<UITouch>& touch) {
         view._handleGlassTouch(phase, touch);
     }
+    static void cancelTouch(BackdropEffectView& view);
     static void setPressed(BackdropEffectView& view, bool pressed) {
         view._setInteractionPressed(pressed);
     }

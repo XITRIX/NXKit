@@ -2,8 +2,22 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited: **2026-12-04** (shared Liquid Glass presentation motion)
-- NXKit revision: **working tree after `541f111`**
+- Last audited: **2026-12-04** (short collection lists, scroll-view bounce, and menu glass interaction)
+- NXKit revision: **working tree after `4bcc01f`**
+
+`UIScrollView` rubber-bands on overflowing axes by default during both a
+drag and an inertial edge impact. The combined `bounces` switch and the
+independent `bouncesHorizontally` and `bouncesVertically` switches use UIKit's
+defaults. `alwaysBounceHorizontal` and `alwaysBounceVertical` separately
+allow dragging on a fitting axis when its bounce is enabled. Long menus
+inherit the shared scroll-view policy. Routed touch tests cover edge pulls,
+return, opt-outs, and short content.
+
+Installing a vertical compositional list through the factory or section
+provider gives its collection view UIKit's short-content vertical bounce
+default, even before a snapshot adds rows. An explicit
+`alwaysBounceVertical` or `bounces` choice takes priority. A subsequent flow
+layout retains the list-provided preference, matching the iOS 27.3 probe.
 
 The iOS 27.0 menu motion follow-up uses an iPhone 17 Pro simulator on build
 `24A434` for the native and NXKit samples. Navigation menu material stays in
@@ -43,6 +57,8 @@ descent and narrowing, tracks the source’s live geometry, and fades out
 at the compact endpoint. The viewport-filling zoom uses a different
 aspect curve and dims the area around the moving pane during the transition.
 Source artwork composites after the paired backdrop sample.
+During a long-menu pan, the scroll view cancels tentative row selection
+while the glass observes the same contact until lift or cancellation.
 
 Search Cancel lays out as centered content of its glass button through press
 and drag, uses the public system close symbol where available, and respects
@@ -1210,9 +1226,10 @@ Minimum implementations chosen for this exercise:
   takes the image's initial dimensions, matching Apple's documented behavior.
   Default system symbol images retain unspecified metrics so navigation can
   apply its default font/density while respecting explicit image configurations.
-- UIScrollView's familiar alwaysBounceVertical/Horizontal accessors map to the
-  existing portable bounce flags. Collection virtualization invalidates on bounds
-  origin changes, including animated/physics-driven scrolling.
+- The legacy NXKit `setBounceHorizontally` and `setBounceVertically` methods
+  still set both edge bounce and short-content dragging on their axis.
+  Collection virtualization invalidates on bounds origin changes, including
+  animated and physics-driven scrolling.
 
 Current evidence: all eight focused macOS executables pass:
 `UIKitCoreCollectionTests`, `UIKitCoreShapeGradientTests`,

@@ -108,14 +108,22 @@ public:
     UIEdgeInsets contentInset() { return _contentInset; }
     void setContentInset(UIEdgeInsets contentInset);
 
-    bool bounceHorizontally() const { return _bounceHorizontally; }
-    void setBounceHorizontally(bool bounceHorizontally);
+    bool bounces() const { return bouncesHorizontally() && bouncesVertically(); }
+    void setBounces(bool value);
+    bool bouncesHorizontally() const { return _bouncesHorizontally; }
+    void setBouncesHorizontally(bool value);
+    bool bouncesVertically() const { return _bouncesVertically; }
+    void setBouncesVertically(bool value);
 
-    bool alwaysBounceVertical() const {return _bounceVertically;}
-    void setAlwaysBounceVertical(bool value){setBounceVertically(value);}
-    bool alwaysBounceHorizontal() const {return _bounceHorizontally;}
-    void setAlwaysBounceHorizontal(bool value){setBounceHorizontally(value);}
-    bool bounceVertically() const { return _bounceVertically; }
+    bool alwaysBounceHorizontal() const { return _alwaysBounceHorizontal; }
+    void setAlwaysBounceHorizontal(bool value);
+    bool alwaysBounceVertical() const { return _alwaysBounceVertical.value_or(_defaultAlwaysBounceVertical); }
+    void setAlwaysBounceVertical(bool value);
+
+    // NXKit's original switches combine edge bounce and short-content dragging.
+    bool bounceHorizontally() const { return bouncesHorizontally() && alwaysBounceHorizontal(); }
+    void setBounceHorizontally(bool bounceHorizontally);
+    bool bounceVertically() const { return bouncesVertically() && alwaysBounceVertical(); }
     void setBounceVertically(bool bounceVertically);
 
     UIScrollViewDecelerationRate decelerationRate() const { return _decelerationRate; }
@@ -188,6 +196,7 @@ public:
     void setFocusTrackingMode(UIScrollViewFocusTrackingMode mode);
 
 protected:
+    void setDefaultAlwaysBounceVertical(bool value);
     virtual bool contentOverflowsHorizontally(NXFloat visibleWidth) const;
 
 private:
@@ -228,13 +237,16 @@ private:
     NXPoint _initialContentOffset;
     UIScrollViewDecelerationRate _decelerationRate = UIScrollViewDecelerationRate::normal;
 
-    bool _bounceHorizontally = false;
-    bool _bounceVertically = false;
+    bool _bouncesHorizontally = true;
+    bool _bouncesVertically = true;
+    bool _alwaysBounceHorizontal = false;
+    std::optional<bool> _alwaysBounceVertical;
+    bool _defaultAlwaysBounceVertical = false;
     bool _isScrollEnabled = true;
     std::array<std::shared_ptr<UIScrollEdgeEffect>,4> _edgeEffects;
 
-    bool shouldBounceHorizontally() const;
-    bool shouldBounceVertically() const;
+    bool shouldBounceHorizontally(NXFloat scrollableWidth) const;
+    bool shouldBounceVertically(NXFloat scrollableHeight) const;
 
     UIScrollViewContentInsetAdjustmentBehavior _contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior::automatic;
 

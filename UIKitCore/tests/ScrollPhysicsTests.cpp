@@ -48,7 +48,7 @@ struct Fixture {
  std::shared_ptr<UIWindow> window=new_shared<UIWindow>();
  std::shared_ptr<UIScrollView> scroll=new_shared<UIScrollView>();
  std::map<int,std::shared_ptr<UITouch>> touches;
- Fixture(){scroll->setDragSmoothingEnabled(false);window->setFrame({0,0,1000,1400});auto controller=new_shared<UIViewController>();window->setRootViewController(controller);window->makeKeyAndVisible();scroll->setFrame({20,100,350,500});scroll->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);scroll->setContentSize({350,1600});scroll->setBounceVertically(true);controller->view()->addSubview(scroll);window->drawAndLayoutTreeIfNeeded();}
+ Fixture(){scroll->setDragSmoothingEnabled(false);window->setFrame({0,0,1000,1400});auto controller=new_shared<UIViewController>();window->setRootViewController(controller);window->makeKeyAndVisible();scroll->setFrame({20,100,350,500});scroll->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);scroll->setContentSize({350,1600});controller->view()->addSubview(scroll);window->drawAndLayoutTreeIfNeeded();}
  void send(int id,UITouchPhase phase,NXPoint p,double seconds){Timer stamp;stamp.startTime.tv_sec=1000+long(seconds);stamp.startTime.tv_usec=long((seconds-std::floor(seconds))*1e6);auto& touch=touches[id];if(!touch)touch=new_shared<UITouch>(id,p,stamp);UIGestureRecognizerTestHarness::update(touch,phase,p,stamp,window);auto event=new_shared<UIEvent>();UIGestureRecognizerTestHarness::append(event,touch);window->sendEvent(event);if(phase==UITouchPhase::ended||phase==UITouchPhase::cancelled)touches.erase(id);}
  void begin(int id,float y,double t){send(id,UITouchPhase::began,{150,y},t);}void move(int id,float y,double t){send(id,UITouchPhase::moved,{150,y},t);}void end(int id,float y,double t){send(id,UITouchPhase::ended,{150,y},t);}
 };
@@ -58,6 +58,40 @@ struct Delegate:UIScrollViewDelegate {
  void scrollViewDidEndDragging(std::shared_ptr<UIScrollView>,bool flag)override{++ended;decelerate=flag;}
  void scrollViewDidScroll(std::shared_ptr<UIScrollView>)override{++scrolled;if(onScroll)onScroll();}
 };
+void bouncePolicy() {
+ Fixture defaults;
+ expect(defaults.scroll->bounces() && defaults.scroll->bouncesHorizontally() &&
+        defaults.scroll->bouncesVertically(), "edge bounce defaults on for both axes");
+ expect(!defaults.scroll->alwaysBounceHorizontal() && !defaults.scroll->alwaysBounceVertical(),
+        "short-content dragging defaults off");
+ defaults.scroll->setBouncesHorizontally(false);
+ expect(!defaults.scroll->bounces() && defaults.scroll->bouncesVertically(),
+        "the combined getter requires both axes and changing one preserves the other");
+ defaults.scroll->setBounces(true);
+ expect(defaults.scroll->bounces(), "the combined setter sets both axes");
+ expect(defaults.scroll->applyXMLAttribute("bouncesVertically", "false") &&
+        !defaults.scroll->bouncesVertically(), "XML exposes per-axis bounce policy");
+
+ for (bool bounces : {false, true}) {
+  Fixture f;
+  f.scroll->setContentSize({350, 300});
+  f.scroll->setAlwaysBounceVertical(true);
+  f.scroll->setBounces(bounces);
+  f.scroll->layoutIfNeeded();
+  f.send(1, UITouchPhase::began, {150, 250}, 0);
+  f.send(1, UITouchPhase::moved, {154, 280}, .02);
+  f.send(1, UITouchPhase::moved, {163, 305}, .04);
+  f.send(1, UITouchPhase::moved, {180, 370}, .06);
+  expect(f.scroll->isDragging() == bounces, "short content drags only when both settings are enabled");
+  expect(f.scroll->alwaysBounceVertical(), "changing edge bounce preserves the short-content preference");
+  near(f.scroll->contentOffset().x, 0, .001, "a fitting horizontal axis stays fixed during a diagonal drag");
+  expect(bounces ? f.scroll->contentOffset().y < -20 : f.scroll->contentOffset().y == 0,
+         "only the eligible short-content axis can overscroll");
+  f.send(1, UITouchPhase::ended, {180, 370}, .3);
+  UIScrollViewPhysicsTestHarness::step(f.scroll, 8);
+  near(f.scroll->contentOffset().y, 0, .001, "a short-content pull settles at its resting offset");
+ }
+}
 void multiTouch(){
  Fixture f;auto pan=f.scroll->panGestureRecognizer();auto delegate=std::make_shared<Delegate>();f.scroll->delegate=delegate;
  expect(pan->minimumNumberOfTouches()==1&&pan->maximumNumberOfTouches()==UINT32_MAX,"native pan touch-count defaults");
@@ -145,7 +179,7 @@ void inwardReleaseContinuesScrolling(){
 }
 void outwardReleaseKeepsMomentum(){
  for(bool horizontal:{false,true})for(bool trailing:{false,true}) {
-  Fixture f;f.scroll->setContentSize({1600,1600});f.scroll->setBounceHorizontally(true);f.scroll->layoutIfNeeded();
+  Fixture f;f.scroll->setContentSize({1600,1600});f.scroll->layoutIfNeeded();
   const float boundary=trailing?(horizontal?1250.f:1100.f):0.f;
   const float direction=trailing?1.f:-1.f;
   auto point=[&](float value){return horizontal?NXPoint{value,200}:NXPoint{150,value};};
@@ -164,7 +198,7 @@ void outwardReleaseKeepsMomentum(){
   expect(!f.scroll->isDecelerating(),"outward edge fling terminates after its return");
  }
  for(bool horizontal:{false,true})for(bool trailing:{false,true})for(bool bounces:{false,true}) {
-  Fixture f;f.scroll->setContentSize({1600,1600});f.scroll->setBounceHorizontally(bounces);f.scroll->setBounceVertically(bounces);f.scroll->layoutIfNeeded();
+  Fixture f;f.scroll->setContentSize({1600,1600});f.scroll->setBounces(bounces);f.scroll->layoutIfNeeded();
   const float boundary=trailing?(horizontal?1250.f:1100.f):0.f,direction=trailing?1.f:-1.f;
   auto point=[&](float value){return horizontal?NXPoint{value,200}:NXPoint{150,value};};
   const float origin=horizontal?190:350;
@@ -173,7 +207,10 @@ void outwardReleaseKeepsMomentum(){
   for(int i=1;i<=5;++i)f.send(1,UITouchPhase::moved,point(origin-direction*10*i),.02*i);
   const auto stretch=[&]{return direction*((horizontal?f.scroll->contentOffset().x:f.scroll->contentOffset().y)-boundary);};
   const auto released=stretch();f.send(1,UITouchPhase::ended,point(origin-direction*50),.6);
-  if(!bounces)expect(!f.scroll->isDecelerating(),"a non-bouncing release at the boundary stops immediately");
+  if(!bounces) {
+   near(released,0,.001,"an explicit opt-out clamps a drag to the boundary");
+   expect(!f.scroll->isDecelerating(),"a non-bouncing release at the boundary stops immediately");
+  }
   for(int i=1;i<=120;++i){UIScrollViewPhysicsTestHarness::step(f.scroll,i/120.);expect(stretch()<=released+.5f,"a gentle deep pull stays passive instead of reviving its cached velocity");}
  }
 }
@@ -287,4 +324,4 @@ void slowReleaseCadence() {
  expect(std::static_pointer_cast<Context>(SkiaCtx::main())->requestedFrameRate==120,"slow-release follower keeps high refresh after active touches end");
 }
 }
-int main(){SDL_SetMainReady();SkiaCtx::_main=std::make_shared<Context>();UIApplication::shared=new_shared<UIApplication>();if(!SDL_InitSubSystem(SDL_INIT_EVENTS)){std::cerr<<SDL_GetError()<<'\n';return 1;}multiTouch();catching();regrabAndGeometry();fractionalRestingEdge();timerReentrancy();recognizerSemantics();lateContactCancellation();inwardReleaseContinuesScrolling();outwardReleaseKeepsMomentum();axisDynamics();dragFollower();smoothScrollDrag();queuedTouchSamples();slowReleaseCadence();UIApplication::shared.reset();SkiaCtx::_main.reset();SDL_QuitSubSystem(SDL_INIT_EVENTS);std::cout<<"Scroll physics failures: "<<failures<<'\n';return failures?1:0;}
+int main(){SDL_SetMainReady();SkiaCtx::_main=std::make_shared<Context>();UIApplication::shared=new_shared<UIApplication>();if(!SDL_InitSubSystem(SDL_INIT_EVENTS)){std::cerr<<SDL_GetError()<<'\n';return 1;}bouncePolicy();multiTouch();catching();regrabAndGeometry();fractionalRestingEdge();timerReentrancy();recognizerSemantics();lateContactCancellation();inwardReleaseContinuesScrolling();outwardReleaseKeepsMomentum();axisDynamics();dragFollower();smoothScrollDrag();queuedTouchSamples();slowReleaseCadence();UIApplication::shared.reset();SkiaCtx::_main.reset();SDL_QuitSubSystem(SDL_INIT_EVENTS);std::cout<<"Scroll physics failures: "<<failures<<'\n';return failures?1:0;}

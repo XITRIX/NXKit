@@ -42,8 +42,10 @@ std::pair<bool, bool> scrollableTouchAxes(UIScrollView& scroll) {
     const auto size = scroll.contentSize();
     const auto viewport = scroll.bounds().size;
     const auto inset = scroll.adjustedContentInset();
-    return {scroll.bounceHorizontally() || size.width + inset.left + inset.right > viewport.width,
-            scroll.bounceVertically() || size.height + inset.top + inset.bottom > viewport.height};
+    return {(scroll.bouncesHorizontally() && scroll.alwaysBounceHorizontal()) ||
+                size.width + inset.left + inset.right > viewport.width,
+            (scroll.bouncesVertically() && scroll.alwaysBounceVertical()) ||
+                size.height + inset.top + inset.bottom > viewport.height};
 }
 
 // UIKit uses a separate delayed-began recognizer rather than making its pan
@@ -1009,16 +1011,45 @@ void UIScrollView::setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdj
     setNeedsLayout();
 }
 
-void UIScrollView::setBounceHorizontally(bool bounceHorizontally) {
-    if (_bounceHorizontally == bounceHorizontally) return;
-    _bounceHorizontally = bounceHorizontally;
+void UIScrollView::setBounces(bool value) {
+    setBouncesHorizontally(value);
+    setBouncesVertically(value);
+}
+
+void UIScrollView::setBouncesHorizontally(bool value) {
+    _bouncesHorizontally = value;
+}
+
+void UIScrollView::setBouncesVertically(bool value) {
+    _bouncesVertically = value;
+}
+
+void UIScrollView::setAlwaysBounceHorizontal(bool value) {
+    if (_alwaysBounceHorizontal == value) return;
+    _alwaysBounceHorizontal = value;
     setNeedsLayout();
 }
 
-void UIScrollView::setBounceVertically(bool bounceVertically) {
-    if (_bounceVertically == bounceVertically) return;
-    _bounceVertically = bounceVertically;
-    setNeedsLayout();
+void UIScrollView::setAlwaysBounceVertical(bool value) {
+    const bool changed = alwaysBounceVertical() != value;
+    _alwaysBounceVertical = value;
+    if (changed) setNeedsLayout();
+}
+
+void UIScrollView::setDefaultAlwaysBounceVertical(bool value) {
+    if (_defaultAlwaysBounceVertical == value) return;
+    _defaultAlwaysBounceVertical = value;
+    if (!_alwaysBounceVertical.has_value()) setNeedsLayout();
+}
+
+void UIScrollView::setBounceHorizontally(bool value) {
+    setBouncesHorizontally(value);
+    setAlwaysBounceHorizontal(value);
+}
+
+void UIScrollView::setBounceVertically(bool value) {
+    setBouncesVertically(value);
+    setAlwaysBounceVertical(value);
 }
 
 void UIScrollView::safeAreaInsetsDidChange() {
@@ -1083,15 +1114,15 @@ UIEdgeInsets UIScrollView::effectiveContentInsets(std::optional<UIEdgeInsets> sa
             // reserve their vertical edges even for a short/empty list, while
             // an unassociated scroll view follows its scrollable axes.
             const bool contained=std::any_of(_containerObservers.begin(),_containerObservers.end(),[](const auto& entry){return !entry.owner.expired();});
-            if(contentWidthGreaterThanScrollBounds||_bounceHorizontally)allInsets+=UIEdgeInsets(0,automaticInsets.left,0,automaticInsets.right);
-            if(contained||contentHeightGreaterThanScrollBounds||_bounceVertically)allInsets+=UIEdgeInsets(automaticInsets.top,0,automaticInsets.bottom,0);
+            if(contentWidthGreaterThanScrollBounds||alwaysBounceHorizontal())allInsets+=UIEdgeInsets(0,automaticInsets.left,0,automaticInsets.right);
+            if(contained||contentHeightGreaterThanScrollBounds||alwaysBounceVertical())allInsets+=UIEdgeInsets(automaticInsets.top,0,automaticInsets.bottom,0);
             break;
         }
         case UIScrollViewContentInsetAdjustmentBehavior::scrollableAxes: {
-            if (contentWidthGreaterThanScrollBounds || _bounceHorizontally) {
+            if (contentWidthGreaterThanScrollBounds || alwaysBounceHorizontal()) {
                 allInsets += UIEdgeInsets(0, automaticInsets.left, 0, automaticInsets.right);
             }
-            if (contentHeightGreaterThanScrollBounds || _bounceVertically) {
+            if (contentHeightGreaterThanScrollBounds || alwaysBounceVertical()) {
                 allInsets += UIEdgeInsets(automaticInsets.top, 0, automaticInsets.bottom, 0);
             }
             break;
@@ -1167,12 +1198,12 @@ NXRect UIScrollView::contentOffsetBounds() {
     return resBounds;
 }
 
-bool UIScrollView::shouldBounceHorizontally() const {
-    return _bounceHorizontally;
+bool UIScrollView::shouldBounceHorizontally(NXFloat scrollableWidth) const {
+    return bouncesHorizontally() && (scrollableWidth > 0 || alwaysBounceHorizontal());
 }
 
-bool UIScrollView::shouldBounceVertically() const {
-    return _bounceVertically;
+bool UIScrollView::shouldBounceVertically(NXFloat scrollableHeight) const {
+    return bouncesVertically() && (scrollableHeight > 0 || alwaysBounceVertical());
 }
 
 NXPoint UIScrollView::uncompressedOffset(NXPoint offset) {
@@ -1205,10 +1236,11 @@ void UIScrollView::onPan() {
         return;
     }
     const auto raw=_initialContentOffset-translation;
-    auto target=RubberBand(.55f,bounds().size,contentOffsetBounds()).clamp(raw);
+    const auto limits=contentOffsetBounds();
+    auto target=RubberBand(.55f,bounds().size,limits).clamp(raw);
     const auto clamped=getBoundsCheckedContentOffset(raw);
-    if(!shouldBounceHorizontally())target.x=clamped.x;
-    if(!shouldBounceVertically())target.y=clamped.y;
+    if(!shouldBounceHorizontally(limits.width()))target.x=clamped.x;
+    if(!shouldBounceVertically(limits.height()))target.y=clamped.y;
     if (_dragSmoothingEnabled) followDragOffset(target, velocity);
     else applyMotionOffset(target);
 }
@@ -1479,8 +1511,8 @@ void UIScrollView::startDeceleratingIfNecessary() {
         return NXFloat(std::copysign(std::max(0.,std::abs(double(speed))-
             Internal::ScrollAxisMotion::impactFrequency*std::abs(double(stretch))),speed));
     };
-    velocity={outward(velocity.x,offset.x,limits.minX(),limits.maxX(),shouldBounceHorizontally()),
-              outward(velocity.y,offset.y,limits.minY(),limits.maxY(),shouldBounceVertically())};
+    velocity={outward(velocity.x,offset.x,limits.minX(),limits.maxX(),shouldBounceHorizontally(limits.width())),
+              outward(velocity.y,offset.y,limits.minY(),limits.maxY(),shouldBounceVertically(limits.height()))};
     const auto rate=-1000*std::log(std::clamp(double(_decelerationRate.rawValue()),.001,.999999));
     const auto project=[&](NXFloat p,NXFloat v,NXFloat low,NXFloat high){
         return NXFloat(std::clamp(double(p)+(std::abs(v)>=10?std::copysign((std::abs(v)-10)/rate,v):0.),double(low),double(high)));
@@ -1504,11 +1536,13 @@ void UIScrollView::startScrollMotion(NXPoint velocity,bool predictInitialFrame,s
     const auto limits=contentOffsetBounds();const auto offset=contentOffset();
     const auto scale=traitCollection()?std::max(1.f,traitCollection()->displayScale()):1.f;
     const auto k=-1000*std::log(std::clamp(double(_decelerationRate.rawValue()),.001,.999999));
-    if(limits.width()<=0&&!shouldBounceHorizontally())velocity.x=0;
-    if(limits.height()<=0&&!shouldBounceVertically())velocity.y=0;
+    const bool horizontalBounce = shouldBounceHorizontally(limits.width());
+    const bool verticalBounce = shouldBounceVertically(limits.height());
+    if(limits.width()<=0&&!horizontalBounce)velocity.x=0;
+    if(limits.height()<=0&&!verticalBounce)velocity.y=0;
     auto motion=std::make_unique<Internal::ScrollMotion>();
-    motion->x.begin(offset.x,std::clamp(velocity.x,-12000.f,12000.f),limits.minX(),limits.maxX(),shouldBounceHorizontally(),k,.5/scale);
-    motion->y.begin(offset.y,std::clamp(velocity.y,-12000.f,12000.f),limits.minY(),limits.maxY(),shouldBounceVertically(),k,.5/scale);
+    motion->x.begin(offset.x,std::clamp(velocity.x,-12000.f,12000.f),limits.minX(),limits.maxX(),horizontalBounce,k,.5/scale);
+    motion->y.begin(offset.y,std::clamp(velocity.y,-12000.f,12000.f),limits.minY(),limits.maxY(),verticalBounce,k,.5/scale);
     if(destination) {
         const auto retarget=[](Internal::ScrollAxisMotion& axis,NXFloat target,NXFloat rate) {
             const auto projected=std::clamp(axis.position+(std::abs(axis.velocity)>=10?std::copysign((std::abs(axis.velocity)-10)/axis.rate,axis.velocity):0.),axis.minimum,axis.maximum);
@@ -1624,6 +1658,11 @@ bool UIScrollView::applyXMLAttribute(const std::string& name, const std::string&
     REGISTER_XIB_ATTRIBUTE(delaysContentTouches, valueToBool, setDelaysContentTouches)
     REGISTER_XIB_ATTRIBUTE(canCancelContentTouches, valueToBool, setCanCancelContentTouches)
     REGISTER_XIB_ATTRIBUTE(dragSmoothingEnabled, valueToBool, setDragSmoothingEnabled)
+    REGISTER_XIB_ATTRIBUTE(bounces, valueToBool, setBounces)
+    REGISTER_XIB_ATTRIBUTE(bouncesHorizontally, valueToBool, setBouncesHorizontally)
+    REGISTER_XIB_ATTRIBUTE(bouncesVertically, valueToBool, setBouncesVertically)
+    REGISTER_XIB_ATTRIBUTE(alwaysBounceHorizontal, valueToBool, setAlwaysBounceHorizontal)
+    REGISTER_XIB_ATTRIBUTE(alwaysBounceVertical, valueToBool, setAlwaysBounceVertical)
     REGISTER_XIB_ATTRIBUTE(bounceVertically, valueToBool, setBounceVertically)
     REGISTER_XIB_ATTRIBUTE(bounceHorizontally, valueToBool, setBounceHorizontally)
     REGISTER_XIB_ATTRIBUTE(

@@ -48,7 +48,8 @@ distinguishes glyph ink from accessibility or view geometry.
 | Drag off the panel | The pressed highlight clears and the menu stays open. |
 | Drag from Copy through Selected to Mixed | The highlight follows the contact. Releasing runs Mixed and closes the menu. |
 | Hold the source and drag into Mixed | The initiating touch can choose Mixed and closes the menu when released. |
-| Pan a long menu | The list moves within its panel and no action runs. |
+| Pan a long menu | The list scrolls and clears its tentative row highlight. The glass keeps responding at the contact until lift. No action runs. |
+| Pull past the top or bottom of a long menu | The rows rubber-band within the pane and return to the edge on release. The menu stays open. |
 
 The portable gesture test verifies the SDL-drawn action readout. The
 native test uses accessibility and both tests retain screenshots. The

@@ -203,6 +203,9 @@ void UICollectionView::setCollectionViewLayout(
     _layout->_collectionView.reset();
   _layout = std::move(layout);
   _layout->_collectionView = shared_from_base<UICollectionView>();
+  // UIKit keeps the list-provided default once such a layout has been installed.
+  if (_layout->enablesDefaultVerticalBounce())
+    setDefaultAlwaysBounceVertical(true);
   invalidateCollectionLayout();
 }
 std::shared_ptr<UIView> UICollectionView::init() {

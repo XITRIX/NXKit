@@ -113,6 +113,38 @@
 - (void)testNativeScrollableMenu { [self verifyScrollableMenu:NO]; }
 - (void)testPortableScrollableMenu { [self verifyScrollableMenu:YES]; }
 
+- (void)captureMenuEdgeBounce:(BOOL)portable {
+    XCUIApplication *app = [self launchCase:@"scroll" portable:portable];
+    [self openMenu:app portable:portable];
+    usleep(650000);
+    [self saveMenu:@"top-rest"];
+    const CGRect rows = CGRectMake(0.42, 0.13, 0.19, 0.48);
+    NSData *top = [self portableScreenshotRegion:rows];
+
+    const CGFloat x = CGRectGetWidth(app.frame) - 120;
+    [[self point:app x:x y:300] pressForDuration:0.15 thenDragToCoordinate:[self point:app x:x y:460]
+                                   withVelocity:XCUIGestureVelocitySlow thenHoldForDuration:0.5];
+    usleep(650000);
+    [self saveMenu:@"top-released"];
+
+    for (NSUInteger swipe = 0; swipe < 5; ++swipe) {
+        [[self point:app x:x y:500] pressForDuration:0.05 thenDragToCoordinate:[self point:app x:x y:180]
+                                        withVelocity:XCUIGestureVelocityFast thenHoldForDuration:0.1];
+    }
+    usleep(650000);
+    [self saveMenu:@"bottom-rest"];
+    NSData *bottom = [self portableScreenshotRegion:rows];
+    XCTAssertNotEqualObjects(top, bottom);
+    [[self point:app x:x y:480] pressForDuration:0.15 thenDragToCoordinate:[self point:app x:x y:320]
+                                   withVelocity:XCUIGestureVelocitySlow thenHoldForDuration:0.5];
+    usleep(650000);
+    [self saveMenu:@"bottom-released"];
+    if (!portable) XCTAssertEqualObjects(app.staticTexts[@"menuResult"].label, @"Action: none");
+}
+
+- (void)testNativeMenuEdgeBounce { [self captureMenuEdgeBounce:NO]; }
+- (void)testPortableMenuEdgeBounce { [self captureMenuEdgeBounce:YES]; }
+
 - (void)testNativeTapAndPan {
     XCUIApplication *app = [self launchCase:@"states" portable:NO];
     [self openMenu:app portable:NO];

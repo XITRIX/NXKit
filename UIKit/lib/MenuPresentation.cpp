@@ -365,8 +365,23 @@ MenuPresentation::MenuPresentation(
 
 void MenuPresentation::makeContent() {
     _foreground = new_shared<ForegroundBlurView>();
-    _foreground->setInteractionSource(activeMaterial());
+    const auto& material = activeMaterial();
+    _foreground->setInteractionSource(material);
     _scroll = new_shared<MenuScroll>();
+    // The pan may cancel the row's responder stream. The material observes
+    // the actual contact until it lifts, alongside the scroll recognizer.
+    _scroll->addGestureRecognizer(BackdropInteractionAccess::makeTouchObserver(
+        [menu = weak_from_base<MenuPresentation>(), glass = std::weak_ptr<BackdropEffectView>(material)](
+            UITouchPhase phase, const auto& touch) {
+            const auto self = menu.lock();
+            const auto surface = glass.lock();
+            if (!self || !surface || self->_closing || self->activeMaterial() != surface) return;
+            if (phase == UITouchPhase::began) {
+                const auto contact = self->_contact.lock();
+                if (contact && contact != touch) return;
+            }
+            BackdropInteractionAccess::handleTouch(*surface, phase, touch);
+        }));
     _scroll->setDelaysContentTouches(false);
     _scroll->setShowsVerticalScrollIndicator(false);
     _scroll->setShowsHorizontalScrollIndicator(false);
@@ -758,6 +773,7 @@ void MenuPresentation::select(const Row& row) {
         }
         const auto source = boundsInView(*row.button, shared_from_this());
         const auto parentMaterial = activeMaterial();
+        BackdropInteractionAccess::cancelTouch(*parentMaterial);
         const auto parentForeground = _foreground;
         const auto shift = std::clamp(bounds().maxX() - screenMargin - _restFrame.maxX(), 0.f, submenuStackOffset);
         auto material = makeMenuMaterial(false);
@@ -813,7 +829,7 @@ void MenuPresentation::goBack() {
 }
 
 void MenuPresentation::restoreParent() {
-    BackdropInteractionAccess::handleTouch(*activeMaterial(), UITouchPhase::cancelled, _contact.lock());
+    BackdropInteractionAccess::cancelTouch(*activeMaterial());
     _contact.reset();
     auto parent = std::move(_parents.back());
     _parents.pop_back();
@@ -864,13 +880,14 @@ void MenuPresentation::trackContact(const std::shared_ptr<UITouch>& touch, UITou
         _sourceContactMoved |= (touch->locationIn(shared_from_this()) - *_sourceContactOrigin).magnitude() >= sourceDragDistance;
     }
     const bool canSelect = !_contactBeganOutside && (!_sourceContactOrigin || _sourceContactMoved);
-    auto& material = *activeMaterial();
-    if (canSelect && inside && (phase == UITouchPhase::began || phase == UITouchPhase::moved)) {
-        // A transferred source contact becomes a glass press when it reaches the panel.
-        // The material ignores another began for a contact it already tracks.
-        BackdropInteractionAccess::handleTouch(material, UITouchPhase::began, touch);
+    if (_sourceContactOrigin) {
+        // Transferred source contacts have no recognizers in the new view.
+        // Start their glass press as soon as the drag reaches the menu.
+        auto& material = *activeMaterial();
+        if (canSelect && inside && phase == UITouchPhase::moved)
+            BackdropInteractionAccess::handleTouch(material, UITouchPhase::began, touch);
+        BackdropInteractionAccess::handleTouch(material, phase, touch);
     }
-    if (phase != UITouchPhase::began) BackdropInteractionAccess::handleTouch(material, phase, touch);
     if (phase == UITouchPhase::cancelled) {
         _contact.reset();
         highlightRow(nullptr);
@@ -1072,7 +1089,7 @@ void MenuPresentation::finishClosing() {
 void MenuPresentation::close(bool animated) {
     if (!_opened) return;
     if (_closing && animated) return;
-    BackdropInteractionAccess::handleTouch(*activeMaterial(), UITouchPhase::cancelled, _contact.lock());
+    BackdropInteractionAccess::cancelTouch(*activeMaterial());
     while (!_parents.empty()) restoreParent();
     highlightRow(nullptr);
     _contact.reset();

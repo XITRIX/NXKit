@@ -57,6 +57,7 @@ public:
 
 private:
   bool fitsViewportWidth() const override { return true; }
+  bool enablesDefaultVerticalBounce() const override { return true; }
   SectionProvider _provider;
   NXSize _size;
   std::vector<UICollectionViewLayoutAttributes> _attributes;

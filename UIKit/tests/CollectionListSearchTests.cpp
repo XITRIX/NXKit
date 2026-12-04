@@ -21,6 +21,13 @@ class DispatchQueueTestHarness {
 public:
   static void drain() { DispatchQueue::main()->performAll(); }
 };
+class UIScrollViewPhysicsTestHarness {
+public:
+  static void finish(const std::shared_ptr<UIScrollView> &scroll) {
+    if (const auto timer = scroll->_timerAnimation)
+      timer->advanceTo(8);
+  }
+};
 class UIGestureRecognizerTestHarness {
 public:
   static void send(const std::shared_ptr<UIWindow> &w,
@@ -435,6 +442,75 @@ void lists() {
   expect(view->indexPathsForSelectedItems() == std::vector<IndexPath>{{1, 0}},
          "diffable selection follows a reordered identifier");
 }
+void shortCollectionListBounces() {
+  const UICollectionLayoutListConfiguration configuration(
+      UICollectionLayoutListConfiguration::Appearance::insetGrouped);
+  const auto listLayout = [&] {
+    return std::make_shared<UICollectionViewCompositionalLayout>(
+        [configuration](int, const NSCollectionLayoutEnvironment &environment) {
+          return NSCollectionLayoutSection::list(configuration, environment);
+        });
+  };
+  const NXKit::NXRect frame{0, 0, 402, 500};
+  auto window = new_shared<UIWindow>();
+  window->setFrame(frame);
+  auto collection = new_shared<UICollectionView>(
+      frame, std::make_shared<UICollectionViewFlowLayout>());
+  window->addSubview(collection);
+  collection->setDragSmoothingEnabled(false);
+
+  int touchId = 560;
+  const auto pull = [&](bool shouldBounce) {
+    window->layoutIfNeeded();
+    const auto rest = collection->contentOffset();
+    auto touch = new_shared<UITouch>(++touchId, NXKit::NXPoint{160, 130}, Timer());
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::began, {160, 130});
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::moved, {161, 152});
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::moved, {164, 180});
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::moved, {174, 245});
+    const auto offset = collection->contentOffset();
+    expect(collection->isDragging() == shouldBounce &&
+               (shouldBounce ? offset.y < rest.y - 20 : offset.y == rest.y),
+           "short collection content rubber-bands only with the applicable policy");
+    expect(offset.x == rest.x, "a vertical list pull keeps the fitting horizontal axis fixed");
+    UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::ended, {174, 245});
+    UIScrollViewPhysicsTestHarness::finish(collection);
+    expect(collection->contentOffset() == rest, "the vertical pull settles back to the resting offset");
+  };
+
+  expect(!collection->alwaysBounceVertical(), "a plain flow layout leaves short-content bounce off");
+  pull(false);
+  collection->setCollectionViewLayout(listLayout());
+  expect(collection->alwaysBounceVertical() && !collection->alwaysBounceHorizontal(),
+         "installing a list layout enables short-content bounce only on the vertical axis");
+  pull(true);
+
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(collection, [](auto, auto, const int &) {
+    return new_shared<UICollectionViewListCell>();
+  });
+  collection->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1});
+  source->apply(snapshot, false);
+  pull(true);
+  collection->setCollectionViewLayout(std::make_shared<UICollectionViewFlowLayout>());
+  expect(collection->alwaysBounceVertical(), "UIKit retains the list default after a later flow layout");
+
+  collection->setBounces(false);
+  collection->setCollectionViewLayout(listLayout());
+  expect(collection->alwaysBounceVertical() && !collection->bounces(),
+         "the list default preserves an explicit bounce opt-out");
+  pull(false);
+
+  auto optedOut = new_shared<UICollectionView>(frame, std::make_shared<UICollectionViewFlowLayout>());
+  optedOut->setAlwaysBounceVertical(false);
+  optedOut->setCollectionViewLayout(listLayout());
+  expect(!optedOut->alwaysBounceVertical(), "a preexisting explicit false takes priority over the list default");
+  auto directList = new_shared<UICollectionView>(frame, UICollectionViewCompositionalLayout::list(configuration));
+  expect(directList->alwaysBounceVertical(), "a collection initialized with a list also receives the default");
+}
 void shrinkingListKeepsHorizontalInsetsStable() {
   std::vector<NXFloat> widths;
   const UICollectionLayoutListConfiguration configuration(
@@ -762,6 +838,7 @@ int main() {
   listAccessoryGeometry();
   swipe();
   lists();
+  shortCollectionListBounces();
   shrinkingListKeepsHorizontalInsetsStable();
   tree();
   sidebarLayout();

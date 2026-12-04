@@ -71,7 +71,10 @@ public:static auto traits(bool dark) {auto traits=std::make_shared<UITraitCollec
 };
 class GlassInteractionTestHarness {
 public:static Internal::GlassInteraction snapshot(const std::shared_ptr<UIButton>& button){
-    const auto surface=button->subviews().front();const auto layer=std::dynamic_pointer_cast<CABackdropEffectLayer>(surface->layer());
+    return snapshot(button->subviews().front());
+}
+static Internal::GlassInteraction snapshot(const std::shared_ptr<UIView>& surface){
+    const auto layer=std::dynamic_pointer_cast<CABackdropEffectLayer>(surface->layer());
     return layer&&layer->_interaction?*layer->_interaction:Internal::GlassInteraction{};
 }
     static void advance(const std::shared_ptr<UIButton>& button,double seconds){if(const auto surface=std::dynamic_pointer_cast<BackdropEffectView>(button->subviews().front()))surface->_advanceInteraction(seconds);}
@@ -1011,6 +1014,70 @@ void menuTouchTracking() {
     }
 }
 
+void menuGlassWhileScrolling() {
+    ++cases;
+    TouchFixture fixture(false, false);
+    fixture.button->setShowsMenuAsPrimaryAction(true);
+    int actions = 0;
+    UIMenu::Children rows;
+    for (int i = 1; i <= 25; ++i)
+        rows.push_back(std::make_shared<UIAction>("Item " + std::to_string(i), [&] { ++actions; }));
+    fixture.button->setMenu(UIMenu::menuWithChildren(std::move(rows)));
+    fixture.button->performPrimaryAction();
+    waitForMenu(fixture.window);
+
+    const auto row = descendantButton(fixture.window, "Item 7");
+    const auto scroll = row ? std::dynamic_pointer_cast<UIScrollView>(row->superview().lock()) : nullptr;
+    const auto material = menuMaterial(fixture.window->subviews().back());
+    expect(row && scroll && material && scroll->isScrollEnabled(), "the long-menu fixture has scrollable glass");
+    if (!row || !scroll || !material) return;
+    scroll->setDragSmoothingEnabled(false);
+    const auto initialOffset = scroll->contentOffset().y;
+    const auto start = row->convertToView({row->bounds().midX(), row->bounds().midY()}, fixture.window);
+    const auto touch = new_shared<UITouch>(++TouchFixture::next, start, Timer());
+    const auto send = [&](UITouchPhase phase, NXFloat dy, double time) {
+        UIGestureRecognizerTestHarness::send(fixture.window, touch, phase, start + NXKit::NXPoint{0, dy}, time);
+        DispatchQueueTestHarness::drain();
+        GlassInteractionTestHarness::advance(material, .18);
+        return GlassInteractionTestHarness::snapshot(material);
+    };
+
+    const auto pressed = send(UITouchPhase::began, 0, 0);
+    expect(pressed.pressed && pressed.glow() > 0 && row->isHighlighted(), "the glass and row respond to touch-down");
+    send(UITouchPhase::moved, -4, .02);
+    send(UITouchPhase::moved, -30, .04);
+    const auto scrolling = send(UITouchPhase::moved, -95, .08);
+    const auto tracked = send(UITouchPhase::moved, -170, .12);
+    const auto travel = scroll->contentOffset().y - initialOffset;
+    expect(scroll->isDragging() && travel > 20 && touch->hasBeenCancelledByAGestureRecognizer() &&
+           !row->isHighlighted(), "the list owns the pan and cancels row selection (offset " + std::to_string(travel) + ")");
+    expect(scrolling.pressed && tracked.pressed && tracked.glow() > 0 &&
+           tracked.location.y < scrolling.location.y - 30 && tracked.location.y < pressed.location.y - 100,
+           "the glass keeps following the scrolling contact after row tracking cancels");
+
+    send(UITouchPhase::ended, -170, .26);
+    GlassInteractionTestHarness::advance(material, 2);
+    const auto released = GlassInteractionTestHarness::snapshot(material);
+    expect(!released.pressed && released.atRest() && !scroll->isDragging() &&
+           actions == 0 && fixture.button->isHeld(),
+           "lifting settles the glass while the menu stays open and no row is activated");
+
+    scroll->setContentOffset({0, initialOffset}, false);
+    const auto edgeTouch = new_shared<UITouch>(++TouchFixture::next, start, Timer());
+    UIGestureRecognizerTestHarness::send(fixture.window, edgeTouch, UITouchPhase::began, start, .40);
+    UIGestureRecognizerTestHarness::send(fixture.window, edgeTouch, UITouchPhase::moved,
+                                         start + NXKit::NXPoint{0, 25}, .42);
+    UIGestureRecognizerTestHarness::send(fixture.window, edgeTouch, UITouchPhase::moved,
+                                         start + NXKit::NXPoint{0, 38}, .44);
+    const auto pulled = start + NXKit::NXPoint{0, 90};
+    UIGestureRecognizerTestHarness::send(fixture.window, edgeTouch, UITouchPhase::moved, pulled, .46);
+    expect(scroll->isDragging() && scroll->contentOffset().y < initialOffset - 10,
+           "the long menu rubber-bands past the top through the shared scroll-view default");
+    UIGestureRecognizerTestHarness::send(fixture.window, edgeTouch, UITouchPhase::ended, pulled, .60);
+    expect(scroll->isDecelerating() && actions == 0 && fixture.button->isHeld(),
+           "releasing the long menu starts the edge return without selecting an action");
+}
+
 void menuOutsidePan() {
     for (const bool cancelsResponder : {true, false}) {
         ++cases;
@@ -1346,4 +1413,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuValueSemantics();menus();persistentMenuCallbacks();menuTouchTracking();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuValueSemantics();menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
