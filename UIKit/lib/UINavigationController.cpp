@@ -96,6 +96,7 @@ struct UINavigationController::ScrollLayout {
         std::weak_ptr<UIViewController> controller;
         std::weak_ptr<UIScrollView> scroll;
         NXFloat range=0,visible=0,referenceInset=0;
+        NXFloat fittingHeight=0;
         bool ready=false,searching=false;
     };
     std::list<Screen> screens;
@@ -298,9 +299,11 @@ void UINavigationController::layout(bool scrolling) {
                 [weak](NXPoint velocity,NXPoint& target,NXPoint& settlingRate) {
                     const auto self=weak.lock();if(!self||self->_barHidden||self->_interactive||!self->_displayed||Internal::NavigationBarAccess::state(*self->_bar).searchActive)return;
                     auto& screen=self->_scrollLayout->screen(self->_displayed);
-                    if(!screen.ready||screen.range<=0)return;
+                    if(!screen.ready||screen.range<=screen.fittingHeight)return;
                     const auto proposed=target.y;
-                    target.y=Internal::NavigationBarAccess::state(*self->_bar).accessories.snap(target.y+screen.referenceInset,velocity.y)-screen.referenceInset;
+                    const auto travel=target.y+screen.referenceInset;
+                    if(travel>=screen.range-screen.fittingHeight)return;
+                    target.y=Internal::NavigationBarAccess::state(*self->_bar).accessories.snap(travel,velocity.y)-screen.referenceInset;
                     if(target.y!=proposed)if(const auto scroll=self->_scrollLayout->observed.lock()) {
                         // Native held-release traces settle by exponential
                         // relaxation: expansion is slower than contraction.
@@ -311,7 +314,10 @@ void UINavigationController::layout(bool scrolling) {
                     const auto self=weak.lock();if(!self||self->_barHidden||!self->_displayed||Internal::NavigationBarAccess::state(*self->_bar).searchActive)return;
                     const auto& screen=self->_scrollLayout->screen(self->_displayed);
                     if(!screen.ready||screen.range<=0)return;
-                    const auto maximum=limits.maxY();limits.origin.y=std::min(limits.minY(),-screen.referenceInset);
+                    // Complete the last collapsible row even if exposing only part
+                    // of it would already make all the content fit.
+                    const auto maximum=std::max(limits.maxY(),screen.range-screen.fittingHeight-screen.referenceInset);
+                    limits.origin.y=std::min(limits.minY(),-screen.referenceInset);
                     limits.size.height=std::max(0.f,maximum-limits.minY());
                 });
         }
@@ -323,10 +329,11 @@ void UINavigationController::layout(bool scrolling) {
     const auto children=_controllers;
     for(const auto& child:children) {
         auto& screen=_scrollLayout->screen(child);
-        const bool searching=Internal::NavigationBarAccess::isSearchActive(child->navigationItem());
+        const auto item=child->navigationItem();
+        const bool searching=Internal::NavigationBarAccess::isSearchActive(item);
         const bool searchChanged=screen.searching!=searching;
         screen.searching=searching;
-        const auto range=_barHidden?0:Internal::NavigationBarAccess::expandedAccessoryHeight(*_bar,child->navigationItem());
+        const auto range=_barHidden?0:Internal::NavigationBarAccess::expandedAccessoryHeight(*_bar,item);
         const bool changed=screen.range!=range;
         auto childScroll=child->viewIsLoaded()?Internal::ViewControllerContentScrollAccess::resolvedContentScrollView(*child,NSDirectionalRectEdge::top):nullptr;
         if(screen.scroll.lock()!=childScroll) {screen.scroll=childScroll;screen.ready=false;screen.visible=range;}
@@ -336,10 +343,25 @@ void UINavigationController::layout(bool scrolling) {
             if(scrolled)screen.referenceInset=childScroll->adjustedContentInset().top+range;
         }
         bool preserveSearchOffset=false;
+        bool restoresFittingRows=false;
+        const auto updateFittingHeight=[&](NXFloat reservedHeight) {
+            if (range == 0) {
+                screen.fittingHeight = 0;
+                return;
+            }
+            const auto inset=childScroll->adjustedContentInset();
+            const auto automaticTop=inset.top-childScroll->contentInset().top;
+            // Remove the current accessory reservation before testing which
+            // whole rows fit. Keep authored insets and the live bottom inset.
+            const auto baseTop=inset.top-std::clamp(automaticTop,0.f,reservedHeight);
+            const auto remaining=childScroll->bounds().height()-childScroll->contentSize().height-baseTop-inset.bottom;
+            screen.fittingHeight=Internal::NavigationBarAccess::fittingAccessoryHeight(*_bar,item,range,remaining);
+        };
         if(screen.ready&&childScroll&&child==selected&&!searching) {
             const auto inset=childScroll->adjustedContentInset().top;
             const auto offset=childScroll->contentOffset().y;
-            const auto minimum=Internal::NavigationBarAccess::minimumAccessoryHeight(*_bar,child->navigationItem());
+            updateFittingHeight(searchChanged?0.f:screen.visible);
+            const auto minimum=screen.fittingHeight;
             if(searchChanged) {
                 // Dismiss to the inline bar after any scroll away from the
                 // active search's adjusted top. Only expand at the top.
@@ -347,7 +369,8 @@ void UINavigationController::layout(bool scrolling) {
                 screen.visible=preserveSearchOffset?minimum:screen.range;
             } else {
                 screen.referenceInset=inset+screen.range-screen.visible;
-                screen.visible=screen.range-std::clamp(offset+screen.referenceInset,0.f,std::max(0.f,screen.range-minimum));
+                restoresFittingRows=screen.visible<minimum;
+                screen.visible=screen.range-std::clamp(offset+screen.referenceInset,0.f,screen.range-minimum);
             }
         }
         const auto update=[&]{
@@ -356,25 +379,36 @@ void UINavigationController::layout(bool scrolling) {
                 child->view()->setFrame(_content->bounds());child->view()->layoutIfNeeded();
             }
         };
-        if(preserveSearchOffset||(childScroll&&screen.ready&&!changed&&!searchChanged&&scrolling&&child==selected))
+        if(preserveSearchOffset||(childScroll&&screen.ready&&!changed&&!searchChanged&&!restoresFittingRows&&scrolling&&child==selected))
             Internal::ScrollViewContainerAccess::updateInsets(*childScroll,update);
         else update();
-        if(preserveSearchOffset)
+        if(preserveSearchOffset||restoresFittingRows)
             screen.referenceInset=childScroll->adjustedContentInset().top+screen.range-screen.visible;
         if(_displayed!=selected){view()->setNeedsLayout();return;}
         // A zero-sized collection can still expose provisional content/insets
         // from offscreen self-sizing. It has no user scroll position yet.
         if(childScroll&&!screen.ready&&child->view()->superview().lock()&&childScroll->bounds().width()>0&&childScroll->bounds().height()>0) {
+            updateFittingHeight(searching?0.f:screen.visible);
             screen.referenceInset=childScroll->adjustedContentInset().top;
             screen.ready=true;
-            const auto visible=searching?screen.range:screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,screen.range);
+            const auto visible=searching?screen.range:screen.range-std::clamp(childScroll->contentOffset().y+screen.referenceInset,0.f,screen.range-screen.fittingHeight);
             if(screen.visible!=visible){screen.visible=visible;Internal::ScrollViewContainerAccess::updateInsets(*childScroll,update);}
         }
-        if(child==selected)selectedVisible=searching?0.f:screen.visible;
+        if (child == selected && !searching) {
+            selectedVisible = screen.visible;
+            if (screen.ready && screen.fittingHeight > 0 && childScroll &&
+                (childScroll->isDragging() || childScroll->isDecelerating())) {
+                // Fitting rows keep their resting inset and spring endpoint.
+                // Their presentation still follows the live elastic displacement.
+                const auto travel = childScroll->contentOffset().y + screen.referenceInset;
+                selectedVisible = std::min(selectedVisible, barState.accessories.visibleHeight(travel));
+            }
+        }
     }
     if(selected) {
         const auto& screen=_scrollLayout->screen(selected);
-        Internal::NavigationBarAccess::setAccessoryOffset(*_bar,screen.range-screen.visible);
+        Internal::NavigationBarAccess::setAccessoryOffset(*_bar,
+            screen.range - (screen.searching ? screen.visible : selectedVisible));
     }
     const auto height=inlineHeight+selectedVisible;
     _bar->setFrame({bounds.origin.x,_barHidden?-height:bounds.origin.y+chromeTop,bounds.width(),height});_bar->setHidden(_barHidden);

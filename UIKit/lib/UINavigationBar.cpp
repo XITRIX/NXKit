@@ -163,6 +163,13 @@ NXFloat Internal::NavigationBarAccess::expandedAccessoryHeight(UINavigationBar& 
     const auto search=searchBarForItem(item);
     return large+(search?search->sizeThatFits({bar.bounds().width(),1000}).height:0.f);
 }
+NXFloat Internal::NavigationBarAccess::fittingAccessoryHeight(UINavigationBar& bar,
+    const std::shared_ptr<UINavigationItem>& item, NXFloat expanded, NXFloat available) {
+    if (expanded <= available) return expanded;
+    const auto pinned = minimumAccessoryHeight(bar, item);
+    const auto title = requestsLargeTitle(bar, item) ? bar._state->largeTitleRowHeight : 0.f;
+    return pinned + title <= available ? pinned + title : pinned;
+}
 bool Internal::NavigationBarAccess::isSearchActive(const std::shared_ptr<UINavigationItem>& item) {
     const auto search=item?std::dynamic_pointer_cast<UISearchController>(item->searchController()):nullptr;
     return search&&search->isActive();

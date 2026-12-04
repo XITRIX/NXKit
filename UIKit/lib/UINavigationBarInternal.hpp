@@ -75,6 +75,8 @@ public:
     static NXFloat fallbackTopInset(UIView& container,NXFloat accessoryInset);
     static NXFloat minimumAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
     static NXFloat expandedAccessoryHeight(UINavigationBar& bar,const std::shared_ptr<UINavigationItem>& item);
+    static NXFloat fittingAccessoryHeight(UINavigationBar& bar,
+        const std::shared_ptr<UINavigationItem>& item, NXFloat expanded, NXFloat available);
     static bool isSearchActive(const std::shared_ptr<UINavigationItem>& item);
     static void updateSearchPresentation(UINavigationBar& bar,const UIView& search);
     static void setAccessoryOffset(UINavigationBar& bar,NXFloat offset) {bar._state->accessoryOffset=offset;bar.arrange();}

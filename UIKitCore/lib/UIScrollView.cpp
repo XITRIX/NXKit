@@ -18,6 +18,7 @@
 #include <tools/IBTools.h>
 #include <UIScrollViewExtensions/SpringTimingParameters.h>
 #include <UIScrollViewExtensions/RubberBand.h>
+#include "ScrollViewContainerAccess.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -39,13 +40,11 @@ constexpr double kScrollIndicatorFadeDuration = 0.25;
 
 std::pair<bool, bool> scrollableTouchAxes(UIScrollView& scroll) {
     if (!scroll.isScrollEnabled() || !scroll.panGestureRecognizer()->isEnabled()) return {false, false};
-    const auto size = scroll.contentSize();
-    const auto viewport = scroll.bounds().size;
-    const auto inset = scroll.adjustedContentInset();
+    const auto limits = Internal::ScrollViewContainerAccess::motionBounds(scroll);
     return {(scroll.bouncesHorizontally() && scroll.alwaysBounceHorizontal()) ||
-                size.width + inset.left + inset.right > viewport.width,
+                limits.width() > 0,
             (scroll.bouncesVertically() && scroll.alwaysBounceVertical()) ||
-                size.height + inset.top + inset.bottom > viewport.height};
+                limits.height() > 0};
 }
 
 // UIKit uses a separate delayed-began recognizer rather than making its pan
@@ -1238,9 +1237,8 @@ void UIScrollView::onPan() {
     const auto raw=_initialContentOffset-translation;
     const auto limits=contentOffsetBounds();
     auto target=RubberBand(.55f,bounds().size,limits).clamp(raw);
-    const auto clamped=getBoundsCheckedContentOffset(raw);
-    if(!shouldBounceHorizontally(limits.width()))target.x=clamped.x;
-    if(!shouldBounceVertically(limits.height()))target.y=clamped.y;
+    if(!shouldBounceHorizontally(limits.width()))target.x=std::clamp(raw.x,limits.minX(),limits.maxX());
+    if(!shouldBounceVertically(limits.height()))target.y=std::clamp(raw.y,limits.minY(),limits.maxY());
     if (_dragSmoothingEnabled) followDragOffset(target, velocity);
     else applyMotionOffset(target);
 }

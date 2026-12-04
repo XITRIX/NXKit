@@ -492,6 +492,131 @@ void shortLargeTitle(const std::shared_ptr<UIWindow>& window){
  auto first=new_shared<LargeTitleScreen>("Catalog");auto secondary=new_shared<ShortScreen>();secondary->setTitle("Profile");auto firstNav=new_shared<UINavigationController>(first);firstNav->navigationBar()->setPrefersLargeTitles(true);auto secondNav=new_shared<UINavigationController>(secondary);secondNav->navigationBar()->setPrefersLargeTitles(true);auto tabs=new_shared<UITabBarController>();tabs->setViewControllers({firstNav,secondNav});window->setRootViewController(tabs);window->makeKeyAndVisible();frame();tabs->setSelectedIndex(1);frame();frame();expect(secondNav->navigationBar()->frame().height()==106,"switching to a previously loaded short-list tab retains its expanded title");
  auto root=new_shared<ShortScreen>();root->setTitle("Short list");auto nav=new_shared<UINavigationController>(root);nav->navigationBar()->setPrefersLargeTitles(true);window->setRootViewController(nav);window->makeKeyAndVisible();frame();frame();expect(nav->navigationBar()->frame().height()==106,"a non-bouncing short list initially retains its expanded title");expect(root->scroll->contentOffset().y==-root->scroll->adjustedContentInset().top,"a short list rests at its live adjusted top inset");
 }
+void shortNavigationAccessories(const std::shared_ptr<UIWindow>& window) {
+    class SizedRow final : public UICollectionViewListCell {
+    public:
+        explicit SizedRow(NXFloat height) : _height(height) {}
+        UICollectionViewLayoutAttributes preferredLayoutAttributesFitting(
+            UICollectionViewLayoutAttributes attributes) override {
+            attributes.frame.size.height = _height;
+            return attributes;
+        }
+    private:
+        NXFloat _height;
+    };
+    auto contentHeight = std::make_shared<NXFloat>(2000);
+    auto layout = UICollectionViewCompositionalLayout::list(
+        UICollectionLayoutListConfiguration(UICollectionLayoutListConfiguration::Appearance::plain));
+    auto collection = new_shared<UICollectionView>(NXRect{}, layout);
+    using Source = UICollectionViewDiffableDataSource<int, int>;
+    auto source = std::make_shared<Source>(collection, [contentHeight](auto, auto, const int&) {
+        return new_shared<SizedRow>(*contentHeight);
+    });
+    collection->dataSource = source;
+    Source::Snapshot snapshot;
+    snapshot.appendSections({0});
+    snapshot.appendItems({1});
+    source->apply(snapshot, false);
+    auto root = new_shared<UIViewController>();
+    root->setTitle("Short content");
+    root->setView(collection);
+    auto search = new_shared<UISearchController>();
+    root->navigationItem()->setSearchController(search);
+    auto nav = new_shared<UINavigationController>(root);
+    const auto bar = nav->navigationBar();
+    bar->setPrefersLargeTitles(true);
+    window->setRootViewController(nav);
+    window->makeKeyAndVisible();
+    frame();
+
+    const auto& state = Internal::NavigationBarAccess::state(*bar);
+    const auto full = bar->frame().height();
+    const auto searchHeight = search->searchBar()->frame().height();
+    const auto titleHeight = state.largeTitleClip->frame().height();
+    const auto top = collection->adjustedContentInset().top;
+    const auto capacity = collection->bounds().height() - collection->adjustedContentInset().bottom
+        - top + titleHeight + searchHeight;
+    const auto resizeContent = [&](NXFloat room) {
+        *contentHeight = capacity - room;
+        layout->invalidateLayout();
+        frame();
+    };
+    struct DragResult {
+        NXFloat offset;
+        NXFloat heldTitleHeight;
+        NXFloat heldBarHeight;
+        NXFloat returningBarHeight;
+    };
+    const auto drag = [&](NXFloat delta) {
+        const auto origin = Timer();
+        const auto [touch, event] = UIGestureRecognizerTestHarness::begin(window, {200, 500});
+        for (auto [fraction, time] : {std::pair{.12f, 50}, {.25f, 100}, {.65f, 190}, {1.f, 275}})
+            UIGestureRecognizerTestHarness::sendAt(window, touch, event, UITouchPhase::moved,
+                                                   {200, 500 + fraction * delta}, origin, time);
+        DragResult result{collection->contentOffset().y, state.largeTitleClip->frame().height(),
+                          bar->frame().height(), 0};
+        UIGestureRecognizerTestHarness::sendAt(window, touch, event, UITouchPhase::ended,
+                                               {200, 500 + delta}, origin, 500);
+        UIScrollViewPhysicsTestHarness::advance(collection, .10);
+        result.returningBarHeight = bar->frame().height();
+        UIScrollViewPhysicsTestHarness::settle(collection);
+        frame();
+        return result;
+    };
+
+    resizeContent(titleHeight + searchHeight + 20);
+    const auto both = drag(-220);
+    expect(both.offset > -top + 20 && std::abs(collection->contentOffset().y + top) < .01f,
+           "fully fitting content rubber-bands and returns to its expanded top");
+    expect(both.heldTitleHeight < titleHeight && both.returningBarHeight > both.heldBarHeight &&
+               both.returningBarHeight < full,
+           "fitting title and search collapse during the upward stretch and reopen during spring return");
+    expect(bar->frame().height() == full, "both fitting accessories finish fully expanded");
+
+    resizeContent(titleHeight + searchHeight * .45f);
+    drag(-60);
+    expect(bar->frame().height() == full - searchHeight && search->searchBar()->frame().height() == 0,
+           "a partially fitting search row collapses fully while the fitting title remains");
+    expect(std::abs(collection->contentOffset().y + top - searchHeight) < .01f,
+           "the collapsed search settles at the whole-row boundary");
+    const auto onlyTitle = drag(-160);
+    expect(onlyTitle.heldTitleHeight < titleHeight && state.largeTitleClip->frame().height() == titleHeight &&
+               search->searchBar()->frame().height() == 0,
+           "the resting title also collapses temporarily when pulling past the collapsed search");
+    drag(170);
+    expect(bar->frame().height() == full, "pulling back to the top expands search");
+
+    collection->setBounces(false);
+    drag(-170);
+    expect(bar->frame().height() == full - searchHeight,
+           "collapsing a row is ordinary scroll travel with bounce disabled");
+    drag(170);
+    expect(bar->frame().height() == full, "the collapsed fitting list still admits a pan to expand search");
+    collection->setBounces(true);
+
+    resizeContent(titleHeight * .5f);
+    drag(-240);
+    expect(bar->frame().height() == full - titleHeight - searchHeight,
+           "the title and search can both collapse fully when neither fits");
+
+    resizeContent(titleHeight + searchHeight + 20);
+    expect(bar->frame().height() == full && std::abs(collection->contentOffset().y + top) < .01f,
+           "shortening collapsed content restores fitting rows and their resting scroll inset");
+
+    root->navigationItem()->setHidesSearchBarWhenScrolling(false);
+    resizeContent(searchHeight + 10);
+    drag(-170);
+    expect(bar->frame().height() == full - titleHeight && search->searchBar()->frame().height() == searchHeight,
+           "explicitly pinned search stays expanded when the title does not fit alongside it");
+
+    root->navigationItem()->setSearchController(nullptr);
+    resizeContent(titleHeight + 20);
+    const auto title = drag(-87);
+    expect(title.heldTitleHeight > 0 && title.heldTitleHeight < titleHeight &&
+               title.returningBarHeight > title.heldBarHeight &&
+               state.largeTitleClip->frame().height() == titleHeight,
+           "a short list with only a title collapses it during the pull and restores it on release");
+}
 std::shared_ptr<UIView> visibleSearchAccessory(const std::shared_ptr<UIView>& field) {
     for (const auto& view : field->subviews()) {
         if (!view->isHidden() && std::dynamic_pointer_cast<UIControl>(view) &&
@@ -1260,6 +1385,6 @@ int main(int argc,char**argv){
     navigationMenuGlassLifecycle(window);
     preferredZoomLifecycle(window);
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }
