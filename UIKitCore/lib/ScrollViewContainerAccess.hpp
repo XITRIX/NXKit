@@ -7,6 +7,20 @@ namespace NXKit::Internal {
 class ScrollViewContainerAccess {
 public:
     static NXRect motionBounds(UIScrollView& scroll) { return scroll.contentOffsetBounds(); }
+    static bool acceptsVerticalPan(UIScrollView& scroll) {
+        return scroll.isScrollEnabled() && scroll.panGestureRecognizer()->isEnabled() &&
+            (motionBounds(scroll).height() > 0 || (scroll.bouncesVertically() && scroll.alwaysBounceVertical()));
+    }
+
+    static void coordinatePresentationPan(UIScrollView& scroll, const std::shared_ptr<void>& owner,
+            std::function<NXFloat(NXFloat, NXFloat)> consume,
+            std::function<void(UIGestureRecognizerState, NXFloat)> end) {
+        scroll._presentationPan = {owner, std::move(consume), std::move(end)};
+    }
+
+    static void clearPresentationPan(UIScrollView& scroll, const void* owner) {
+        if (scroll._presentationPan.owner.lock().get() == owner) scroll._presentationPan = {};
+    }
 
     static void observe(UIScrollView& scroll,const std::shared_ptr<void>& owner,
                         std::function<void()> changed,std::function<void(NXPoint,NXPoint&,NXPoint&)> willEnd,

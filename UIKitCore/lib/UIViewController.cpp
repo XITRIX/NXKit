@@ -3,7 +3,12 @@
 #include "BarItemAccess.hpp"
 #include "NavigationItemAccess.hpp"
 #include "PresentationControllerFactory.hpp"
+#include "PresentationViewAccess.hpp"
+#include "LayerAnimationTimeline.hpp"
+#include "ModalCurlTransition.hpp"
+#include <CADisplayLink.h>
 #include <UIPresentationController.h>
+#include <UIPopoverPresentationController.h>
 #include <UISheetPresentationController.h>
 #include <UIPress.h>
 #include <UIWindow.h>
@@ -17,27 +22,73 @@
 
 using namespace NXKit;
 
+void UIPercentDrivenInteractiveTransition::setCompletionSpeed(double value) {
+    if (std::isfinite(value) && value > 0) _completionSpeed = value;
+}
+
 namespace {
+
+bool isContextual(UIModalPresentationStyle style) {
+    return style == UIModalPresentationStyle::currentContext ||
+           style == UIModalPresentationStyle::overCurrentContext;
+}
+
+bool isSheet(UIModalPresentationStyle style) {
+    return style == UIModalPresentationStyle::automatic ||
+           style == UIModalPresentationStyle::pageSheet ||
+           style == UIModalPresentationStyle::formSheet;
+}
+
+bool coversPresenter(const UIPresentationController& presentation) {
+    return presentation.shouldRemovePresentersView() ||
+           presentation.presentationStyle() == UIModalPresentationStyle::fullScreen ||
+           presentation.presentationStyle() == UIModalPresentationStyle::currentContext;
+}
 
 class DefaultPresentationController final : public UIPresentationController {
 public:
     DefaultPresentationController(
         const std::shared_ptr<UIViewController>& presentedViewController,
         const std::shared_ptr<UIViewController>& presentingViewController,
-        bool removesPresentersView
+        UIModalPresentationStyle style
     ) : UIPresentationController(presentedViewController, presentingViewController),
-        _removesPresentersView(removesPresentersView) {}
+        _style(style) {}
+
+    [[nodiscard]] UIModalPresentationStyle presentationStyle() const override {
+        return _style;
+    }
+
+    [[nodiscard]] NXRect frameOfPresentedViewInContainerView() const override {
+        const auto presenter = presentingViewController();
+        const auto container = containerView();
+        if (isContextual(_style) && presenter && container) {
+            return Internal::boundsInView(*presenter->view(), container).intersection(container->bounds());
+        }
+        return UIPresentationController::frameOfPresentedViewInContainerView();
+    }
 
     [[nodiscard]] bool shouldRemovePresentersView() const override {
-        return _removesPresentersView;
+        const auto presented = presentedViewController();
+        return _style == UIModalPresentationStyle::fullScreen &&
+            !(presented && presented->preferredTransition() && presented->preferredTransition()->sourceViewProvider());
     }
 
 private:
-    bool _removesPresentersView;
+    UIModalPresentationStyle _style;
 };
+
+std::shared_ptr<UIView> modalView(const std::shared_ptr<UIViewController>& controller) {
+    if (!controller) return nullptr;
+    if (const auto presentation = controller->activePresentationController();
+        presentation && presentation->presentedViewController() == controller) {
+        if (const auto view = presentation->presentedView()) return view;
+    }
+    return controller->view();
+}
 
 class PresentationTransitionContext final
     : public UIViewControllerContextTransitioning,
+      public UIViewControllerTransitionCoordinator,
       public std::enable_shared_from_this<PresentationTransitionContext> {
 public:
     using Completion = std::function<void(bool)>;
@@ -82,7 +133,7 @@ public:
         const auto controller = key == UITransitionContextViewKey::from
             ? _fromViewController
             : _toViewController;
-        return controller ? controller->view() : nullptr;
+        return modalView(controller);
     }
 
     [[nodiscard]] NXRect initialFrameForViewController(
@@ -110,31 +161,167 @@ public:
     }
 
     [[nodiscard]] bool isAnimated() const override { return _animated; }
+    [[nodiscard]] bool isInteractive() const override { return _interactive; }
+    [[nodiscard]] double transitionDuration() const override { return _duration; }
+    [[nodiscard]] bool initiallyInteractive() const override { return _initiallyInteractive; }
+    [[nodiscard]] double percentComplete() const override {
+        if (_timeline) return _timeline->progress();
+        return _completed && _didComplete ? 1 : _progress;
+    }
+
+    bool animateAlongsideTransition(Animation animations, Animation completion) override {
+        if (_animationStarted || _completed) return false;
+        if (animations) _alongside.push_back(std::move(animations));
+        if (completion) _observers.push_back(std::move(completion));
+        return true;
+    }
+
+    bool animateAlongsideTransitionInView(const std::shared_ptr<UIView>& view,
+                                         Animation animations, Animation completion) override {
+        if (view && view != _containerView && !view->isDescendantOf(_containerView)) return false;
+        return animateAlongsideTransition(std::move(animations), std::move(completion));
+    }
+
+    void notifyWhenInteractionChanges(Animation callback) override {
+        if (_interactive && callback) _interactionObservers.push_back(std::move(callback));
+    }
+
+    void run(const std::shared_ptr<UIViewControllerAnimatedTransitioning>& animator,
+             const std::shared_ptr<UIViewControllerInteractiveTransitioning>& interaction) {
+        const auto self = shared_from_this();
+        _duration = animator->transitionDuration(self);
+        if (!std::isfinite(_duration) || _duration < 0)
+            throw std::invalid_argument("A transition animator must return a finite, non-negative duration");
+        _interaction = interaction;
+        _interactive = _initiallyInteractive = _animated && _duration > 0 && interaction &&
+                                               interaction->wantsInteractiveStart();
+        _animationStarted = true;
+        if (_interactive)
+            _timeline = std::make_unique<Internal::LayerAnimationTimeline>(_containerView->layer(), _duration);
+        try {
+            _runningAnimator = true;
+            animator->animateTransition(self);
+            _runningAnimator = false;
+        } catch (...) {
+            _runningAnimator = false;
+            _interactive = false;
+            _timeline.reset();
+            throw;
+        }
+        auto animations = std::move(_alongside);
+        if (!animations.empty() && !_completed) {
+            const auto update = [&] { for (const auto& action : animations) action(*this); };
+            if (_animated) UIView::animate(_duration, update);
+            else update();
+        }
+        if (_timeline && !_completed) {
+            _timeline->capture(_containerView->layer());
+            try {
+                _interaction->startInteractiveTransition(self);
+            } catch (...) {
+                _interactive = false;
+                _timeline.reset();
+                throw;
+            }
+        } else if (_deferredCompletion) {
+            completeTransition(*_deferredCompletion);
+        }
+    }
+
+    void updateInteractiveTransition(double progress) override {
+        if (_interactive && _timeline && std::isfinite(progress)) _timeline->seek(progress);
+    }
+    void finishInteractiveTransition() override { endInteraction(true); }
+    void cancelInteractiveTransition() override { endInteraction(false); }
+    void pauseInteractiveTransition() override {
+        if (!_settling || !_timeline || _completed) return;
+        _settling->invalidate();
+        _settling.reset();
+        _timeline->seek(_timeline->progress());
+        _interactive = true;
+        _cancelling = false;
+    }
 
     [[nodiscard]] UIModalPresentationStyle presentationStyle() const override {
         return _presentationStyle;
     }
 
     [[nodiscard]] bool transitionWasCancelled() const override {
-        return _completed && !_didComplete;
+        return _cancelling || (_completed && !_didComplete);
     }
 
     void completeTransition(bool didComplete) override {
         if (_completed) {
             return;
         }
+        if (_runningAnimator) {
+            _deferredCompletion = didComplete;
+            return;
+        }
+        if (_interactive) return;
 
         const auto keepAlive = shared_from_this();
         _completed = true;
         _didComplete = didComplete;
+        auto observers = std::move(_observers);
         auto completion = std::move(_completion);
         _completion = nullptr;
         if (completion) {
             completion(didComplete);
         }
+        for (const auto& observer : observers) observer(*this);
     }
 
 private:
+    void endInteraction(bool finish) {
+        if (!_interactive || !_timeline) return;
+        _interactive = false;
+        _cancelling = !finish;
+        const auto callbacks = std::move(_interactionObservers);
+        for (const auto& callback : callbacks) callback(*this);
+        const auto target = finish ? 1. : 0.;
+        const auto remaining = std::abs(target - _timeline->progress());
+        if (remaining < .0001) {
+            completeInteraction(finish);
+            return;
+        }
+        const auto speed = _interaction->completionSpeed();
+        const auto settleDuration = std::clamp(_duration * remaining / (std::isfinite(speed) && speed > 0 ? speed : 1), .06, .65);
+        const auto timing = _interaction->timingCurve();
+        std::function<double(double)> curve;
+        if (timing) curve = [timing](double value) { return timing->at(static_cast<float>(value)); };
+        else switch (_interaction->completionCurve()) {
+            case UIViewAnimationCurve::easeInOut: curve = CAMediaTimingFunction::easeInOutCubic; break;
+            case UIViewAnimationCurve::easeIn: curve = CAMediaTimingFunction::easeInCubic; break;
+            case UIViewAnimationCurve::easeOut: curve = CAMediaTimingFunction::easeOutCubic; break;
+            case UIViewAnimationCurve::linear: curve = CAMediaTimingFunction::linear; break;
+        }
+        _timeline->settle(target, 0, settleDuration, std::move(curve));
+        const auto weak = weak_from_this();
+        const Timer start;
+        _settling = std::make_shared<CADisplayLink>([weak, start, settleDuration, finish] {
+            const auto context = weak.lock();
+            if (!context) return;
+            if (Timer() - start < settleDuration * 1000) {
+                CALayer::requestFramerate(120);
+                return;
+            }
+            context->_settling->invalidate();
+            context->_settling.reset();
+            context->completeInteraction(finish);
+        });
+        CALayer::requestFramerate(120);
+    }
+
+    void completeInteraction(bool finish) {
+        const auto keepAlive = shared_from_this();
+        auto timeline = std::move(_timeline);
+        _progress = finish ? 1 : 0;
+        if (finish) timeline->complete();
+        else timeline->discard();
+        completeTransition(finish);
+    }
+
     std::shared_ptr<UIView> _containerView;
     std::shared_ptr<UIViewController> _fromViewController;
     std::shared_ptr<UIViewController> _toViewController;
@@ -145,19 +332,34 @@ private:
     bool _animated;
     UIModalPresentationStyle _presentationStyle;
     Completion _completion;
+    std::shared_ptr<UIViewControllerInteractiveTransitioning> _interaction;
+    std::unique_ptr<Internal::LayerAnimationTimeline> _timeline;
+    std::shared_ptr<CADisplayLink> _settling;
+    std::vector<Animation> _alongside, _observers, _interactionObservers;
+    std::optional<bool> _deferredCompletion;
+    double _duration = 0, _progress = 0;
+    bool _interactive = false, _initiallyInteractive = false, _animationStarted = false;
+    bool _runningAnimator = false, _cancelling = false;
     bool _completed = false;
     bool _didComplete = false;
 };
 
 class ModalTransitionAnimator final : public UIViewControllerAnimatedTransitioning {
 public:
-    ModalTransitionAnimator(UIModalTransitionStyle style, bool presenting)
-        : _style(style), _presenting(presenting) {}
+    ModalTransitionAnimator(UIModalTransitionStyle style, bool presenting,
+                            const std::shared_ptr<UIViewController>& source)
+        : _style(style), _presenting(presenting), _source(source) {}
 
     [[nodiscard]] double transitionDuration(
         const std::shared_ptr<UIViewControllerContextTransitioning>&
     ) const override {
-        return 0.5;
+        switch (_style) {
+            case UIModalTransitionStyle::partialCurl: return Internal::modalCurlDuration;
+            case UIModalTransitionStyle::flipHorizontal: return .62;
+            case UIModalTransitionStyle::coverVertical: return _presenting ? .38 : .28;
+            case UIModalTransitionStyle::crossDissolve: return .50;
+        }
+        return .5;
     }
 
     void animateTransition(
@@ -174,38 +376,72 @@ public:
             return;
         }
 
-        const auto height = container->bounds().height();
         const auto transitionController = context->viewControllerForKey(
             _presenting ? UITransitionContextViewControllerKey::to
                         : UITransitionContextViewControllerKey::from);
         const auto otherController = context->viewControllerForKey(
             _presenting ? UITransitionContextViewControllerKey::from : UITransitionContextViewControllerKey::to);
-        if (context->isAnimated() && transitionController &&
-            Internal::animatePreferredZoom(transitionController, otherController, transitionView,
+        const auto source = _source.lock();
+        if (context->isAnimated() && !context->isInteractive() && transitionController &&
+            Internal::animatePreferredZoom(transitionController, source ? source : otherController, transitionView,
                                            _presenting, [context](bool finished) {
                                                context->completeTransition(finished);
-                                           })) return;
-        // A sheet's detents and component-kit floating surface own its live
-        // geometry. Keep the minimum modal animation on an independent property
-        // so a detent update cannot cancel presentation by replacing transform.
-        const bool sheetTransition = transitionController &&
-            std::dynamic_pointer_cast<UISheetPresentationController>(
-                transitionController->presentationController()) != nullptr;
-        const auto restingTransform = transitionView->transform();
-        const auto applyVisibleState = [transitionView, restingTransform, sheetTransition]() {
-            transitionView->setAlpha(1);
-            if (!sheetTransition) transitionView->setTransform(restingTransform);
-        };
-        const auto applyHiddenState = [transitionView, height, restingTransform, sheetTransition, style = _style]() {
-            if (sheetTransition) {
-                transitionView->setAlpha(0);
+                                           }, true)) return;
+        if (_style == UIModalTransitionStyle::coverVertical && context->isAnimated() && !context->isInteractive() &&
+            transitionController) {
+            const auto popover = std::dynamic_pointer_cast<UIPopoverPresentationController>(
+                transitionController->presentationController());
+            if (popover && Internal::PresentationViewAccess::animateAnchoredPopover(*popover, _presenting,
+                [context](bool finished) { context->completeTransition(finished); })) {
+                // This display-link animation owns its overlay until handoff.
+                // Serialize early dismissal instead of starting another clock over it.
+                if (_presenting) Internal::PresentationViewAccess::disallowPresentationInterruption(*transitionController);
                 return;
             }
+        }
+        if (_style == UIModalTransitionStyle::partialCurl && context->isAnimated() && !context->isInteractive() &&
+            Internal::animateModalCurl(container,
+                context->viewForKey(_presenting ? UITransitionContextViewKey::from : UITransitionContextViewKey::to),
+                _presenting, [context](bool finished) { context->completeTransition(finished); })) return;
+        if (_style == UIModalTransitionStyle::flipHorizontal && context->isAnimated() && !context->isInteractive()) {
+            const auto from = context->viewForKey(UITransitionContextViewKey::from);
+            const auto to = context->viewForKey(UITransitionContextViewKey::to);
+            if (from && to) {
+                constexpr auto rotation = Internal::PresentationViewAccess::setTransitionRotationY;
+                const NXFloat direction = _presenting ? 1 : -1;
+                const auto backdrop = new_shared<UIView>(container->bounds());
+                backdrop->setBackgroundColor(UIColor::black);
+                backdrop->setUserInteractionEnabled(false);
+                container->insertSubviewBelow(backdrop, _presenting ? from : to);
+                UIView::performWithoutAnimation([&] { rotation(*to, direction * 180); });
+                UIView::animate(transitionDuration(context), 0,
+                    UIViewAnimationOptions(curveEaseInOut | preferredFramesPerSecond120),
+                    [from, to, direction] {
+                        rotation(*from, direction * -180);
+                        rotation(*to, 0);
+                    }, [from, to, backdrop, context](bool finished) {
+                        UIView::performWithoutAnimation([&] { rotation(*from, 0); rotation(*to, 0); });
+                        backdrop->removeFromSuperview();
+                        context->completeTransition(finished);
+                    });
+                return;
+            }
+        }
+        const bool sheetTransition = transitionController &&
+            std::dynamic_pointer_cast<UISheetPresentationController>(
+                transitionController->activePresentationController()) != nullptr;
+        const auto travel = std::max(0.f, container->bounds().maxY() - transitionView->frame().minY());
+        const auto restingTransform = transitionView->transform();
+        const auto restingAlpha = transitionView->alpha();
+        const auto applyVisibleState = [transitionView, restingTransform, restingAlpha, sheetTransition]() {
+            transitionView->setAlpha(restingAlpha);
+            Internal::PresentationViewAccess::setTransitionOffsetY(*transitionView, 0);
+            if (!sheetTransition) transitionView->setTransform(restingTransform);
+        };
+        const auto applyHiddenState = [transitionView, travel, restingTransform, style = _style]() {
             switch (style) {
                 case UIModalTransitionStyle::coverVertical:
-                    transitionView->setTransform(
-                        NXAffineTransform::translationBy(0, height) * restingTransform
-                    );
+                    Internal::PresentationViewAccess::setTransitionOffsetY(*transitionView, travel);
                     break;
                 case UIModalTransitionStyle::flipHorizontal:
                     transitionView->setAlpha(0);
@@ -215,22 +451,14 @@ public:
                     transitionView->setAlpha(0);
                     break;
                 case UIModalTransitionStyle::partialCurl:
-                    // NXKit's portable renderer has no page-curl primitive. This
-                    // folds the presented view without reordering or animating
-                    // the live presenting hierarchy.
                     transitionView->setAlpha(0);
-                    transitionView->setTransform(
-                        NXAffineTransform::translationBy(0, height * 0.18f)
-                            * NXAffineTransform::rotationBy(4)
-                            * NXAffineTransform::scaleBy(0.94f, 0.88f)
-                    );
                     break;
             }
         };
 
         if (animatesToVisible) {
             applyHiddenState();
-        } else {
+        } else if (_style != UIModalTransitionStyle::coverVertical) {
             applyVisibleState();
         }
 
@@ -250,16 +478,15 @@ public:
             transitionDuration(context),
             0,
             UIViewAnimationOptions(
-                curveEaseOut
+                (_presenting && _style == UIModalTransitionStyle::coverVertical ? customEaseOut : curveEaseOut)
                     | preferredFramesPerSecond120
                     | allowUserInteraction
                     | beginFromCurrentState
             ),
             animations,
-            [context, transitionView, animatesToVisible, restingTransform, sheetTransition](bool finished) {
+            [context, applyVisibleState, animatesToVisible](bool finished) {
                 if (!animatesToVisible) {
-                    transitionView->setAlpha(1);
-                    if (!sheetTransition) transitionView->setTransform(restingTransform);
+                    UIView::performWithoutAnimation(applyVisibleState);
                 }
                 context->completeTransition(finished);
             }
@@ -269,6 +496,7 @@ public:
 private:
     UIModalTransitionStyle _style;
     bool _presenting;
+    std::weak_ptr<UIViewController> _source;
 };
 
 } // namespace
@@ -302,7 +530,8 @@ UIViewController::UIViewController() {
 }
 
 bool UIViewController::allowsActionDispatch() const {
-    return !_view || _view->allowsActionDispatch();
+    return (!_presentedViewController || performsActionsWhilePresentingModally()) &&
+           (!_view || _view->allowsActionDispatch());
 }
 
 std::shared_ptr<UIResponder> UIViewController::next() {
@@ -441,7 +670,18 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
     }
 
     const auto sourceViewController = shared_from_this();
-    const auto presentingViewController = rootVC();
+    const auto style = otherViewController->modalPresentationStyle();
+    if (style == UIModalPresentationStyle::none)
+        throw std::invalid_argument("None is an adaptive presentation decision, not a modal presentation style");
+    auto presentingViewController = rootVC();
+    if (isContextual(style)) {
+        for (auto candidate = sourceViewController; candidate; candidate = candidate->parent().lock()) {
+            if (candidate->definesPresentationContext()) {
+                presentingViewController = candidate;
+                break;
+            }
+        }
+    }
     if (presentingViewController == otherViewController) {
         throw std::invalid_argument("A view controller cannot present itself");
     }
@@ -502,106 +742,88 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
     const auto transitioningDelegate = otherViewController->transitioningDelegate();
     std::shared_ptr<UIPresentationController> presentationController;
     std::shared_ptr<UIViewControllerAnimatedTransitioning> animator;
-    if (otherViewController->modalPresentationStyle()
-        == UIModalPresentationStyle::custom && transitioningDelegate) {
-        presentationController =
-            transitioningDelegate->presentationControllerForPresented(
-                otherViewController,
-                presentingViewController,
-                sourceViewController
-            );
+    std::shared_ptr<UIViewControllerInteractiveTransitioning> interaction;
+    if (transitioningDelegate) {
+        if (style == UIModalPresentationStyle::custom)
+            presentationController = transitioningDelegate->presentationControllerForPresented(
+                otherViewController, presentingViewController, sourceViewController);
         animator = transitioningDelegate->animationControllerForPresented(
             otherViewController,
             presentingViewController,
             sourceViewController
         );
+        if (animated && animator)
+            interaction = transitioningDelegate->interactionControllerForPresentation(animator);
     }
 
-    if (!presentationController && !otherViewController->_presentationController)
-        otherViewController->_presentationController = otherViewController->_configuredSheetPresentationController;
-    if (!presentationController && otherViewController->_presentationController &&
-        std::dynamic_pointer_cast<UISheetPresentationController>(otherViewController->_presentationController) &&
-        (otherViewController->modalPresentationStyle() == UIModalPresentationStyle::automatic ||
-         otherViewController->modalPresentationStyle() == UIModalPresentationStyle::pageSheet ||
-         otherViewController->modalPresentationStyle() == UIModalPresentationStyle::formSheet)) {
-        presentationController = otherViewController->_presentationController;
-    }
-    if (!presentationController) {
-        presentationController=Internal::makePresentationController(otherViewController,presentingViewController);
-    }
-    if (!presentationController && (otherViewController->modalPresentationStyle() == UIModalPresentationStyle::pageSheet ||
-        otherViewController->modalPresentationStyle() == UIModalPresentationStyle::formSheet)) {
-        presentationController = std::make_shared<UISheetPresentationController>(otherViewController, presentingViewController);
+    if (!presentationController && isSheet(style)) {
+        presentationController = otherViewController->sheetPresentationController();
+    } else if (!presentationController && style == UIModalPresentationStyle::popover) {
+        const auto popover = otherViewController->popoverPresentationController();
+        popover->setPresentingViewController(presentingViewController);
+        const auto traits = window->traitCollection();
+        otherViewController->_popoverAdaptationTraits = traits;
+        presentationController = popover;
+        const auto adaptedStyle = popover->adaptivePresentationStyle(traits);
+        if (isSheet(adaptedStyle)) {
+            presentationController = popover->adaptiveSheetPresentationController();
+            if (const auto observer = popover->delegate()) {
+                if (!presentationController->delegate()) presentationController->setDelegate(observer);
+                observer->prepareAdaptivePresentationController(*popover, *presentationController);
+            }
+        } else if (adaptedStyle == UIModalPresentationStyle::fullScreen || adaptedStyle == UIModalPresentationStyle::overFullScreen) {
+            presentationController = new_shared<DefaultPresentationController>(otherViewController, presentingViewController, adaptedStyle);
+            presentationController->setDelegate(popover->delegate());
+        }
+    } else if (!presentationController) {
+        presentationController = Internal::makePresentationController(otherViewController, presentingViewController, style);
     }
     if (!presentationController) {
         presentationController = new_shared<DefaultPresentationController>(
             otherViewController,
             presentingViewController,
-            otherViewController->modalPresentationStyle()
-                == UIModalPresentationStyle::fullScreen ||
-            otherViewController->modalPresentationStyle()==UIModalPresentationStyle::automatic
+            style
         );
     }
     const bool usesBuiltInAnimator = !animator;
     if (usesBuiltInAnimator) {
         animator = new_shared<ModalTransitionAnimator>(
-            otherViewController->_preferredTransition ? otherViewController->_preferredTransition->fallbackStyle()
-                                                       : otherViewController->modalTransitionStyle(),
-            true
+            otherViewController->_preferredTransition ? otherViewController->_preferredTransition->fallbackStyle() :
+            isContextual(style) && presentingViewController->providesPresentationContextTransitionStyle()
+                ? presentingViewController->modalTransitionStyle() : otherViewController->modalTransitionStyle(),
+            true, sourceViewController
         );
     }
 
     sourceCoordinator->_isModalTransitionInFlight = true;
     presentingViewController->_presentedViewController = otherViewController;
     otherViewController->_presentingViewController = presentingViewController;
+    otherViewController->_presentationSourceViewController = sourceViewController;
     otherViewController->_presentationController = presentationController;
     presentingViewController->_isPerformingModalTransition = true;
     otherViewController->_isPerformingModalTransition = true;
     otherViewController->_isBeingPresented = true;
     otherViewController->_activePresentationCanBeInterrupted =
         animated && usesBuiltInAnimator &&
+        otherViewController->modalTransitionStyle() != UIModalTransitionStyle::flipHorizontal &&
+        otherViewController->modalTransitionStyle() != UIModalTransitionStyle::partialCurl &&
         (!otherViewController->_preferredTransition || !otherViewController->_preferredTransition->sourceViewProvider());
-
-    const auto previousTraitCollection = otherViewController->_traitCollection;
-    otherViewController->_traitCollection = presentingViewController->_traitCollection;
-    if(auto overrides=presentationController->overrideTraitCollection()) {
-        auto base=otherViewController->_traitCollection;
-        if(!base)base=UITraitCollection::current();
-        otherViewController->_traitCollection=base->traitsByApplyingTraits(overrides);
-    }
-    otherViewController->traitCollectionDidChange(previousTraitCollection);
 
     presentationController->setPresentingViewController(presentingViewController);
     presentationController->setContainerView(window);
+    otherViewController->_traitsBeforePresentation = otherViewController->_traitCollection;
+    otherViewController->_traitCollection = presentationController->traitsForPresentedController(
+        presentingViewController->_traitCollection);
+    otherViewController->traitCollectionDidChange(otherViewController->_traitsBeforePresentation);
     const bool removesPresentersView =
         presentationController->shouldRemovePresentersView();
+    const bool coversPresentersView = coversPresenter(*presentationController);
     // viewDidLoad may configure the lazily created presentation controller,
     // including content-sized detents. Resolve its frame after that setup.
     otherViewController->loadViewIfNeeded();
     auto finalPresentedFrame =
         presentationController->frameOfPresentedViewInContainerView();
     otherViewController->view()->setFrame(finalPresentedFrame);
-
-    if (removesPresentersView) {
-        presentingViewController->viewWillDisappear(animated);
-    }
-    otherViewController->viewWillAppear(animated);
-    presentationController->presentationTransitionWillBegin();
-    window->addSubview(otherViewController->view());
-    window->addPresentedViewController(otherViewController);
-    presentationController->containerViewWillLayoutSubviews();
-    otherViewController->view()->setFrame(
-        presentationController->frameOfPresentedViewInContainerView()
-    );
-    otherViewController->view()->layoutSubviews();
-    presentationController->containerViewDidLayoutSubviews();
-    finalPresentedFrame = presentationController->frameOfPresentedViewInContainerView();
-
-    // Installing the presentation changes the active input branch immediately,
-    // not when its animation finishes. This keeps presses generated during the
-    // transition inside the incoming hierarchy. Its animation options still
-    // decide whether those presses may execute actions.
-    window->updateFocus();
 
     const auto weakPresented = std::weak_ptr<UIViewController>(otherViewController);
     const auto weakPresenting = std::weak_ptr<UIViewController>(presentingViewController);
@@ -611,12 +833,12 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
         window,
         presentingViewController,
         otherViewController,
-        presentingViewController->view()->frame(),
-        presentingViewController->view()->frame(),
+        modalView(presentingViewController)->frame(),
+        modalView(presentingViewController)->frame(),
         finalPresentedFrame,
         finalPresentedFrame,
         animated,
-        otherViewController->modalPresentationStyle(),
+        presentationController->presentationStyle(),
         [
             weakPresented,
             weakPresenting,
@@ -625,6 +847,7 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
             presentationController,
             animator,
             removesPresentersView,
+            coversPresentersView,
             animated,
             completion
         ](bool completed) {
@@ -653,23 +876,17 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
             }
 
             if (completed) {
-                if (removesPresentersView) {
-                    presenting->view()->removeFromSuperview();
-                    presenting->viewDidDisappear(animated);
-                }
+                if (removesPresentersView) modalView(presenting)->removeFromSuperview();
+                if (coversPresentersView) presenting->viewDidDisappear(animated);
                 presented->viewDidAppear(animated);
             } else {
                 presented->viewWillDisappear(animated);
-                if (removesPresentersView) {
-                    presenting->viewWillAppear(animated);
-                }
-                presented->view()->removeFromSuperview();
+                if (coversPresentersView) presenting->viewWillAppear(animated);
+                modalView(presented)->removeFromSuperview();
                 if (containingWindow) {
                     containingWindow->removePresentedViewController(presented);
                 }
-                if (removesPresentersView) {
-                    presenting->viewDidAppear(animated);
-                }
+                if (coversPresentersView) presenting->viewDidAppear(animated);
                 presented->viewDidDisappear(animated);
             }
 
@@ -678,12 +895,25 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
             presented->_activePresentationCanBeInterrupted = false;
             presenting->_isPerformingModalTransition = false;
             presented->_activeTransitionContext.reset();
+            presenting->_activeTransitionContext.reset();
             presentationController->presentationTransitionDidEnd(completed);
+            if (completed && presented->_preferredTransition && presented->_preferredTransition->sourceViewProvider() &&
+                !std::dynamic_pointer_cast<UISheetPresentationController>(presentationController)) {
+                presented->_zoomDismissGesture = Internal::makeZoomDismissGesture(presented,
+                    [weak = std::weak_ptr<UIPresentationController>(presentationController)](auto onDismiss) {
+                        const auto controller = weak.lock();
+                        return controller && controller->requestInteractiveDismissal(std::move(onDismiss));
+                    });
+                presented->view()->addGestureRecognizer(presented->_zoomDismissGesture);
+            }
             if (!completed) {
+                presented->_modalSourceVisibility.reset();
                 presenting->_presentedViewController.reset();
                 presented->_presentingViewController.reset();
+                presented->_presentationSourceViewController.reset();
                 presented->_presentationController.reset();
                 presentationController->setContainerView(nullptr);
+                presented->restoreTraitsAfterPresentation();
             }
             animator->animationEnded(completed);
 
@@ -699,15 +929,28 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
         }
     );
     otherViewController->_activeTransitionContext = context;
+    presentingViewController->_activeTransitionContext = context;
 
     try {
-        const auto duration = animator->transitionDuration(context);
-        if (!std::isfinite(duration) || duration < 0) {
-            throw std::invalid_argument(
-                "A transition animator must return a finite, non-negative duration"
-            );
+        if (coversPresentersView) {
+            presentingViewController->viewWillDisappear(animated);
         }
-        animator->animateTransition(context);
+        otherViewController->viewWillAppear(animated);
+        if (const auto popover = otherViewController->_configuredPopoverPresentationController;
+            popover && popover != presentationController)
+            if (const auto observer = popover->delegate())
+                observer->willPresentWithAdaptiveStyle(*popover, presentationController->presentationStyle(), context);
+        presentationController->presentationTransitionWillBegin();
+        const auto presentedView = modalView(otherViewController);
+        window->addSubview(presentedView);
+        window->addPresentedViewController(otherViewController);
+        presentationController->containerViewWillLayoutSubviews();
+        presentationController->applyPresentedFrame(*presentedView,
+            presentationController->frameOfPresentedViewInContainerView());
+        otherViewController->view()->layoutSubviews();
+        presentationController->containerViewDidLayoutSubviews();
+        window->updateFocus();
+        context->run(animator, interaction);
     } catch (...) {
         context->completeTransition(false);
         throw;
@@ -715,7 +958,13 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
 }
 
 void UIViewController::dismiss(bool animated, const std::function<void()>& completion) {
-    const auto requester = rootVC();
+    auto requester = rootVC();
+    for (auto candidate = shared_from_this(); candidate; candidate = candidate->parent().lock()) {
+        if (candidate->_presentedViewController) {
+            requester = candidate;
+            break;
+        }
+    }
     const auto coordinator = modalTransitionCoordinator();
     const auto firstDismissed = requester->_presentedViewController
         ? requester->_presentedViewController
@@ -783,16 +1032,20 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
     }
 
     std::shared_ptr<UIViewControllerAnimatedTransitioning> animator;
+    std::shared_ptr<UIViewControllerInteractiveTransitioning> interaction;
     const auto transitioningDelegate = topDismissed->transitioningDelegate();
-    if (topDismissed->modalPresentationStyle()
-        == UIModalPresentationStyle::custom && transitioningDelegate) {
+    if (transitioningDelegate) {
         animator = transitioningDelegate->animationControllerForDismissed(topDismissed);
+        if (animated && animator)
+            interaction = transitioningDelegate->interactionControllerForDismissal(animator);
     }
     if (!animator) {
         animator = new_shared<ModalTransitionAnimator>(
             topDismissed->_preferredTransition ? topDismissed->_preferredTransition->fallbackStyle()
+                : isContextual(topDismissed->modalPresentationStyle()) && finalPresenting->providesPresentationContextTransitionStyle()
+                ? finalPresenting->modalTransitionStyle()
                                                : topDismissed->modalTransitionStyle(),
-            false
+            false, topDismissed->_presentationSourceViewController.lock()
         );
     }
 
@@ -813,36 +1066,30 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
     for (const auto& controller : dismissedControllers) {
         controller->_isPerformingModalTransition = true;
         controller->_isBeingDismissed = true;
-        if (controller->_presentationController) {
-            controller->_presentationController->dismissalTransitionWillBegin();
-        }
     }
 
-    const bool finalPresenterWasDetached =
-        finalPresenting->view()->superview().expired();
+    const auto finalPresenterView = modalView(finalPresenting);
+    const auto dismissedView = modalView(topDismissed);
+    const bool finalPresenterWasDetached = finalPresenterView->superview().expired();
     if (finalPresenterWasDetached) {
-        finalPresenting->view()->setFrame(window->bounds());
-        window->insertSubviewBelow(finalPresenting->view(), topDismissed->view());
+        if (const auto presentation = finalPresenting->_presentationController)
+            presentation->applyPresentedFrame(*finalPresenterView, presentation->frameOfPresentedViewInContainerView());
+        else
+            finalPresenterView->setFrame(window->bounds());
+        window->insertSubviewBelow(finalPresenterView, dismissedView);
     }
     const bool finalPresenterNeedsAppearance =
-        finalPresenterWasDetached
-            || (interruptsActivePresentation
-                && presentationController->shouldRemovePresentersView());
-    if (finalPresenterNeedsAppearance) {
-        finalPresenting->viewWillAppear(animated);
-    }
-
+        finalPresenterWasDetached ||
+        (firstDismissed->_presentationController && coversPresenter(*firstDismissed->_presentationController));
     std::vector<std::shared_ptr<UIViewController>> visibleIntermediateControllers;
     for (const auto& controller : dismissedControllers) {
         if (controller == topDismissed) {
             continue;
         }
-        if (!controller->view()->superview().expired()) {
-            controller->viewWillDisappear(false);
+        if (!modalView(controller)->superview().expired()) {
             visibleIntermediateControllers.push_back(controller);
         }
     }
-    topDismissed->viewWillDisappear(animated);
 
     const auto weakFinalPresenting = std::weak_ptr<UIViewController>(finalPresenting);
     const auto weakWindow = std::weak_ptr<UIWindow>(window);
@@ -851,12 +1098,12 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
         window,
         topDismissed,
         finalPresenting,
-        topDismissed->view()->frame(),
-        topDismissed->view()->frame(),
-        finalPresenting->view()->frame(),
-        finalPresenting->view()->frame(),
+        dismissedView->frame(),
+        dismissedView->frame(),
+        finalPresenterView->frame(),
+        finalPresenterView->frame(),
         animated,
-        topDismissed->modalPresentationStyle(),
+        presentationController ? presentationController->presentationStyle() : topDismissed->modalPresentationStyle(),
         [
             dismissedControllers,
             visibleIntermediateControllers,
@@ -891,7 +1138,12 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
 
                 for (auto controller = dismissedControllers.rbegin();
                      controller != dismissedControllers.rend(); ++controller) {
-                    (*controller)->view()->removeFromSuperview();
+                    (*controller)->_modalSourceVisibility.reset();
+                    if ((*controller)->_zoomDismissGesture) {
+                        (*controller)->view()->removeGestureRecognizer((*controller)->_zoomDismissGesture);
+                        (*controller)->_zoomDismissGesture.reset();
+                    }
+                    modalView(*controller)->removeFromSuperview();
                     if (containingWindow) {
                         containingWindow->removePresentedViewController(*controller);
                     }
@@ -907,7 +1159,9 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
                 for (const auto& controller : dismissedControllers) {
                     controller->_presentedViewController.reset();
                     controller->_presentingViewController.reset();
+                    controller->_presentationSourceViewController.reset();
                     controller->_presentationController.reset();
+                    controller->restoreTraitsAfterPresentation();
                 }
             } else {
                 top->viewWillAppear(animated);
@@ -922,7 +1176,7 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
                     intermediate->viewDidAppear(false);
                 }
                 if (finalPresenterNeedsAppearance) {
-                    finalPresenter->view()->removeFromSuperview();
+                    modalView(finalPresenter)->removeFromSuperview();
                     finalPresenter->viewDidDisappear(animated);
                 }
                 for (const auto& controller : dismissedControllers) {
@@ -940,6 +1194,7 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
                 controller->_activeTransitionContext.reset();
             }
             finalPresenter->_isPerformingModalTransition = false;
+            finalPresenter->_activeTransitionContext.reset();
             animator->animationEnded(completed);
 
             if (containingWindow) {
@@ -954,15 +1209,16 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
         }
     );
     topDismissed->_activeTransitionContext = context;
+    finalPresenting->_activeTransitionContext = context;
 
     try {
-        const auto duration = animator->transitionDuration(context);
-        if (!std::isfinite(duration) || duration < 0) {
-            throw std::invalid_argument(
-                "A transition animator must return a finite, non-negative duration"
-            );
+        for (const auto& controller : dismissedControllers) {
+            if (controller->_presentationController) controller->_presentationController->dismissalTransitionWillBegin();
         }
-        animator->animateTransition(context);
+        if (finalPresenterNeedsAppearance) finalPresenting->viewWillAppear(animated);
+        for (const auto& controller : visibleIntermediateControllers) controller->viewWillDisappear(false);
+        topDismissed->viewWillDisappear(animated);
+        context->run(animator, interaction);
     } catch (...) {
         context->completeTransition(false);
         throw;
@@ -986,21 +1242,84 @@ std::shared_ptr<UIViewController> UIViewController::presentingViewController() {
 std::shared_ptr<UISheetPresentationController> UIViewController::sheetPresentationController() {
     auto root = rootVC();
     if (root.get() != this) return root->sheetPresentationController();
-    if (_modalPresentationStyle != UIModalPresentationStyle::automatic &&
-        _modalPresentationStyle != UIModalPresentationStyle::pageSheet &&
-        _modalPresentationStyle != UIModalPresentationStyle::formSheet) return nullptr;
-    if (!_presentationController && _configuredSheetPresentationController)
-        _presentationController = _configuredSheetPresentationController;
-    if (!_presentationController) {
-        _presentationController = Internal::makePresentationController(shared_from_this(), _presentingViewController.lock());
-        if (!_presentationController)
-            _presentationController = std::make_shared<UISheetPresentationController>(shared_from_this(), _presentingViewController.lock());
+    if (!isSheet(_modalPresentationStyle)) return nullptr;
+    if (!_configuredSheetPresentationController) {
+        _configuredSheetPresentationController = std::dynamic_pointer_cast<UISheetPresentationController>(
+            Internal::makePresentationController(shared_from_this(), _presentingViewController.lock(), _modalPresentationStyle));
+        if (!_configuredSheetPresentationController)
+            _configuredSheetPresentationController = std::make_shared<UISheetPresentationController>(
+                shared_from_this(), _presentingViewController.lock());
     }
-    _configuredSheetPresentationController = std::dynamic_pointer_cast<UISheetPresentationController>(_presentationController);
     return _configuredSheetPresentationController;
 }
+
+std::shared_ptr<UIPopoverPresentationController> UIViewController::popoverPresentationController() {
+    auto root = rootVC();
+    if (root.get() != this) return root->popoverPresentationController();
+    if (_modalPresentationStyle != UIModalPresentationStyle::popover) return nullptr;
+    if (!_configuredPopoverPresentationController) {
+        _configuredPopoverPresentationController = std::dynamic_pointer_cast<UIPopoverPresentationController>(
+            Internal::makePresentationController(shared_from_this(), _presentingViewController.lock(), _modalPresentationStyle));
+        if (!_configuredPopoverPresentationController)
+            _configuredPopoverPresentationController = std::make_shared<UIPopoverPresentationController>(
+                shared_from_this(), _presentingViewController.lock());
+    }
+    return _configuredPopoverPresentationController;
+}
+
 std::shared_ptr<UIPresentationController> UIViewController::presentationController() {
+    auto root = rootVC();
+    if (root->_modalPresentationStyle == UIModalPresentationStyle::popover)
+        return root->popoverPresentationController();
+    if (root->_presentationController) return root->_presentationController;
+    if (isSheet(root->_modalPresentationStyle)) return root->sheetPresentationController();
+    return nullptr;
+}
+
+std::shared_ptr<UIPresentationController> UIViewController::activePresentationController() {
     return rootVC()->_presentationController;
+}
+
+void UIViewController::updatePopoverAdaptation(const std::shared_ptr<UIView>& container) {
+    const auto popover = _configuredPopoverPresentationController;
+    if (!popover || !_presentationController || _modalPresentationStyle != UIModalPresentationStyle::popover ||
+        _isPerformingModalTransition) return;
+    const auto traits = container->traitCollection();
+    if (traits == _popoverAdaptationTraits) return;
+    _popoverAdaptationTraits = traits;
+    const auto style = popover->adaptivePresentationStyle(traits);
+    // Keep on-screen adaptation confined to swapping related popover/sheet
+    // chrome. A full-screen adaptation can own a detached presenter.
+    if (style != UIModalPresentationStyle::none && !isSheet(style)) return;
+    if (_presentationController->shouldRemovePresentersView()) return;
+    std::shared_ptr<UIPresentationController> adapted = popover;
+    if (isSheet(style)) adapted = popover->adaptiveSheetPresentationController();
+    if (adapted == _presentationController) return;
+
+    const auto presenter = _presentingViewController.lock();
+    const auto observer = popover->delegate();
+    if (observer && adapted != popover) {
+        if (!adapted->delegate()) adapted->setDelegate(observer);
+        observer->prepareAdaptivePresentationController(*popover, *adapted);
+    }
+    if (observer) observer->willPresentWithAdaptiveStyle(*popover, style, nullptr);
+    _presentationController->dismissalTransitionDidEnd(true);
+    _presentationController->setContainerView(nullptr);
+    _presentationController = adapted;
+    adapted->setPresentingViewController(presenter);
+    adapted->setContainerView(container);
+    const auto previousTraits = _traitCollection;
+    _traitCollection = adapted->traitsForPresentedController(presenter ? presenter->traitCollection() : nullptr);
+    traitCollectionDidChange(previousTraits);
+    adapted->presentationTransitionWillBegin();
+    adapted->presentationTransitionDidEnd(true);
+}
+
+void UIViewController::setPreferredContentSize(NXSize size) {
+    if (!size.valid() || size.width < 0 || size.height < 0 || size == _preferredContentSize) return;
+    _preferredContentSize = size;
+    if (_presentationController)
+        if (const auto container = _presentationController->containerView()) container->setNeedsLayout();
 }
 
 bool UIViewController::isBeingPresented() {
@@ -1009,6 +1328,13 @@ bool UIViewController::isBeingPresented() {
 
 bool UIViewController::isBeingDismissed() {
     return rootVC()->_isBeingDismissed;
+}
+
+std::shared_ptr<UIViewControllerTransitionCoordinator> UIViewController::transitionCoordinator() {
+    for (auto controller = shared_from_this(); controller; controller = controller->parent().lock())
+        if (const auto coordinator = std::dynamic_pointer_cast<UIViewControllerTransitionCoordinator>(
+                controller->_activeTransitionContext)) return coordinator;
+    return nullptr;
 }
 
 void UIViewController::show(
@@ -1024,6 +1350,17 @@ void UIViewController::show(
         return;
     }
 
+    present(viewController, true);
+}
+
+void UIViewController::showDetailViewController(
+    const std::shared_ptr<UIViewController>& viewController,
+    const std::shared_ptr<UIResponder>& sender
+) {
+    if (const auto parentViewController = parent().lock()) {
+        parentViewController->showDetailViewController(viewController, sender ? sender : shared_from_this());
+        return;
+    }
     present(viewController, true);
 }
 
@@ -1047,13 +1384,16 @@ void UIViewController::traitCollectionDidChange(std::shared_ptr<UITraitCollectio
     }
     if (presented && _presentedViewController == presented) {
         const auto previous = presented->_traitCollection;
-        presented->_traitCollection = _traitCollection;
-        if(presented->_presentationController)if(auto overrides=presented->_presentationController->overrideTraitCollection()) {
-            auto base=_traitCollection?_traitCollection:UITraitCollection::current();
-            presented->_traitCollection=base->traitsByApplyingTraits(overrides);
-        }
+        presented->_traitCollection = presented->_presentationController
+            ? presented->_presentationController->traitsForPresentedController(_traitCollection) : _traitCollection;
         presented->traitCollectionDidChange(previous);
     }
+}
+
+void UIViewController::restoreTraitsAfterPresentation() {
+    const auto previous = _traitCollection;
+    _traitCollection = std::move(_traitsBeforePresentation);
+    traitCollectionDidChange(previous);
 }
 
 std::shared_ptr<UIFocusEnvironment> UIViewController::parentFocusEnvironment() {

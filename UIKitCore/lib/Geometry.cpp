@@ -317,8 +317,8 @@ NXRect NXRect::intersection(NXRect other) const {
     auto largestMinX = fmaxf(minX(), other.minX());
     auto largestMinY = fmaxf(minY(), other.minY());
 
-    auto smallestMaxX = fmaxf(maxX(), other.maxX());
-    auto smallestMaxY = fmaxf(maxY(), other.maxY());
+    auto smallestMaxX = fminf(maxX(), other.maxX());
+    auto smallestMaxY = fminf(maxY(), other.maxY());
 
     auto width = smallestMaxX - largestMinX;
     auto height = smallestMaxY - largestMinY;

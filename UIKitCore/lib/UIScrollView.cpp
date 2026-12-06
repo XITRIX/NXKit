@@ -1234,8 +1234,27 @@ void UIScrollView::onPan() {
         _initialContentOffset=uncompressedOffset(contentOffset());
         return;
     }
-    const auto raw=_initialContentOffset-translation;
-    const auto limits=contentOffsetBounds();
+    auto raw = _initialContentOffset - translation;
+    auto limits = contentOffsetBounds();
+    if (const auto owner = _presentationPan.owner.lock();
+        owner && _presentationPan.consumeVerticalOffset &&
+        (_presentationPan.hasConsumedTravel || std::abs(translation.y) >= std::abs(translation.x))) {
+        const auto consume = _presentationPan.consumeVerticalOffset;
+        const auto proposed = raw.y;
+        const auto top = limits.minY();
+        const auto adjusted = consume(proposed, top);
+        if (adjusted != proposed) {
+            // A reversal can cross zero cumulative vertical travel while the
+            // same pan still owns the sheet's vertical movement.
+            if (_presentationPan.owner.lock() == owner) _presentationPan.hasConsumedTravel = true;
+            // Card layout can change scroll bounds and rebase this pan.
+            limits = contentOffsetBounds();
+            raw.y = limits.minY() + (adjusted - top);
+            _initialContentOffset.y = raw.y + _panGestureRecognizer->translationInView(shared_from_this()).y;
+            weightedAverageVelocity.y = 0;
+        }
+        _presentationConsumedLastSample = adjusted != proposed;
+    }
     auto target=RubberBand(.55f,bounds().size,limits).clamp(raw);
     if(!shouldBounceHorizontally(limits.width()))target.x=std::clamp(raw.x,limits.minX(),limits.maxX());
     if(!shouldBounceVertically(limits.height()))target.y=std::clamp(raw.y,limits.minY(),limits.maxY());
@@ -1253,6 +1272,8 @@ void UIScrollView::onPanGestureStateChanged() {
         break;
     }
     case UIGestureRecognizerState::began: {
+        _presentationPan.hasConsumedTravel = false;
+        _presentationConsumedLastSample = false;
         _isDragging=true;_consumePanActivationMovement=!_caughtDeceleration;
         _initialContentOffset=uncompressedOffset(contentOffset())+_panGestureRecognizer->translationInView(shared_from_this());
         _rebaseElasticPanTranslation=_caughtDeceleration&&contentOffset()!=getBoundsCheckedContentOffset(contentOffset());
@@ -1264,6 +1285,10 @@ void UIScrollView::onPanGestureStateChanged() {
     case UIGestureRecognizerState::ended: {
         const bool wasDragging=_isDragging;_isDragging=false;_isTracking=false;
         const auto velocity = _panGestureRecognizer->velocityIn(shared_from_this());
+        if (const auto owner = _presentationPan.owner.lock(); owner && _presentationPan.end) {
+            const auto end = _presentationPan.end;
+            end(UIGestureRecognizerState::ended, _presentationConsumedLastSample ? velocity.y : 0);
+        }
         const bool settle = _dragDisplayLink && std::abs(velocity.x) < 250 &&
             std::abs(velocity.y) < 250 &&
             contentOffset() == getBoundsCheckedContentOffset(contentOffset()) &&
@@ -1281,6 +1306,10 @@ void UIScrollView::onPanGestureStateChanged() {
     case UIGestureRecognizerState::failed: {
         stopDragSmoothing();
         const bool wasDragging=_isDragging;_isDragging=false;_isTracking=false;weightedAverageVelocity={};
+        if (const auto owner = _presentationPan.owner.lock(); owner && _presentationPan.end) {
+            const auto end = _presentationPan.end;
+            end(_panGestureRecognizer->state(), 0);
+        }
         if(contentOffset()!=getBoundsCheckedContentOffset(contentOffset()))bounceWithVelocity({});
         else {cancelDecelerationAnimations();hideScrollIndicators();}
         if(wasDragging)if(const auto target=delegate.lock())target->scrollViewDidEndDragging(shared_from_base<UIScrollView>(),_isDecelerating);

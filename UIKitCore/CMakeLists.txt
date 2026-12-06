@@ -145,9 +145,13 @@ add_library(UIKitCore
         lib/UIViewAnimationOptions.cpp
         lib/PreferredZoomTransition.cpp
         lib/UIViewController.cpp
+        lib/ModalCurlTransition.cpp
+        lib/ModalCurlTransition.hpp
         lib/UIViewControllerScroll.cpp
         lib/ViewControllerContentScrollAccess.hpp
         lib/UIPresentationController.cpp
+        include/UIPopoverPresentationController.h
+        lib/UIPopoverPresentationController.cpp
         lib/PresentationControllerFactory.hpp
         lib/PresentationViewAccess.hpp
         include/UISheetPresentationController.h

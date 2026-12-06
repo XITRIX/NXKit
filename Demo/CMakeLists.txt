@@ -40,6 +40,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         app/SwitchShaderBake.cpp
         app/AppDelegate.cpp
         MenuComparison/PortableMenuReference.cpp
+        PresentationComparison/PortablePresentationReference.cpp
         app/Screens/TestViewController/TestViewController.cpp
         app/Screens/YogaTestViewController/YogaTestViewController.cpp
         app/Screens/IBTestController/IBTestController.cpp
@@ -74,7 +75,8 @@ if(UIKIT_BUILD_TESTS)
     add_executable(DemoListScrollTests tests/ListScrollArbitrationTests.cpp
         app/Screens/GlassDemoViewController/GlassScreenView.cpp
         app/Screens/GlassDemoViewController/GlassScreenViewController.cpp
-        app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp)
+        app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp
+        PresentationComparison/PortablePresentationReference.cpp)
     target_link_libraries(DemoListScrollTests PRIVATE Xitrix::UIKit NXKit)
     add_test(NAME DemoListScrollTests COMMAND DemoListScrollTests)
 endif()

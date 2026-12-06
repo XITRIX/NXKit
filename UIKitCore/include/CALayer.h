@@ -19,7 +19,7 @@
 
 namespace NXKit {
 
-namespace Internal { class LensLayer; }
+namespace Internal { class LensLayer; class PresentationViewAccess; }
 namespace Internal { class LayerContentMask; class LayerContentMaskAccess; class LayerForegroundPortal; }
 
 class CALayerDelegate {
@@ -181,6 +181,7 @@ private:
     friend class Internal::LayerAnimationTimeline;
     friend class Internal::LayerContentMaskAccess;
     friend class Internal::LayerForegroundPortal;
+    friend class Internal::PresentationViewAccess;
     friend class CAGlassContainerLayer;
     friend class Internal::LensLayer;
     friend class LensView;
@@ -188,7 +189,9 @@ private:
     friend void renderApplicationFrame();
 
     void setLayerTreeDirtyIfNeeded() const;
-    void skiaRender(SkCanvas* canvas, bool fromForegroundPortal);
+    enum class RenderMode { normal, snapshotRoot, presentationSource };
+    void skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode mode = RenderMode::normal);
+    void setSnapshotSuppressed(bool suppressed);
 
     /// Defaults to 1.0 but if the layer is associated with a view,
     /// the view sets this value to match the screen.
@@ -212,6 +215,15 @@ private:
     // Animatable
     NXPoint _anchorPoint = NXPoint(0.5, 0.5);
     NXPoint _position;
+    NXFloat _presentationOffsetY = 0;
+    NXFloat _presentationRotationY = 0;
+    NXAffineTransform _presentationVisualTransform = NXAffineTransform::identity;
+    bool _snapshotSuppressed = false;
+    unsigned _presentationSourceUses = 0;
+    void setPresentationOffsetY(NXFloat offset);
+    void setPresentationRotationY(NXFloat degrees);
+    void setPresentationVisualTransform(NXAffineTransform transform);
+    NXTransform3D presentationTransform() const;
     NXFloat _opacity = 1;
     NXFloat _zPosition = 0.0;
     NXRect _bounds;

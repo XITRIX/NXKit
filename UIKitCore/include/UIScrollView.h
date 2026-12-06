@@ -208,6 +208,14 @@ private:
         std::function<void(NXRect&)> motionBounds;
     };
     std::vector<ContainerObserver> _containerObservers;
+    struct PresentationPan {
+        std::weak_ptr<void> owner;
+        std::function<NXFloat(NXFloat proposed, NXFloat top)> consumeVerticalOffset;
+        std::function<void(UIGestureRecognizerState state, NXFloat velocity)> end;
+        bool hasConsumedTravel = false;
+    };
+    PresentationPan _presentationPan;
+    bool _presentationConsumedLastSample = false;
     unsigned _coordinatedInsetChanges=0;
     void notifyContainers();
     void synchronizeContainerInsets();

@@ -236,6 +236,7 @@ private:
     friend void renderApplicationFrame();
 
     std::optional<UICornerConfiguration> _cornerConfiguration;
+    std::weak_ptr<UIView> _presentationGlassSurface;
     std::array<NXFloat,4> resolvedCornerRadii() const;
     void updateCornerConfigurationTree();
     void clearCornerConfiguration();

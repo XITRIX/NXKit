@@ -1,4 +1,5 @@
 #include "PresentationViewAccess.hpp"
+#include "PreferredZoomTransition.hpp"
 #include <UINavigationControllerInterface.h>
 #include <UISheetPresentationController.h>
 #include <UIView.h>
@@ -13,7 +14,10 @@ namespace NXKit {
 std::shared_ptr<UISheetPresentationController::Detent>
 UISheetPresentationController::Detent::medium() {
   return custom("medium", [](const ResolutionContext &context) {
-    return context.maximumDetentValue / 2;
+    if (context.containerTraitCollection &&
+        context.containerTraitCollection->verticalSizeClass() == UIUserInterfaceSizeClass::compact)
+      return UISheetPresentationControllerDetentInactive;
+    return context.maximumDetentValue * .56f;
   });
 }
 std::shared_ptr<UISheetPresentationController::Detent>
@@ -63,13 +67,18 @@ void UISheetPresentationController::setPrefersGrabberVisible(bool value) {
 }
 void UISheetPresentationController::setSelectedDetentIdentifier(
     std::optional<std::string> value) {
-  if (value &&
-      std::none_of(_detents.begin(), _detents.end(), [&](const auto &detent) {
-        return detent->identifier() == *value;
-      }))
-    throw std::invalid_argument("Unknown sheet detent identifier");
   _selected = std::move(value);
   _interactive.reset();
+  invalidateDetents();
+}
+void UISheetPresentationController::setLargestUndimmedDetentIdentifier(std::optional<std::string> value) {
+  _largestUndimmed = std::move(value);
+  invalidateDetents();
+}
+
+void UISheetPresentationController::setPreferredCornerRadius(std::optional<NXFloat> value) {
+  if (value && (!std::isfinite(*value) || *value < 0)) return;
+  _cornerRadius = value;
   invalidateDetents();
 }
 void UISheetPresentationController::invalidateDetents() {
@@ -82,17 +91,23 @@ void UISheetPresentationController::animateChanges(
     const std::function<void()> &changes) {
   UIView::animate(
       .35, 0,
-      UIViewAnimationOptions(beginFromCurrentState | allowUserInteraction),
+      UIViewAnimationOptions(beginFromCurrentState | allowUserInteraction | preferredFramesPerSecond120),
       [&] {
+        prepareForAnimatedDetentChanges();
         if (changes)
           changes();
         layoutPresentedView();
       });
 }
+void UISheetPresentationController::applyPresentedFrame(UIView& view, NXRect frame) {
+  // The styled sheet owns a separate visual pose. Repeated layout must not
+  // reset that pose or apply its inverse to the new logical viewport.
+  Internal::PresentationViewAccess::setLogicalFrame(view, frame);
+}
 UIModalPresentationStyle
 UISheetPresentationController::presentationStyle() const {
   const auto style = UIPresentationController::presentationStyle();
-  return style == UIModalPresentationStyle::automatic
+  return style == UIModalPresentationStyle::automatic || style == UIModalPresentationStyle::popover
              ? UIModalPresentationStyle::formSheet
              : style;
 }
@@ -121,8 +136,8 @@ UISheetPresentationController::resolvedDetentValues() const {
   const auto detents = _detents;
   std::vector<NXFloat> result;
   for (const auto &detent : detents) {
-    const auto value = detent->_resolver(context);
-    result.push_back(std::isfinite(value)
+    const auto value = detent->resolvedValueInContext(context);
+    result.push_back(value == UISheetPresentationControllerDetentInactive ? value : std::isfinite(value)
                          ? std::clamp(value, 0.f, context.maximumDetentValue)
                          : context.maximumDetentValue);
   }
@@ -132,24 +147,64 @@ UISheetPresentationController::resolvedDetentValues() const {
 NXFloat UISheetPresentationController::selectedDetentValue() const {
   if (_interactive)
     return *_interactive;
-  const auto values = resolvedDetentValues();
+  return restingDetentValue(resolvedDetentValues());
+}
+
+NXFloat UISheetPresentationController::restingDetentValue(const std::vector<NXFloat>& values) const {
   if (values.empty())
     return maximumDetentValue();
   if (_selected)
     for (std::size_t i = 0; i < _detents.size() && i < values.size(); ++i)
-      if (_detents[i]->identifier() == *_selected)
+      if (_detents[i]->identifier() == *_selected && std::isfinite(values[i]))
         return values[i];
-  return values.front();
+  const auto active = std::find_if(values.begin(), values.end(), [](NXFloat value) { return std::isfinite(value); });
+  return active == values.end() ? maximumDetentValue() : *active;
 }
+
+bool UISheetPresentationController::dimsPresenter() const {
+  if (!_largestUndimmed) return true;
+  const auto values = resolvedDetentValues();
+  for (std::size_t i = 0; i < _detents.size() && i < values.size(); ++i)
+    if (_detents[i]->identifier() == *_largestUndimmed)
+      return selectedDetentValue() > values[i];
+  return true;
+}
+
 NXRect
 UISheetPresentationController::frameOfPresentedViewInContainerView() const {
   auto container = containerView();
   if (!container)
     return {};
   const auto bounds = container->bounds();
+  const auto safe = container->safeAreaInsets();
+  const auto traits = container->traitCollection();
+  const bool compactHeight = traits && traits->verticalSizeClass() == UIUserInterfaceSizeClass::compact;
+  const bool regularWidth = traits && traits->horizontalSizeClass() == UIUserInterfaceSizeClass::regular;
+  if (compactHeight && !_edgeAttached) return bounds;
+  const auto usable = bounds.insetBy(UIEdgeInsets::zero - safe);
+  const auto target = presentedViewController();
+  const auto preferred = target ? target->preferredContentSize() : NXSize{};
   const auto height =
-      std::clamp(selectedDetentValue() + container->safeAreaInsets().bottom,
+      std::clamp(selectedDetentValue() + safe.bottom,
                  0.f, bounds.height());
+  if (regularWidth || compactHeight) {
+    const auto width = compactHeight && !_preferredEdgeWidth ? usable.width()
+        : std::min(usable.width(), !prefersPageSizing() && preferred.width > 0 ? preferred.width : 540.f);
+    auto x = usable.midX() - width / 2;
+    if (_sourceView && _sourceView->window())
+      x = Internal::boundsInView(*_sourceView, container).midX() - width / 2;
+    else if (_placement == UISheetPresentationControllerPlacement::leading)
+      x = usable.minX();
+    else if (_placement == UISheetPresentationControllerPlacement::trailing)
+      x = usable.maxX() - width;
+    x = std::clamp(x, usable.minX(), usable.maxX() - width);
+    if (regularWidth && !compactHeight && !prefersPageSizing()) {
+      const auto sizedHeight = _detents.size() == 1 && preferred.height > 0
+          ? std::min(preferred.height, usable.height()) : std::min(height, usable.height());
+      return {x, usable.midY() - sizedHeight / 2, width, sizedHeight};
+    }
+    return {x, bounds.maxY() - height, width, height};
+  }
   return {bounds.minX(), bounds.maxY() - height, bounds.width(), height};
 }
 void UISheetPresentationController::containerViewWillLayoutSubviews() {
@@ -182,8 +237,14 @@ void UISheetPresentationController::dismissalTransitionDidEnd(bool completed) {
   }
 }
 void UISheetPresentationController::selectDetentAtIndex(std::size_t index) {
-  if (index < _detents.size())
-    setSelectedDetentIdentifier(_detents[index]->identifier());
+  if (index >= _detents.size()) return;
+  const auto previous = _selected;
+  // Commit a gesture's destination while its transient height still drives layout.
+  _selected = _detents[index]->identifier();
+  invalidateDetents();
+  if (previous != _selected)
+    if (const auto observer = std::dynamic_pointer_cast<UISheetPresentationControllerDelegate>(delegate()))
+      observer->sheetPresentationControllerDidChangeSelectedDetentIdentifier(*this);
 }
 void UISheetPresentationController::setInteractiveDetentValue(
     std::optional<NXFloat> value) {
@@ -211,11 +272,12 @@ void UISheetPresentationController::layoutPresentedView() {
     bool &flag;
     ~Restore() { flag = false; }
   } restore{_layingOutSheet};
-  if (auto target = presentedViewController()) {
+  const auto surface = presentedView();
+  if (auto target = presentedViewController(); target && surface) {
     containerViewWillLayoutSubviews();
-    target->view()->setFrame(frameOfPresentedViewInContainerView());
-    target->view()->layoutIfNeeded();
+    applyPresentedFrame(*surface, frameOfPresentedViewInContainerView());
     containerViewDidLayoutSubviews();
+    target->view()->layoutIfNeeded();
   }
 }
 } // namespace NXKit

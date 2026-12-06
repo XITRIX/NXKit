@@ -2,7 +2,12 @@
 #include <SkiaCtx.h>
 #include <UIKitCore.h>
 #include <UIWindow.h>
+#include "../lib/PreferredZoomTransition.hpp"
+#include <include/core/SkPixmap.h>
+#include <include/core/SkSurface.h>
+#include <chrono>
 #include <iostream>
+#include <thread>
 namespace NXKit {
 class DispatchQueueTestHarness {
 public:
@@ -41,12 +46,92 @@ int main() {
   window->addSubview(root->view());
   window->layoutIfNeeded();
   auto plain = new_shared<UIViewController>();
+  const auto base = UIUserInterfaceLevel::base;
+  const auto elevated = UIUserInterfaceLevel::elevated;
+  const auto level = [base](const auto& environment) {
+    const auto traits = environment->traitCollection();
+    return traits ? traits->userInterfaceLevel() : base;
+  };
+  expect(level(root) == base, "presenter starts at the base level");
   root->present(plain, false);
-  expect(plain->view()->bounds().size == context->size &&
-             root->view()->superview().expired(),
-         "Core automatic presentation retains the full-window fallback without "
-         "a kit");
+  expect(plain->view()->frame() == NXRect{0, 62, 402, 812} &&
+             !root->view()->superview().expired(),
+         "Core automatic presentation resolves to a large form sheet");
+  expect(plain->traitCollection()->userInterfaceLevel() == elevated &&
+             plain->view()->traitCollection()->userInterfaceLevel() == elevated &&
+             level(root) == base,
+         "elevation applies to the card and its view without changing the presenter");
+  auto full = new_shared<UIViewController>();
+  full->setModalPresentationStyle(UIModalPresentationStyle::fullScreen);
+  plain->present(full, false);
+  expect(full->traitCollection()->userInterfaceLevel() == base, "full-screen presentation uses the base level");
+  full->dismiss(false);
+  auto controller = plain->sheetPresentationController();
+  controller->setOverrideTraitCollection(UITraitCollection::traitCollectionWithUserInterfaceLevel(base));
+  expect(plain->traitCollection()->userInterfaceLevel() == base, "an explicit interface level overrides the card default");
+  controller->setOverrideTraitCollection(nullptr);
+  expect(plain->traitCollection()->userInterfaceLevel() == elevated, "clearing an override restores card elevation");
   plain->dismiss(false);
+  expect(level(plain) == base, "dismissal restores the previous trait level");
+  const auto dark = UITraitCollection::traitCollectionWithUserInterfaceStyle(UIUserInterfaceStyle::dark);
+  const auto darkCard = dark->traitsByApplyingTraits(UITraitCollection::traitCollectionWithUserInterfaceLevel(elevated));
+  const auto darkHigh = darkCard->traitsByApplyingTraits(
+      UITraitCollection::traitCollectionWithAccessibilityContrast(UIAccessibilityContrast::high));
+  expect(UIColor::systemGroupedBackground.resolvedColorWithTraitCollection(dark) == UIColor(0, 0, 0) &&
+             UIColor::systemGroupedBackground.resolvedColorWithTraitCollection(darkCard) == UIColor(28, 28, 30) &&
+             UIColor::secondarySystemGroupedBackground.resolvedColorWithTraitCollection(darkCard) == UIColor(44, 44, 46) &&
+             UIColor::tertiarySystemBackground.resolvedColorWithTraitCollection(darkCard) == UIColor(58, 58, 60) &&
+             UIColor::tertiarySystemGroupedBackground.resolvedColorWithTraitCollection(darkHigh) == UIColor(68, 68, 70) &&
+             UIColor::secondarySystemBackground.resolvedColorWithTraitCollection(
+                 UITraitCollection::traitCollectionWithUserInterfaceStyle(UIUserInterfaceStyle::light)) == UIColor(242, 242, 247),
+         "plain and grouped backgrounds resolve the measured style, level and contrast palette");
+  auto child = new_shared<UIViewController>();
+  root->addChild(child);
+  root->view()->addSubview(child->view());
+  child->view()->setFrame({20, 100, 250, 300});
+  child->setDefinesPresentationContext(true);
+  auto overlay = new_shared<UIViewController>();
+  overlay->setModalPresentationStyle(UIModalPresentationStyle::overCurrentContext);
+  child->present(overlay, false);
+  expect(overlay->presentingViewController() == child &&
+             overlay->view()->frame() == NXRect{20, 100, 250, 300} &&
+             child->view()->superview().lock() == root->view(),
+         "contextual presentation uses the defining descendant's window geometry");
+  child->dismiss(false);
+  expect(!child->presentedViewController() && !overlay->presentingViewController(),
+         "dismissing from a context clears both sides");
+  auto popover = new_shared<UIViewController>();
+  popover->setModalPresentationStyle(UIModalPresentationStyle::popover);
+  popover->setPreferredContentSize({120, 80});
+  const auto popoverController = popover->popoverPresentationController();
+  popoverController->setSourceView(child->view());
+  popoverController->setSourceRect({100, 10, 20, 20});
+  popoverController->setPermittedArrowDirections(UIPopoverArrowDirection::up);
+  root->present(popover, false);
+  expect(popoverController->arrowDirection() == UIPopoverArrowDirection::up &&
+             popover->view()->frame() == NXRect{70, 142, 120, 80},
+         "a requested popover arrow and source rect determine the panel frame");
+  popover->dismiss(false);
+  root->present(popover, true);
+  const auto opening = Internal::boundsInView(*popover->view(), window);
+  expect(std::abs(opening.midX() - 130) < .1f && std::abs(opening.midY() - 120) < .1f &&
+             opening.height() < 10 && popoverController->arrowDirection() == UIPopoverArrowDirection::up,
+         "a plain popover begins at its source rect with its chosen arrow direction");
+  DispatchQueueTestHarness::drain();
+  std::this_thread::sleep_for(std::chrono::milliseconds(360));
+  DispatchQueueTestHarness::drain();
+  expect(!popover->isBeingPresented() && Internal::boundsInView(*popover->view(), window) == NXRect{70, 142, 120, 80},
+         "the anchored transition settles at the logical popover frame");
+  popover->dismiss(false);
+  root->present(popover, true);
+  popover->dismiss(false);
+  expect(popover->isBeingPresented(), "a dismissal waits for an active anchored popover handoff");
+  DispatchQueueTestHarness::drain();
+  std::this_thread::sleep_for(std::chrono::milliseconds(360));
+  DispatchQueueTestHarness::drain();
+  expect(!root->presentedViewController(), "queued popover dismissal clears the presentation");
+  child->view()->removeFromSuperview();
+  child->removeFromParent();
   auto target = new_shared<UIViewController>();
   auto sheet = target->sheetPresentationController();
   auto anonymousFirst = UISheetPresentationController::Detent::custom([](const auto&) { return 100.f; });
@@ -215,6 +300,92 @@ int main() {
              live->view()->bounds().height() == 420,
          "subsequent content-size updates preserve the presented sheet");
   live->dismiss(false);
+  class InteractiveAnimator final : public UIViewControllerAnimatedTransitioning {
+  public:
+    double transitionDuration(const std::shared_ptr<UIViewControllerContextTransitioning>&) const override { return .4; }
+    void animateTransition(const std::shared_ptr<UIViewControllerContextTransitioning>& transition) override {
+      const auto view = transition->viewForKey(UITransitionContextViewKey::to);
+      view->setAlpha(0);
+      UIView::animate(.4, [view] { view->setAlpha(1); },
+          [transition](bool completed) { transition->completeTransition(completed); });
+    }
+  };
+  class InteractiveDelegate final : public UIViewControllerTransitioningDelegate {
+  public:
+    std::shared_ptr<UIPercentDrivenInteractiveTransition> driver = std::make_shared<UIPercentDrivenInteractiveTransition>();
+    std::shared_ptr<UIViewControllerAnimatedTransitioning> animationControllerForPresented(
+        const std::shared_ptr<UIViewController>&, const std::shared_ptr<UIViewController>&,
+        const std::shared_ptr<UIViewController>&) override {
+      return std::make_shared<InteractiveAnimator>();
+    }
+    std::shared_ptr<UIViewControllerInteractiveTransitioning> interactionControllerForPresentation(
+        const std::shared_ptr<UIViewControllerAnimatedTransitioning>&) override { return driver; }
+  };
+  auto interactive = new_shared<UIViewController>();
+  const auto driver = std::make_shared<InteractiveDelegate>();
+  interactive->setModalPresentationStyle(UIModalPresentationStyle::overFullScreen);
+  interactive->setTransitioningDelegate(driver);
+  int interactiveCompletions = 0;
+  root->present(interactive, true, [&] { ++interactiveCompletions; });
+  const auto coordinator = interactive->transitionCoordinator();
+  expect(coordinator && coordinator->initiallyInteractive() && root->transitionCoordinator() == coordinator,
+         "both controllers expose the same live interactive coordinator");
+  driver->driver->update(.5);
+  expect(coordinator && coordinator->percentComplete() == .5 &&
+             interactive->view()->layer()->presentationOrSelf()->opacity() > 0 &&
+             interactive->view()->layer()->presentationOrSelf()->opacity() < 1,
+         "percent-driven transitions advance rendered properties without committing relationships");
+  driver->driver->update(0);
+  driver->driver->cancel();
+  expect(!root->presentedViewController() && !root->transitionCoordinator() && interactiveCompletions == 0,
+         "interactive cancellation clears relationships and skips the success callback");
+  root->present(interactive, true, [&] { ++interactiveCompletions; });
+  driver->driver->update(1);
+  driver->driver->finish();
+  expect(root->presentedViewController() == interactive && !interactive->isBeingPresented() && interactiveCompletions == 1,
+         "finishing commits the interactive transition exactly once");
+  interactive->dismiss(false);
+
+  auto zoomSource = new_shared<UIView>(NXRect{24, 110, 110, 48});
+  zoomSource->setBackgroundColor(UIColor::green);
+  root->view()->addSubview(zoomSource);
+  auto zoomed = new_shared<UIViewController>();
+  zoomed->view()->setBackgroundColor(UIColor::magenta);
+  zoomed->setModalPresentationStyle(UIModalPresentationStyle::fullScreen);
+  zoomed->setPreferredTransition(UIViewController::Transition::zoom(
+      [weak = std::weak_ptr<UIView>(zoomSource)](const auto&) { return weak.lock(); }));
+  root->present(zoomed, true);
+  const auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(
+      static_cast<int>(window->bounds().width()), static_cast<int>(window->bounds().height())));
+  expect(bool(surface), "the zoom snapshot test can render the layer tree");
+  if (surface) {
+    const auto canvas = surface->getCanvas();
+    const auto pixel = [&] {
+      SkPixmap pixmap;
+      return surface->peekPixels(&pixmap) ? pixmap.getColor(44, 134) : SK_ColorTRANSPARENT;
+    };
+    canvas->clear(SK_ColorTRANSPARENT);
+    zoomSource->layer()->skiaRender(canvas);
+    expect(pixel() == SK_ColorTRANSPARENT && !zoomSource->superview().expired(),
+           "the live zoom source is suppressed without removing it from its layout");
+    window->layer()->skiaRender(canvas);
+    expect(pixel() == SK_ColorGREEN, "the first frame shows the captured source at its original location");
+    zoomSource->setBackgroundColor(UIColor::red);
+    canvas->clear(SK_ColorTRANSPARENT);
+    window->layer()->skiaRender(canvas);
+    expect(pixel() == SK_ColorGREEN, "the moving source image remains frozen after its live content changes");
+    DispatchQueueTestHarness::drain();
+    std::this_thread::sleep_for(std::chrono::milliseconds(510));
+    DispatchQueueTestHarness::drain();
+    canvas->clear(SK_ColorTRANSPARENT);
+    zoomSource->layer()->skiaRender(canvas);
+    expect(pixel() == SK_ColorTRANSPARENT && !zoomed->isBeingPresented(),
+           "zoom completion releases the snapshot and keeps the original hidden");
+    zoomed->dismiss(false);
+    canvas->clear(SK_ColorTRANSPARENT);
+    zoomSource->layer()->skiaRender(canvas);
+    expect(pixel() == SK_ColorRED, "dismissal restores the original at its live location");
+  }
   if (!failures)
     std::cout << "Core sheet presentation tests passed\n";
   return failures ? 1 : 0;

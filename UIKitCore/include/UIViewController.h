@@ -15,9 +15,14 @@
 namespace NXKit {
 
 class UIPresentationController;
+class UIPopoverPresentationController;
 class UISheetPresentationController;
 class UIScrollView;
-namespace Internal { class ViewControllerContainerAccess; class ViewControllerContentScrollAccess; }
+namespace Internal {
+class PresentationSourceVisibility;
+class ViewControllerContainerAccess;
+class ViewControllerContentScrollAccess;
+}
 
 class UIViewController: public UIResponder, public UITraitEnvironment, public UIFocusEnvironment, public enable_shared_from_this<UIViewController> {
 public:
@@ -89,6 +94,10 @@ public:
 
     void present(const std::shared_ptr<UIViewController>& otherViewController, bool animated, const std::function<void()>& completion = [](){});
     void dismiss(bool animated, const std::function<void()>& completion = [](){});
+    void presentModalViewController(const std::shared_ptr<UIViewController>& controller, bool animated) {
+        present(controller, animated);
+    }
+    void dismissModalViewControllerAnimated(bool animated) { dismiss(animated); }
 
     [[nodiscard]] std::shared_ptr<UIViewController> presentedViewController();
     [[nodiscard]] std::shared_ptr<UIViewController> presentingViewController();
@@ -101,6 +110,14 @@ public:
     }
     virtual bool isModalInPresentation() const {return _modalInPresentation;}
     void setModalInPresentation(bool value) {_modalInPresentation=value;}
+    [[nodiscard]] bool definesPresentationContext() const { return _definesPresentationContext; }
+    void setDefinesPresentationContext(bool value) { _definesPresentationContext = value; }
+    [[nodiscard]] bool providesPresentationContextTransitionStyle() const { return _providesContextTransitionStyle; }
+    void setProvidesPresentationContextTransitionStyle(bool value) { _providesContextTransitionStyle = value; }
+    [[nodiscard]] bool modalPresentationCapturesStatusBarAppearance() const { return _capturesStatusBarAppearance; }
+    void setModalPresentationCapturesStatusBarAppearance(bool value) { _capturesStatusBarAppearance = value; }
+    [[nodiscard]] NXSize preferredContentSize() const { return _preferredContentSize; }
+    void setPreferredContentSize(NXSize size);
 
     using Transition = UIViewControllerTransition;
     [[nodiscard]] const std::optional<Transition>& preferredTransition() const { return _preferredTransition; }
@@ -124,11 +141,20 @@ public:
     }
 
     [[nodiscard]] std::shared_ptr<UIPresentationController> presentationController();
+    [[nodiscard]] std::shared_ptr<UIPresentationController> activePresentationController();
+    [[nodiscard]] std::shared_ptr<UIViewController> modalViewController() { return presentedViewController(); }
     [[nodiscard]] std::shared_ptr<UISheetPresentationController> sheetPresentationController();
+    [[nodiscard]] std::shared_ptr<UIPopoverPresentationController> popoverPresentationController();
     [[nodiscard]] bool isBeingPresented();
     [[nodiscard]] bool isBeingDismissed();
+    [[nodiscard]] std::shared_ptr<UIViewControllerTransitionCoordinator> transitionCoordinator();
+    [[nodiscard]] virtual bool performsActionsWhilePresentingModally() const { return true; }
 
     virtual void show(
+        const std::shared_ptr<UIViewController>& viewController,
+        const std::shared_ptr<UIResponder>& sender = nullptr
+    );
+    virtual void showDetailViewController(
         const std::shared_ptr<UIViewController>& viewController,
         const std::shared_ptr<UIResponder>& sender = nullptr
     );
@@ -143,12 +169,14 @@ protected:
     std::shared_ptr<UIResponder> responderSharedOwner() override {return shared_from_this();}
 private:
     friend class UIPresentationController;
+    friend class UIWindow;
     struct ChildTraitOverride{std::weak_ptr<UIViewController> child;std::shared_ptr<UITraitCollection> traits;};
     std::vector<ChildTraitOverride> _childTraitOverrides;
     std::shared_ptr<UITraitCollection> traitsForChild(const std::shared_ptr<UIViewController>&)const;
     friend class UIView;
     friend class Internal::ViewControllerContainerAccess;
     friend class Internal::ViewControllerContentScrollAccess;
+    friend class Internal::PresentationViewAccess;
     std::array<std::weak_ptr<UIScrollView>, 4> _contentScrollViews;
     std::array<std::uint64_t, 4> _contentScrollViewGetterGeneration {};
     struct TabBarItemObserver { std::weak_ptr<void> owner; std::function<void()> changed; };
@@ -183,12 +211,22 @@ private:
 
     std::shared_ptr<UIViewController> _presentedViewController;
     std::weak_ptr<UIViewController> _presentingViewController;
+    std::weak_ptr<UIViewController> _presentationSourceViewController;
     std::weak_ptr<UIViewControllerTransitioningDelegate> _transitioningDelegate;
     std::shared_ptr<UIPresentationController> _presentationController;
+    std::shared_ptr<UITraitCollection> _traitsBeforePresentation;
     std::shared_ptr<UISheetPresentationController> _configuredSheetPresentationController;
+    std::shared_ptr<UIPopoverPresentationController> _configuredPopoverPresentationController;
+    std::shared_ptr<UITraitCollection> _popoverAdaptationTraits;
     std::shared_ptr<UIViewControllerContextTransitioning> _activeTransitionContext;
+    std::shared_ptr<UIGestureRecognizer> _zoomDismissGesture;
+    std::shared_ptr<Internal::PresentationSourceVisibility> _modalSourceVisibility;
     UIModalPresentationStyle _modalPresentationStyle = UIModalPresentationStyle::automatic;
     bool _modalInPresentation = false;
+    bool _definesPresentationContext = false;
+    bool _providesContextTransitionStyle = false;
+    bool _capturesStatusBarAppearance = false;
+    NXSize _preferredContentSize;
     std::optional<Transition> _preferredTransition;
     UIModalTransitionStyle _modalTransitionStyle = UIModalTransitionStyle::coverVertical;
     bool _isBeingPresented = false;
@@ -202,6 +240,8 @@ private:
 
     std::shared_ptr<UIViewController> rootVC();
     std::shared_ptr<UIViewController> modalTransitionCoordinator();
+    void updatePopoverAdaptation(const std::shared_ptr<UIView>& container);
+    void restoreTraitsAfterPresentation();
     void enqueueModalOperation(PendingModalOperation operation);
     void completeModalTransition();
     void drainPendingModalOperations();

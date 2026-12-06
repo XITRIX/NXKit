@@ -3,6 +3,7 @@
 #include "UINavigationBarInternal.hpp"
 #include "NavigationItemAccess.hpp"
 #include "BarItemAccess.hpp"
+#include "PresentationViewAccess.hpp"
 #include "NavigationBarMotion.hpp"
 #include <UIGlassEffect.h>
 #include <CABasicAnimation.h>
@@ -654,6 +655,11 @@ void UINavigationBar::arrange() {
             for(const auto& entry:group.buttons) {
                 const auto localX=right?width-offset-entry->width:offset;
                 entry->control->setFrame({localX,0,entry->width,44});entry->control->setHidden(false);
+                const auto presentationSource = group.buttons.size() == 1 && !group.hiddenBackground
+                    ? std::static_pointer_cast<UIView>(group.view) : entry->control;
+                Internal::BarItemAccess::setPresentationSource(*entry->item, presentationSource);
+                Internal::PresentationViewAccess::setPresentationGlass(*presentationSource,
+                    group.hiddenBackground ? nullptr : group.view);
                 if (entry->menuButton) {
                     entry->menuButton->setFrame(entry->control->bounds());
                     const bool individual = group.buttons.size() == 1;

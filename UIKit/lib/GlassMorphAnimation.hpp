@@ -4,10 +4,14 @@
 #include <functional>
 #include <memory>
 
+class SkCanvas;
+
 namespace NXKit {
 
 class BackdropEffectView;
 class CADisplayLink;
+class CABackdropEffectLayer;
+class CAGlassContainerLayer;
 class UIView;
 
 namespace Internal {
@@ -33,14 +37,18 @@ inline constexpr NXFloat glassPresentationMergeSpacing = 8.f;
 [[nodiscard]] NXRect glassPresentationSeed(NXRect source, NXRect presenter);
 [[nodiscard]] GlassPresentationFrame sampleGlassPresentation(NXRect source, NXRect seed, NXRect destination,
     NXFloat destinationRadius, NXFloat elapsed, bool presenting, NXFloat initialProgress = 1,
-    bool fillsViewport = false, NXFloat initialPresenterProgress = 1);
+    bool fillsViewport = false, NXFloat initialPresenterProgress = 1, bool growsAroundAnchor = false);
 
 [[nodiscard]] std::shared_ptr<BackdropEffectView> glassSurface(const std::shared_ptr<UIView>& view);
+void updateGlassPresentationSource(CABackdropEffectLayer& source, NXRect platter,
+                                   const GlassPresentationFrame& sample, NXFloat blur);
+void drawGlassPresentationPair(SkCanvas* canvas, CAGlassContainerLayer& container, NXPoint origin,
+                               NXSize scale = {1, 1});
 
 // Drive shape and content from one clock. Retain the returned link to keep the
 // animation alive, and reset it to stop without calling completion.
 std::shared_ptr<CADisplayLink> runGlassMorph(double seconds, std::function<void(double)> step,
-                                             std::function<void()> completion = {});
+                                             std::function<void()> completion = {}, std::function<bool()> ready = {});
 
 void installGlassZoomAnimator();
 

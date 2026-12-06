@@ -22,6 +22,7 @@ public:
         view._handleGlassTouch(phase, touch);
     }
     static void cancelTouch(BackdropEffectView& view);
+    static void setInputEnabled(BackdropEffectView& view, bool enabled);
     static void setPressed(BackdropEffectView& view, bool pressed) {
         view._setInteractionPressed(pressed);
     }

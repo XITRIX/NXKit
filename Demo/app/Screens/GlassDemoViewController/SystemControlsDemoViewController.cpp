@@ -1,6 +1,7 @@
 #include "SystemControlsDemoViewController.hpp"
 #include "GlassDemoListView.hpp"
 #include "GlassScreenTypography.hpp"
+#include "../../../PresentationComparison/PortablePresentationReference.hpp"
 #include <DispatchQueue.h>
 #include <UIKit.h>
 #include <UIMenu.h>
@@ -106,6 +107,7 @@ public:
             case Page::switchControl: buildSwitch(); break;
             case Page::button: buildButton(); break;
             case Page::menu: buildMenu(); break;
+            case Page::presentation: break;
         }
         refresh();
     }
@@ -189,6 +191,7 @@ private:
         row("switch","Switch",[push]{push(Page::switchControl);})->setValue("UISwitch ›");
         row("button","Button",[push]{push(Page::button);})->setValue("UIButton ›");
         row("menu", "Menu", [push] { push(Page::menu); })->setValue("UIMenu ›");
+        row("presentation", "Presentation", [push] { push(Page::presentation); })->setValue("UIViewController ›");
     }
     void observe(const std::shared_ptr<UIControl>& control) {
         const auto weak=weak_from_base<ControlsView>();
@@ -588,12 +591,18 @@ SystemControlsDemoViewController::SystemControlsDemoViewController(Page page):_p
         case Page::switchControl: setTitle("Switch"); break;
         case Page::button: setTitle("Button"); break;
         case Page::menu: setTitle("Menu"); break;
+        case Page::presentation: setTitle("Presentation"); break;
     }
     navigationItem()->setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::always);
 }
 void SystemControlsDemoViewController::loadView() {
     const auto weak=weak_from_base<SystemControlsDemoViewController>();
-    setView(new_shared<ControlsView>(_page,[weak](Page page){if(const auto self=weak.lock())if(const auto nav=self->navigationController())nav->pushViewController(new_shared<SystemControlsDemoViewController>(page),true);}));
+    setView(new_shared<ControlsView>(_page, [weak](Page page) {
+        if (const auto self = weak.lock())
+            if (const auto nav = self->navigationController())
+                nav->pushViewController(page == Page::presentation ? makePresentationDemo() :
+                    new_shared<SystemControlsDemoViewController>(page), true);
+    }));
 }
 std::shared_ptr<UIControl> SystemControlsDemoViewController::action(const std::string& id){loadViewIfNeeded();return std::static_pointer_cast<ControlsView>(view())->action(id);}
 std::shared_ptr<UISlider> SystemControlsDemoViewController::slider(){loadViewIfNeeded();return std::static_pointer_cast<ControlsView>(view())->slider();}

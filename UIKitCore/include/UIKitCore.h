@@ -51,6 +51,7 @@
 #include <UIViewController.h>
 #include <UIViewControllerTransitioning.h>
 #include <UIPresentationController.h>
+#include <UIPopoverPresentationController.h>
 #include <UISheetPresentationController.h>
 #include <tools/Logger.hpp>
 #include <tools/DragSmoother.hpp>

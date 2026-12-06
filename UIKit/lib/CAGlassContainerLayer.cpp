@@ -390,9 +390,10 @@ void CAGlassContainerLayer::renderSublayers(SkCanvas* canvas) {
     _overlayForeground = nullptr;
 }
 void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const SkMatrix& parent,
-                                   float alpha, std::vector<Item>& items) {
+                                   float alpha, std::vector<Item>& items, const CALayer* overlaySource) {
     const auto layer = model->presentationOrSelf();
     if (layer->isHidden() || layer->opacity() < 0.001f || layer->mask()
+        || ((layer->_snapshotSuppressed || layer->_presentationSourceUses) && model.get() != overlaySource)
         || dynamic_cast<CAGlassContainerLayer*>(layer.get())) return;
     const auto glass = std::dynamic_pointer_cast<CABackdropEffectLayer>(layer);
     // A wrapper mask is an independent compositing boundary. Keep its usual
@@ -427,22 +428,23 @@ void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const
     matrix.preTranslate(-layer->bounds().origin.x, -layer->bounds().origin.y);
     auto children = layer->sublayers();
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a->zPosition() < b->zPosition(); });
-    for (const auto& child : children) collect(child, matrix, alpha, items);
+    for (const auto& child : children) collect(child, matrix, alpha, items, overlaySource);
 }
-std::vector<CAGlassContainerLayer::Item> CAGlassContainerLayer::collectItems() {
+std::vector<CAGlassContainerLayer::Item> CAGlassContainerLayer::collectItems(const CALayer* overlaySource) {
     std::vector<Item> items;
     auto parent = SkMatrix::Translate(-bounds().origin.x, -bounds().origin.y);
     auto children = sublayers();
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a->zPosition() < b->zPosition(); });
-    for (const auto& child : children) collect(child, parent, 1, items);
+    for (const auto& child : children) collect(child, parent, 1, items, overlaySource);
     return items;
 }
 
-std::vector<CAGlassContainerLayer::Item> CAGlassContainerLayer::takeIsolatedPair(std::vector<Item>& items) {
+std::vector<CAGlassContainerLayer::Item> CAGlassContainerLayer::takeIsolatedPair(std::vector<Item>& items,
+                                                                              bool allowsSourceOnly) {
     const auto moving = _pairMoving.lock();
     if (!moving) return {};
     const auto movingLayer = moving->presentationOrSelf();
-    if (std::ranges::none_of(items, [&](const Item& item) { return item.layer == movingLayer; })) return {};
+    if (!allowsSourceOnly && std::ranges::none_of(items, [&](const Item& item) { return item.layer == movingLayer; })) return {};
     const auto source = _pairSource.lock();
     const auto sourceLayer = source ? source->presentationOrSelf() : nullptr;
     const auto first = std::stable_partition(items.begin(), items.end(), [&](const Item& item) {
@@ -475,12 +477,19 @@ void CAGlassContainerLayer::draw(SkCanvas* canvas) {
 
 void CAGlassContainerLayer::drawIsolatedMaterialPair(SkCanvas* canvas) {
     if (!_pairRendersInOverlay || canvas->getTotalMatrix().hasPerspective()) return;
-    auto items = collectItems();
-    auto pair = takeIsolatedPair(items);
+    const auto source = _pairSource.lock();
+    const auto movesHiddenSource = source && source->_presentationSourceUses;
+    auto items = collectItems(movesHiddenSource ? source.get() : nullptr);
+    auto pair = takeIsolatedPair(items, movesHiddenSource);
     if (pair.size() == 1) {
         SkAutoCanvasRestore restore(canvas, true);
         canvas->concat(pair.front().parent);
-        pair.front().layer->skiaRender(canvas);
+        // The moved source skips visibility suppression but still has its
+        // position and anchor within the original glass container.
+        const auto& member = pair.front().layer;
+        const auto mode = movesHiddenSource && member == source->presentationOrSelf()
+            ? CALayer::RenderMode::presentationSource : CALayer::RenderMode::normal;
+        member->skiaRender(canvas, false, mode);
         return;
     }
     if (pair.empty()) return;
@@ -491,7 +500,6 @@ void CAGlassContainerLayer::drawIsolatedMaterialPair(SkCanvas* canvas) {
 
     // The carrier's icons are foreground. Draw them into the late pass only
     // after the paired glass has taken its backdrop sample.
-    const auto source = _pairSource.lock();
     if (!source) return;
     const auto sourceLayer = source->presentationOrSelf();
     const auto ink = std::ranges::find(pair, sourceLayer, &Item::layer);

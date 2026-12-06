@@ -1,14 +1,20 @@
 #include <UIGlassMorphTransition.h>
 
 #include "GlassMorphAnimation.hpp"
+#include "BackdropInteractionAccess.hpp"
 #include "CABackdropEffectLayer.hpp"
+#include "CAGlassContainerLayer.hpp"
 #include "LayerCornerGeometry.hpp"
 #include "LayerForegroundPortal.hpp"
 #include "PreferredZoomTransition.hpp"
+#include "PresentationViewAccess.hpp"
 #include <BackdropEffectView.h>
 #include <CADisplayLink.h>
 #include <GlassContainerView.h>
 #include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkSurface.h"
+#include "include/effects/SkImageFilters.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -136,7 +142,7 @@ NXRect glassPresentationSeed(NXRect source, NXRect presenter) {
 
 GlassPresentationFrame sampleGlassPresentation(NXRect source, NXRect seed, NXRect destination,
     NXFloat destinationRadius, NXFloat elapsed, bool presenting, NXFloat initialProgress, bool fillsViewport,
-    NXFloat initialPresenterProgress) {
+    NXFloat initialPresenterProgress, bool growsAroundAnchor) {
     const auto earlyDelay = fillsViewport ? 0.f : .033f * ease(elapsed / .105f);
     const auto openProgress = std::clamp((elapsed - .012f * (1 - ease(elapsed / .085f)) - earlyDelay) /
                                         glassPresentationTravelDuration, 0.f, 1.f);
@@ -161,7 +167,10 @@ GlassPresentationFrame sampleGlassPresentation(NXRect source, NXRect seed, NXRec
     const auto openExcursion = std::min(shortSide * 1.04f, addedHeight * .19f) * key.descent;
     const auto excursion = presenting ? openExcursion : openExcursion * (1 - closing.horizontal) +
         std::min(shortSide * 1.40f, addedHeight * .23f) * closing.descent * initialProgress;
-    const auto y = std::lerp(seed.minY(), destination.minY(), heightProgress) + direction * excursion;
+    // A navigation popover can overlap its source. Its pane grows around the
+    // travelling center instead of using the downwards excursion of a menu.
+    const auto y = growsAroundAnchor ? std::lerp(seed.midY(), destination.midY(), horizontal) - height / 2
+                                     : std::lerp(seed.minY(), destination.minY(), heightProgress) + direction * excursion;
     const auto cap = std::min(width, height) * .5f;
     const auto radius = std::lerp(seed.width() * .5f, destinationRadius, heightProgress);
 
@@ -195,26 +204,224 @@ GlassPresentationFrame sampleGlassPresentation(NXRect source, NXRect seed, NXRec
             presenterProgress};
 }
 
-std::shared_ptr<BackdropEffectView> glassSurface(const std::shared_ptr<UIView>& view) {
+static std::shared_ptr<BackdropEffectView> glassSurfaceMatchingSize(const std::shared_ptr<UIView>& view,
+                                                                   NXSize minimumSize) {
     if (!view || view->isHidden()) return nullptr;
-    if (const auto glass = std::dynamic_pointer_cast<BackdropEffectView>(view); glass && glass->glassEffect()) {
+    if (const auto glass = std::dynamic_pointer_cast<BackdropEffectView>(view);
+        glass && glass->glassEffect() && std::static_pointer_cast<CABackdropEffectLayer>(glass->layer())->backdropOpacity() > 0 &&
+        glass->bounds().width() >= minimumSize.width &&
+        glass->bounds().height() >= minimumSize.height) {
         return glass;
     }
     for (const auto& child : view->subviews()) {
-        if (const auto glass = glassSurface(child)) return glass;
+        if (const auto glass = glassSurfaceMatchingSize(child, minimumSize)) return glass;
     }
     return nullptr;
 }
 
+std::shared_ptr<BackdropEffectView> glassSurface(const std::shared_ptr<UIView>& view) {
+    return glassSurfaceMatchingSize(view, {});
+}
+
+void updateGlassPresentationSource(CABackdropEffectLayer& source, NXRect platter,
+                                   const GlassPresentationFrame& sample, NXFloat blur) {
+    const auto size = source.bounds().size;
+    const auto sx = size.width / platter.width();
+    const auto sy = size.height / platter.height();
+    const auto frame = sample.presenter;
+    source.setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{
+        .materialFrame = NXRect{(frame.minX() - platter.minX()) * sx, (frame.minY() - platter.minY()) * sy,
+                                frame.width() * sx, frame.height() * sy},
+        .blur = blur,
+        .opacity = sample.presenterContentOpacity,
+    });
+}
+
+void drawGlassPresentationPair(SkCanvas* canvas, CAGlassContainerLayer& container, NXPoint origin, NXSize scale) {
+    SkAutoCanvasRestore restore(canvas, true);
+    canvas->translate(origin.x, origin.y);
+    canvas->scale(scale.width, scale.height);
+    std::static_pointer_cast<CAGlassContainerLayer>(container.presentationOrSelf())->drawIsolatedMaterialPair(canvas);
+}
+
+namespace {
+class GlassControllerOverlay final : public CALayer {
+public:
+    GlassControllerOverlay(const std::shared_ptr<GlassContainerView>& glass, const std::shared_ptr<UIView>& destination)
+        : _glass(glass), _destination(destination) {}
+
+    bool preparedSnapshot() const { return _didCapture; }
+
+    void setPanel(const GlassPresentationFrame& sample, NXPoint origin) {
+        _panel = {sample.frame.origin - origin, sample.frame.size};
+        _radius = sample.cornerRadius;
+        _inkOpacity = sample.contentOpacity;
+        setNeedsDisplay();
+    }
+
+    void draw(SkCanvas* canvas) override {
+        const auto glass = _glass.lock();
+        const auto overlay = std::dynamic_pointer_cast<UIView>(delegate.lock());
+        if (!overlay) return;
+        if (glass && glass->window() && glass->window() == overlay->window()) {
+            const auto local = glass->layer()->presentationOrSelf()->bounds();
+            const auto projected = boundsInView(*glass, overlay);
+            if (local.width() > 0 && local.height() > 0 && projected.width() > 0 && projected.height() > 0) {
+                drawGlassPresentationPair(canvas, *std::static_pointer_cast<CAGlassContainerLayer>(glass->layer()),
+                    projected.origin - overlay->bounds().origin,
+                    {projected.width() / local.width(), projected.height() / local.height()});
+            }
+        }
+
+        const auto destination = _destination.lock();
+        if (!destination) return;
+        const auto size = destination->bounds().size;
+        if (size.width <= 0 || size.height <= 0) return;
+        if (!_didCapture) {
+            _didCapture = true;
+            const auto traits = destination->traitCollection();
+            const auto scale = traits ? std::max(1.f, traits->displayScale()) : 1.f;
+            if (const auto surface = canvas->makeSurface(SkImageInfo::MakeN32Premul(
+                    static_cast<int>(std::ceil(size.width * scale)), static_cast<int>(std::ceil(size.height * scale))))) {
+                const auto snapshot = surface->getCanvas();
+                snapshot->clear(SK_ColorTRANSPARENT);
+                snapshot->scale(scale, scale);
+                PresentationViewAccess::drawSnapshot(*destination, snapshot);
+                _snapshot = surface->makeImageSnapshot();
+            }
+        }
+        if (_inkOpacity <= 0) return;
+        SkAutoCanvasRestore restore(canvas, true);
+        canvas->translate(_panel.minX(), _panel.minY());
+        canvas->clipPath(layerCornerPath(_panel.size, _radius, CALayerCornerCurve::continuous), true);
+        SkPaint paint;
+        paint.setAlphaf(_inkOpacity);
+        const auto blur = 4 * (1 - _inkOpacity);
+        if (blur >= .01f) paint.setImageFilter(SkImageFilters::Blur(blur, blur, nullptr));
+        const auto rect = SkRect::MakeWH(_panel.width(), _panel.height());
+        if (_snapshot) {
+            canvas->drawImageRect(_snapshot, rect, SkSamplingOptions(SkFilterMode::kLinear), &paint);
+        } else {
+            canvas->saveLayer(&rect, &paint);
+            canvas->scale(_panel.width() / size.width, _panel.height() / size.height);
+            PresentationViewAccess::drawSnapshot(*destination, canvas);
+        }
+    }
+
+private:
+    std::weak_ptr<GlassContainerView> _glass;
+    std::weak_ptr<UIView> _destination;
+    NXRect _panel;
+    NXFloat _radius = 0;
+    NXFloat _inkOpacity = 0;
+    bool _didCapture = false;
+    sk_sp<SkImage> _snapshot;
+};
+
+bool animateGlassController(const std::shared_ptr<UIView>& source, const std::shared_ptr<UIView>& destination,
+                            bool presenting, bool anchoredPopover, ZoomCompletion completion) {
+    const auto carrier = std::dynamic_pointer_cast<BackdropEffectView>(
+        PresentationViewAccess::presentationGlassSurface(*source));
+    const auto group = carrier ? carrier->superview().lock() : nullptr;
+    const auto glass = group ? std::dynamic_pointer_cast<GlassContainerView>(group->superview().lock()) : nullptr;
+    const auto parent = destination->superview().lock();
+    if (!glass || !parent || glass->contentView() != group || carrier->isHidden() ||
+        !source->window() || source->window() != destination->window()) return false;
+    const auto from = boundsInView(*carrier, parent);
+    const auto anchor = boundsInView(*source, parent);
+    const auto resting = anchoredPopover && presenting ? modelBoundsInView(*destination, parent)
+                                                       : boundsInView(*destination, parent);
+    if (from.width() <= 0 || from.height() <= 0 || anchor.width() <= 0 || anchor.height() <= 0 ||
+        resting.width() <= 0 || resting.height() <= 0) return false;
+
+    const auto destinationGlass = glassSurfaceMatchingSize(destination, destination->bounds().size * .9f);
+    const auto pane = new_shared<BackdropEffectView>(destinationGlass ? *destinationGlass->glassEffect() : UIGlassEffect{});
+    pane->setUserInteractionEnabled(false);
+    pane->layer()->setCornerCurve(CALayerCornerCurve::continuous);
+    group->addSubview(pane);
+    const auto material = std::static_pointer_cast<CAGlassContainerLayer>(glass->layer());
+    const auto sourceLayer = std::static_pointer_cast<CABackdropEffectLayer>(carrier->layer());
+    material->isolateMaterialPair(sourceLayer, pane->layer(), glassPresentationMergeSpacing, true);
+    const auto overlayLayer = new_shared<GlassControllerOverlay>(glass, destination);
+    const auto overlay = new_shared<UIView>(parent->bounds(), overlayLayer);
+    overlay->setUserInteractionEnabled(false);
+    parent->insertSubviewBelow(overlay, destination);
+
+    const auto destinationLayer = destinationGlass
+        ? std::static_pointer_cast<CABackdropEffectLayer>(destinationGlass->layer()) : nullptr;
+    const auto materialOpacity = destinationLayer ? destinationLayer->backdropOpacity() : 1.f;
+    const auto sourceOpacity = sourceLayer->opacity();
+    const auto radius = destination->layer()->cornerRadius();
+    const auto fillsViewport = resting.width() >= parent->bounds().width() * .96f &&
+                               resting.height() >= parent->bounds().height() * .96f;
+    const auto duration = presenting ? glassPresentationSettleDuration
+        : glassDismissalTravelDuration + glassDismissalSettleDuration;
+    BackdropInteractionAccess::reset(*carrier);
+    if (destinationLayer) destinationLayer->setBackdropOpacity(0);
+    PresentationViewAccess::suppressSnapshotOriginal(*destination, true);
+    const auto clock = std::make_shared<std::shared_ptr<CADisplayLink>>();
+    *clock = runGlassMorph(duration,
+        [=](double time) {
+            const auto attached = carrier->window() && carrier->window() == destination->window();
+            const auto live = attached ? boundsInView(*carrier, parent) : from;
+            const auto liveAnchor = attached ? boundsInView(*source, parent) : anchor;
+            const auto seed = glassPresentationSeed(liveAnchor, liveAnchor);
+            const auto target = anchoredPopover && presenting ? modelBoundsInView(*destination, parent) : resting;
+            auto sample = sampleGlassPresentation(live, seed, target, radius,
+                static_cast<NXFloat>(time) * duration, presenting, 1, fillsViewport, 1, anchoredPopover);
+            // A sheet can travel farther than a menu. Keep the shrinking
+            // platter inside the pane's curved shoulder as the two merge.
+            const NXPoint offset{sample.presenter.midX() - sample.frame.midX(),
+                                 sample.presenter.midY() - sample.frame.midY()};
+            const auto ellipse = std::hypot(2 * offset.x / sample.frame.width(), 2 * offset.y / sample.frame.height());
+            const auto join = std::min(sample.progress / .30f, 1.f);
+            sample.presenter.origin -= offset * (join * (1 - 1 / std::max(1.f, ellipse)));
+            UIView::performWithoutAnimation([&] {
+                const auto paneFrame = presentationRectInView(sample.frame, *parent, group);
+                pane->layer()->setFrame(paneFrame);
+                pane->layer()->setCornerRadius(sample.cornerRadius *
+                    std::min(paneFrame.width() / sample.frame.width(), paneFrame.height() / sample.frame.height()));
+                pane->layer()->setOpacity(materialOpacity * sample.materialOpacity);
+                sourceLayer->setOpacity(sourceOpacity * sample.presenterOpacity);
+                updateGlassPresentationSource(*sourceLayer, live, sample, 4.f * (1 - sample.presenterContentOpacity));
+                overlayLayer->setPanel(sample, parent->bounds().origin);
+            });
+        }, [=, completion = std::move(completion)] {
+            clock->reset();
+            UIView::performWithoutAnimation([&] {
+                material->clearIsolatedMaterialPair(pane->layer());
+                pane->removeFromSuperview();
+                overlay->removeFromSuperview();
+                sourceLayer->setSurfaceTransition(std::nullopt);
+                sourceLayer->setOpacity(sourceOpacity);
+                if (destinationLayer) destinationLayer->setBackdropOpacity(materialOpacity);
+                PresentationViewAccess::suppressSnapshotOriginal(*destination, false);
+            });
+            completion(true);
+        }, anchoredPopover ? std::function<bool()>([overlayLayer] { return overlayLayer->preparedSnapshot(); }) : nullptr);
+    return true;
+}
+}
+
 std::shared_ptr<CADisplayLink> runGlassMorph(double seconds, std::function<void(double)> step,
-                                             std::function<void()> completion) {
-    const auto start = std::chrono::steady_clock::now();
+                                             std::function<void()> completion, std::function<bool()> ready) {
+    const auto requested = std::chrono::steady_clock::now();
     step(0);
     CALayer::requestFramerate(120);
     auto link = std::make_shared<std::weak_ptr<CADisplayLink>>();
     const auto displayLink = std::make_shared<CADisplayLink>(
-        [start, seconds, step = std::move(step), completion = std::move(completion), link] {
-            const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        [start = requested, requested, seconds, step = std::move(step), completion = std::move(completion),
+         ready = std::move(ready), link]() mutable {
+            const auto now = std::chrono::steady_clock::now();
+            if (ready) {
+                if (ready()) start = now;
+                else if (now - requested < std::chrono::milliseconds(120)) {
+                    CALayer::requestFramerate(120);
+                    return;
+                }
+                ready = {};
+            }
+            const auto elapsed = std::chrono::duration<double>(now - start).count();
             const auto progress = std::min(1., elapsed / seconds);
             step(progress);
             if (progress < 1) CALayer::requestFramerate(120);
@@ -230,6 +437,7 @@ std::shared_ptr<CADisplayLink> runGlassMorph(double seconds, std::function<void(
 void installGlassZoomAnimator() {
     static const auto installed = [] {
         setGlassZoomAnimator(&UIGlassMorphTransition::animate);
+        setGlassControllerAnimator(&animateGlassController);
         return true;
     }();
     (void)installed;
@@ -266,7 +474,7 @@ bool UIGlassMorphTransition::animate(const std::shared_ptr<UIView>& source,
                                     const std::shared_ptr<UIView>& destination,
                                     bool presenting, std::function<void(bool)> completion) {
     const auto sourceGlass = Internal::glassSurface(source);
-    const auto destinationGlass = Internal::glassSurface(destination);
+    const auto destinationGlass = Internal::glassSurfaceMatchingSize(destination, destination->bounds().size * .9f);
     if (!sourceGlass || !destinationGlass || sourceGlass == destinationGlass ||
         source->isDescendantOf(destination) || destination->isDescendantOf(source) ||
         !source->window() || source->window() != destination->window()) return false;

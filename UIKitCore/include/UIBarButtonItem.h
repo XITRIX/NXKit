@@ -45,6 +45,7 @@ public:
 private:
     std::shared_ptr<UIMenu> _menu;
     friend class Internal::BarItemAccess;
+    std::weak_ptr<UIView> _presentationSourceView;
     std::optional<UIBarButtonSystemItem> _systemItem;
     UIBarButtonItemStyle _style=UIBarButtonItemStyle::plain;
     NXFloat _width=0;

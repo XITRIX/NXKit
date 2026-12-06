@@ -7,6 +7,7 @@
 #include <optional>
 
 namespace NXKit {
+namespace Internal { class PresentationViewAccess; }
 
 
 #define UIColorThemed(lightColor, darkColor, id)                               \
@@ -120,6 +121,7 @@ public:
 
 private:
     friend class UIView;
+    friend class Internal::PresentationViewAccess;
     [[nodiscard]] uint32_t resolvedRaw(
         const std::shared_ptr<UITraitCollection>& traits
     ) const;

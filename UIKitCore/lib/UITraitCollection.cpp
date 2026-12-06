@@ -43,8 +43,10 @@ std::shared_ptr<UITraitCollection> UITraitCollection::traitsByApplyingTraits(con
     auto result = new_shared<UITraitCollection>(*this);
     if (!overrides)
         return result;
-    if (overrides->_overridesLevel)
+    if (overrides->_overridesLevel) {
         result->_userInterfaceLevel = overrides->_userInterfaceLevel;
+        result->_overridesLevel = true;
+    }
     if (overrides->_overridesStyle)
         result->_userInterfaceStyle = overrides->_userInterfaceStyle;
     if (overrides->_overridesGlass)

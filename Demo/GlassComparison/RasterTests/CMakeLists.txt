@@ -49,6 +49,11 @@ endif ()
 add_executable(CoreModuleTests ${NXKIT_ROOT}/UIKitCore/tests/ModuleBoundaryTests.cpp)
 target_link_libraries(CoreModuleTests PRIVATE UIKitCore)
 add_test(NAME CoreModuleTests COMMAND CoreModuleTests)
+if (NOT UIKITCORE_BUILD_TESTS)
+    add_executable(UIKitCoreSheetPresentationTests ${NXKIT_ROOT}/UIKitCore/tests/SheetPresentationTests.cpp)
+    target_link_libraries(UIKitCoreSheetPresentationTests PRIVATE UIKitCore)
+    add_test(NAME UIKitCoreSheetPresentationTests COMMAND UIKitCoreSheetPresentationTests)
+endif ()
 add_executable(FramePacingTests ${NXKIT_ROOT}/UIKitCore/tests/FramePacingTests.cpp)
 target_link_libraries(FramePacingTests PRIVATE UIKitCore)
 add_test(NAME FramePacingTests COMMAND FramePacingTests)
@@ -77,6 +82,9 @@ add_executable(UIKitNavigationTests ${NXKIT_ROOT}/UIKit/tests/UINavigationTests.
 target_link_libraries(UIKitNavigationTests PRIVATE Xitrix::UIKit)
 add_test(NAME UIKitNavigationTests COMMAND UIKitNavigationTests)
 if (NOT UIKIT_BUILD_TESTS)
+    add_executable(UIKitSheetPresentationTests ${NXKIT_ROOT}/UIKit/tests/SheetPresentationTests.cpp)
+    target_link_libraries(UIKitSheetPresentationTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitSheetPresentationTests COMMAND UIKitSheetPresentationTests)
     add_executable(UIKitCollectionListSearchTests ${NXKIT_ROOT}/UIKit/tests/CollectionListSearchTests.cpp)
     target_link_libraries(UIKitCollectionListSearchTests PRIVATE Xitrix::UIKit)
     add_test(NAME UIKitCollectionListSearchTests COMMAND UIKitCollectionListSearchTests)
@@ -204,6 +212,7 @@ if (NXKIT_RASTER_CONTROLLER_TESTS)
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenView.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenViewController.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp
+            ${NXKIT_ROOT}/Demo/PresentationComparison/PortablePresentationReference.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/LensTabBarView.cpp
             ${NXKIT_ROOT}/UIKitCore/lib/UIApplicationMain.cpp)
         target_link_libraries(GlassScreenTests PRIVATE NXKit Xitrix::UIKit)
@@ -211,7 +220,8 @@ if (NXKIT_RASTER_CONTROLLER_TESTS)
         add_executable(DemoListScrollTests ${NXKIT_ROOT}/Demo/tests/ListScrollArbitrationTests.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenView.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenViewController.cpp
-            ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp)
+            ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp
+            ${NXKIT_ROOT}/Demo/PresentationComparison/PortablePresentationReference.cpp)
         target_link_libraries(DemoListScrollTests PRIVATE Xitrix::UIKit NXKit)
         add_test(NAME DemoListScrollTests COMMAND DemoListScrollTests)
         add_executable(GlassPerformance ../GlassPerformance.cpp
@@ -345,6 +355,7 @@ if(APPLE)
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenView.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenViewController.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp
+            ${NXKIT_ROOT}/Demo/PresentationComparison/PortablePresentationReference.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/LensTabBarView.cpp
             ${NXKIT_ROOT}/UIKitCore/lib/UIApplicationMain.cpp)
         target_include_directories(NavigationCycleRenderer PRIVATE ${NXKIT_ROOT}/UIKit/lib ${NXKIT_ROOT}/UIKitCore/lib)
@@ -353,6 +364,7 @@ if(APPLE)
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenView.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/GlassScreenViewController.cpp
             ${NXKIT_ROOT}/Demo/app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp
+            ${NXKIT_ROOT}/Demo/PresentationComparison/PortablePresentationReference.cpp
             ${NXKIT_ROOT}/UIKitCore/lib/UIApplicationMain.cpp)
         target_link_libraries(InteractiveReplay PRIVATE Xitrix::UIKit NXKit)
         add_executable(MetalNavigationBenchmark ../../NavigationComparison/MetalNavigationBenchmark.mm
@@ -360,6 +372,7 @@ if(APPLE)
             ../../app/Screens/GlassDemoViewController/GlassScreenView.cpp
             ../../app/Screens/GlassDemoViewController/GlassScreenViewController.cpp
             ../../app/Screens/GlassDemoViewController/SystemControlsDemoViewController.cpp
+            ../../PresentationComparison/PortablePresentationReference.cpp
             ${NXKIT_ROOT}/UIKitCore/lib/UIApplicationMain.cpp)
         target_link_libraries(MetalNavigationBenchmark PRIVATE Xitrix::UIKit NXKit)
     endif()

@@ -90,6 +90,11 @@ CALayer::CALayer(CALayer* layer) {
     _bounds = layer->_bounds;
     _transform = layer->_transform;
     _position = layer->_position;
+    _presentationOffsetY = layer->_presentationOffsetY;
+    _presentationRotationY = layer->_presentationRotationY;
+    _presentationVisualTransform = layer->_presentationVisualTransform;
+    _snapshotSuppressed = layer->_snapshotSuppressed;
+    _presentationSourceUses = layer->_presentationSourceUses;
     _anchorPoint = layer->_anchorPoint;
     _opacity = layer->_opacity;
     _backgroundColor = layer->_backgroundColor;
@@ -194,6 +199,41 @@ void CALayer::setPosition(NXKit::NXPoint position) {
     if (_position == position) return;
     onWillSet("position");
     _position = position;
+}
+
+void CALayer::setPresentationOffsetY(NXFloat offset) {
+    if (_presentationOffsetY == offset) return;
+    onWillSet("presentationOffsetY");
+    _presentationOffsetY = offset;
+}
+
+void CALayer::setPresentationRotationY(NXFloat degrees) {
+    if (_presentationRotationY == degrees) return;
+    onWillSet("presentationRotationY");
+    _presentationRotationY = degrees;
+}
+
+void CALayer::setPresentationVisualTransform(NXAffineTransform transform) {
+    if (_presentationVisualTransform == transform) return;
+    _presentationVisualTransform = transform;
+    if (_presentation) _presentation->_presentationVisualTransform = transform;
+    setLayerTreeDirtyIfNeeded();
+}
+
+void CALayer::setSnapshotSuppressed(bool suppressed) {
+    if (_snapshotSuppressed == suppressed) return;
+    _snapshotSuppressed = suppressed;
+    if (_presentation) _presentation->_snapshotSuppressed = suppressed;
+    setLayerTreeDirtyIfNeeded();
+}
+
+NXTransform3D CALayer::presentationTransform() const {
+    const auto combined = _presentationVisualTransform.isIdentity() ? _transform :
+        NXTransform3DMakeAffineTransform(_presentationVisualTransform).concat(_transform);
+    if (_presentationRotationY == 0) return combined;
+    auto perspective = NXTransform3D::identity;
+    perspective.m34 = -1 / std::max(1.f, _bounds.width() * 2.5f);
+    return perspective.rotationBy(_presentationRotationY, 0, 1, 0).concat(combined);
 }
 
 void CALayer::setZPosition(NXKit::NXFloat zPosition) {
@@ -345,7 +385,8 @@ void CALayer::skiaRender(SkCanvas* canvas) {
     skiaRender(canvas, false);
 }
 
-void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal) {
+void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode mode) {
+    if ((_snapshotSuppressed || _presentationSourceUses) && mode == RenderMode::normal) return;
     if (!fromForegroundPortal) {
         if (const auto portal = _foregroundPortal.lock(); portal && portal->canDefer()) return;
     }
@@ -367,22 +408,24 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal) {
         }
     }
     // Do not render is hidden
-    if (_isHidden || _opacity < 0.001f) return;
+    if (_isHidden || _opacity < 0.001f || std::abs(_presentationRotationY) > 90) return;
 
     // Initial save 1
     canvas->save();
 
-    auto matrix = CATransform3DMakeTranslation(_position.x, _position.y, _zPosition)
-        .concat(_transform);
+    auto matrix = CATransform3DMakeTranslation(_position.x, _position.y + _presentationOffsetY, _zPosition)
+        .concat(presentationTransform());
 
+    const bool snapshotRoot = mode == RenderMode::snapshotRoot;
     // Set Origin matrix
-    canvas->concat(matrix.toSkM44());
+    if (!snapshotRoot) canvas->concat(matrix.toSkM44());
 
     // Origin matrix save 2
     canvas->save();
 
     // Set Anchor matrix
-    canvas->concat(CATransform3DMakeTranslation(-_bounds.width() * _anchorPoint.x, -_bounds.height() * _anchorPoint.y, 0).toSkM44());
+    if (!snapshotRoot)
+        canvas->concat(CATransform3DMakeTranslation(-_bounds.width() * _anchorPoint.x, -_bounds.height() * _anchorPoint.y, 0).toSkM44());
 
     canvas->concat(NXTransform3DMakeAffineTransform(renderingTransform()).toSkM44());
 
@@ -572,8 +615,8 @@ std::shared_ptr<Internal::LayerForegroundPortal> Internal::LayerForegroundPortal
 }
 
 SkM44 Internal::LayerForegroundPortal::localTransform(const CALayer& layer) {
-    auto matrix = CATransform3DMakeTranslation(layer._position.x, layer._position.y, layer._zPosition)
-        .concat(layer._transform).toSkM44();
+    auto matrix = CATransform3DMakeTranslation(layer._position.x, layer._position.y + layer._presentationOffsetY, layer._zPosition)
+        .concat(layer.presentationTransform()).toSkM44();
     matrix.preTranslate(-layer._bounds.width() * layer._anchorPoint.x, -layer._bounds.height() * layer._anchorPoint.y);
     matrix.preConcat(NXTransform3DMakeAffineTransform(layer.renderingTransform()).toSkM44());
     return matrix;
@@ -917,6 +960,8 @@ std::optional<AnimatableProperty> CALayer::value(std::string forKeyPath) {
     if (forKeyPath == "bounds") return _bounds;
     if (forKeyPath == "transform") return _transform;
     if (forKeyPath == "position") return _position;
+    if (forKeyPath == "presentationOffsetY") return _presentationOffsetY;
+    if (forKeyPath == "presentationRotationY") return _presentationRotationY;
     if (forKeyPath == "anchorPoint") return _anchorPoint;
     if (forKeyPath == "contentsScale") return _contentsScale;
     if (forKeyPath == "scaleModifier") return _scaleModifier;
@@ -1041,6 +1086,16 @@ void CALayer::update(std::shared_ptr<CALayer> presentation, std::shared_ptr<CABa
         if (!end.has_value()) end = this->_position;
 
         presentation->setPosition(start.value() + (end.value() - start.value()) * progress);
+    }
+    if (keyPath == "presentationOffsetY") {
+        const auto start = any_optional_cast<NXFloat>(fromValue);
+        const auto end = any_optional_cast<NXFloat>(animation->toValue).value_or(_presentationOffsetY);
+        if (start) presentation->setPresentationOffsetY(*start + (end - *start) * progress);
+    }
+    if (keyPath == "presentationRotationY") {
+        const auto start = any_optional_cast<NXFloat>(fromValue);
+        const auto end = any_optional_cast<NXFloat>(animation->toValue).value_or(_presentationRotationY);
+        if (start) presentation->setPresentationRotationY(*start + (end - *start) * progress);
     }
     if (keyPath == "contentsScale") {
         auto start = any_optional_cast<float>(fromValue);

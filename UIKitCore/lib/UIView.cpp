@@ -631,7 +631,8 @@ NXPoint UIView::convertToView(NXPoint point, const std::shared_ptr<UIView>& toVi
 }
 
 std::shared_ptr<UIView> UIView::hitTest(NXPoint point, UIEvent* withEvent) {
-    if (isHidden() || !_isUserInteractionEnabled || alpha() < 0.01 || !anyCurrentlyRunningAnimationsAllowUserInteraction())
+    if (isHidden() || _layer->_presentationSourceUses || !_isUserInteractionEnabled ||
+        alpha() < 0.01 || !anyCurrentlyRunningAnimationsAllowUserInteraction())
         return nullptr;
 
     if (!this->point(point, withEvent))

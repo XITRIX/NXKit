@@ -543,15 +543,22 @@ void UIWindow::layoutSubviews() {
         _rootViewController->view()->setFrame(this->bounds());
     }
 
-    for (const auto& viewController : _presentedViewControllers) {
-        const auto presentationController = viewController->presentationController();
+    const auto presentations = _presentedViewControllers;
+    for (const auto& viewController : presentations) {
+        const auto previous = viewController->activePresentationController();
+        const auto mounted = previous ? previous->presentedView() : viewController->view();
+        if (!mounted || mounted->superview().lock().get() != this) continue;
+        viewController->updatePopoverAdaptation(shared_from_base<UIWindow>());
+        const auto presentationController = viewController->activePresentationController();
         if (!presentationController) {
             viewController->view()->setFrame(this->bounds());
             continue;
         }
 
+        const auto surface = presentationController->presentedView();
+        if (!surface) continue;
         presentationController->containerViewWillLayoutSubviews();
-        viewController->view()->setFrame(
+        presentationController->applyPresentedFrame(*surface,
             presentationController->frameOfPresentedViewInContainerView()
         );
         presentationController->containerViewDidLayoutSubviews();

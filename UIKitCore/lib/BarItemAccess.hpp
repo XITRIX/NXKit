@@ -6,6 +6,13 @@
 namespace NXKit::Internal {
 class BarItemAccess {
 public:
+    static void setPresentationSource(UIBarButtonItem& item, const std::shared_ptr<UIView>& view) {
+        item._presentationSourceView = view;
+    }
+    static std::shared_ptr<UIView> presentationSource(const UIBarButtonItem& item) {
+        if (auto view = item._presentationSourceView.lock()) return view;
+        return item.customView();
+    }
     static std::optional<UIBarButtonSystemItem> systemItem(const UIBarButtonItem& item) { return item._systemItem; }
     static void observe(UIBarItem& item, const std::shared_ptr<void>& owner,
                         std::function<void()> changed) {

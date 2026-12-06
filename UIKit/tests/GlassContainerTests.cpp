@@ -5,6 +5,7 @@
 #include "CABackdropEffectLayer.hpp"
 #include "CAGlassContainerLayer.hpp"
 #include "ForegroundBlurView.hpp"
+#include "PresentationViewAccess.hpp"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkSurface.h"
 #include <cmath>
@@ -170,6 +171,43 @@ void testOverlayPairKeepsSourceInkAboveGlass() {
     ink->setHidden(false);
     moving->layer()->setOpacity(0);
     expect(inkColor(render(root, scale)) == SK_ColorRED, "the source still draws normally when the returning pane fades out");
+
+    Internal::PresentationSourceVisibility visibility(*source);
+    auto single = render(root, scale);
+    expect(inkColor(single) == SK_ColorRED && red(single, 38, 22, scale) == 0,
+           "the isolated source-only pass respects the suppressed source's placement");
+
+    source->layer()->setOpacity(0);
+    moving->setEffect(opaque());
+    moving->layer()->setOpacity(1);
+    single = render(root, scale);
+    expect(red(single, 155, 110, scale) > 240 && red(single, 50, 50, scale) == 0,
+           "the isolated pane-only pass keeps the pane at its frame without drawing a copy at the origin");
+}
+
+void testGlassHostsClippedContent() {
+    const auto root = new_shared<UIView>(NXRect{0, 0, 320, 180});
+    const auto glass = item({50, 30, 220, 110});
+    glass->setClipsToBounds(true);
+    glass->layer()->setCornerRadius(24);
+    root->addSubview(glass);
+    const auto content = new_shared<UIView>(NXRect{200, 30, 60, 50});
+    content->setBackgroundColor(UIColor(255, 0, 0));
+    glass->addSubview(content);
+    constexpr int scale = 3;
+    expect(red(render(root, scale), 277, 85, scale) == 0, "resting glass follows its rounded bounds");
+
+    Internal::GlassInteraction motion;
+    motion.inflation.value = 1;
+    motion.dragX.value = 12;
+    std::static_pointer_cast<CABackdropEffectLayer>(glass->layer())->setGlassInteraction(motion);
+    const auto pixel = [](const SkBitmap& pixels, int x) { return pixels.getColor(x * scale, 85 * scale); };
+    const auto deformed = render(root, scale);
+    expect(pixel(deformed, 277) == SK_ColorRED && pixel(deformed, 302) == SK_ColorBLACK,
+           "controller content moves past the resting edge with the glass and stays inside its deformed clip");
+    glass->setAlpha(.5f);
+    const auto edge = SkColorGetR(pixel(render(root, scale), 277));
+    expect(edge > 115 && edge < 140, "deformed content and material share the same opacity");
 }
 
 void testForegroundRefraction() {
@@ -810,6 +848,7 @@ int main(int argc,char** argv) {
         testForegroundRefraction();
         testForegroundRefractionPreservesDevicePixels();
         testOverlayPairKeepsSourceInkAboveGlass();
+        testGlassHostsClippedContent();
         testContactLightingSpread();
     }
     if (argc < 3) { testBackingScale(); testIsolatedMaterialPair(); testFadingMaterialOverlap(); testCroppedGlassForeground(); testResizedGlassCap(); testBehavior(); testExactMaterialHandoff(); testJoinLightingCoverage(); testSharedJoinLighting(); testPressMaterialResponse(); testSingleItemEquivalence(); testNeckDistanceCoverage(); testPressedMaterialScale(); testSharedNeutralMaterialSizing(); testLargeGroupSamplingBatches(); testIndependentMaterialLanes(); }

@@ -58,6 +58,7 @@ struct BackdropEffectView::InteractionState {
     std::chrono::steady_clock::time_point lastFrame;
     bool ticking = false;
     bool controlManaged = false;
+    bool inputEnabled = true;
     bool manuallyPressed = false;
 };
 
@@ -255,6 +256,18 @@ void Internal::BackdropInteractionAccess::cancelTouch(BackdropEffectView& view) 
     if (view._interaction) view._handleGlassTouch(UITouchPhase::cancelled, view._interaction->touch.lock());
 }
 
+void Internal::BackdropInteractionAccess::setInputEnabled(BackdropEffectView& view, bool enabled) {
+    if (!view._interaction || view._interaction->inputEnabled == enabled) return;
+    auto& state = *view._interaction;
+    state.inputEnabled = enabled;
+    if (!enabled && state.motion.pressed) {
+        state.touch.reset();
+        state.manuallyPressed = false;
+        state.motion.pressed = false;
+        view._wakeInteraction();
+    }
+}
+
 void BackdropEffectView::_setControlManagedInteraction(bool managed) {
     if (!_interaction) _interaction = std::make_unique<InteractionState>();
     _interaction->controlManaged = managed;
@@ -272,13 +285,13 @@ void BackdropEffectView::_setBackdropOpacity(NXFloat opacity) {
     if (material->backdropOpacity() == opacity) return;
     material->setBackdropOpacity(opacity);
     if (opacity > 0) _updateGlassEffect();
-    else _resetInteraction();
+    else if (!_interaction || _interaction->inputEnabled) _resetInteraction();
 }
 
 void BackdropEffectView::_setInteractionPressed(bool pressed) {
     if (!_interaction || !_glassEffect || !_glassEffect->isInteractive()) return;
     auto& state = *_interaction;
-    if (state.manuallyPressed == pressed) return;
+    if ((pressed && !state.inputEnabled) || state.manuallyPressed == pressed) return;
     state.manuallyPressed = pressed;
     if (pressed) {
         state.window = window();
@@ -315,7 +328,7 @@ void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared
     if (!_interaction || !_glassEffect || !_glassEffect->isInteractive() || !touch) return;
     auto& state = *_interaction;
     if (phase == UITouchPhase::began) {
-        if (!state.touch.expired() || isHidden() || alpha() < .01f
+        if (!state.inputEnabled || !state.touch.expired() || isHidden() || alpha() < .01f
             || _backdropEffectLayer()->backdropOpacity() < .01f) return;
         const auto local = touch->locationIn(shared_from_this());
         if (!std::isfinite(local.x) || !std::isfinite(local.y)) return;
@@ -368,7 +381,7 @@ void BackdropEffectView::_advanceInteraction(double seconds) {
     // Removal, reparenting, hiding or disabling anywhere above the effect must
     // never leave a held material or an active frame callback behind.
     if (!_glassEffect || !_glassEffect->isInteractive()
-        || _backdropEffectLayer()->backdropOpacity() < .01f
+        || (state.inputEnabled && _backdropEffectLayer()->backdropOpacity() <= 0)
         || state.window.expired() || window() != state.window.lock()
         || state.parent.lock() != superview().lock()) {
         _resetInteraction();

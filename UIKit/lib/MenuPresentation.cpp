@@ -109,11 +109,7 @@ public:
     }
 
     void draw(SkCanvas* canvas) override {
-        if (const auto container = _container.lock()) {
-            SkAutoCanvasRestore restore(canvas, true);
-            canvas->translate(_origin.x, _origin.y);
-            std::static_pointer_cast<CAGlassContainerLayer>(container->presentationOrSelf())->drawIsolatedMaterialPair(canvas);
-        }
+        if (const auto container = _container.lock()) drawGlassPresentationPair(canvas, *container, _origin);
         if (_buttonInk && _buttonInkOpacity > 0) {
             SkAutoCanvasRestore restore(canvas, true);
             if (!_buttonInkClip.isEmpty()) canvas->clipPath(_buttonInkClip, true);
@@ -1035,13 +1031,7 @@ void MenuPresentation::updateSourceAppearance(NXRect platter, const GlassPresent
     const auto size = foreground->bounds().size;
     const auto sx = size.width / platter.width();
     const auto sy = size.height / platter.height();
-    const NXRect localFrame{(movingFrame.minX() - platter.minX()) * sx, (movingFrame.minY() - platter.minY()) * sy,
-                            movingFrame.width() * sx, movingFrame.height() * sy};
-    foreground->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{
-        .materialFrame = localFrame,
-        .blur = inkBlur,
-        .opacity = inkOpacity,
-    });
+    updateGlassPresentationSource(*foreground, platter, sample, inkBlur);
 
     const auto anchor = _anchor.lock();
     if (!anchor || !_standaloneSource || sx <= 0 || sy <= 0) return;

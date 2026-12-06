@@ -68,15 +68,30 @@ UIColor UIColor::_controlForegroundColor = UIColor([](auto traits) {
     return UIColor(235, 235, 245, traits->accessibilityContrast() == UIAccessibilityContrast::high ? 97 : 77);
 }, "_controlForegroundColor");
 
-// Standard content background
-UIColor UIColor::systemBackground = UIColor([](auto traits){if(traits->userInterfaceStyle()!=UIUserInterfaceStyle::dark)return UIColor(255,255,255);return traits->userInterfaceLevel()==UIUserInterfaceLevel::elevated?UIColor(28,28,30):UIColor(0,0,0);},"systemBackground");
-UIColor UIColor::secondarySystemBackground = UIColor([](auto traits){if(traits->userInterfaceStyle()!=UIUserInterfaceStyle::dark)return UIColor(242,242,242);return traits->userInterfaceLevel()==UIUserInterfaceLevel::elevated?UIColor(44,44,46):UIColor(28,28,30);},"secondarySystemBackground");
-UIColor UIColor::tertiarySystemBackground = UIColorThemed(UIColor(255, 255, 255), UIColor(44, 44, 46), "tertiarySystemBackground");
+namespace {
+UIColor backgroundColor(int depth, bool grouped, const char* name) {
+    return UIColor([depth, grouped](const auto& traits) {
+        const auto high = traits->accessibilityContrast() == UIAccessibilityContrast::high;
+        if (traits->userInterfaceStyle() != UIUserInterfaceStyle::dark) {
+            const bool gray = grouped ? depth != 1 : depth == 1;
+            return gray ? (high ? UIColor(235, 235, 240) : UIColor(242, 242, 247)) : UIColor::white;
+        }
+        // UIKit shares each dark ramp between plain and grouped backgrounds.
+        const int index = depth + (traits->userInterfaceLevel() == UIUserInterfaceLevel::elevated);
+        static constexpr unsigned char normal[][3] = {{0, 0, 0}, {28, 28, 30}, {44, 44, 46}, {58, 58, 60}};
+        static constexpr unsigned char increased[][3] = {{0, 0, 0}, {36, 36, 38}, {54, 54, 56}, {68, 68, 70}};
+        const auto& rgb = high ? increased[index] : normal[index];
+        return UIColor(rgb[0], rgb[1], rgb[2]);
+    }, name);
+}
+}
 
-// Grouped content background
-UIColor UIColor::systemGroupedBackground = UIColorThemed(UIColor(242, 242, 242), UIColor(0, 0, 0), "systemGroupedBackground");
-UIColor UIColor::secondarySystemGroupedBackground = UIColorThemed(UIColor(255, 255, 255), UIColor(28, 28, 30), "secondarySystemGroupedBackground");
-UIColor UIColor::tertiarySystemGroupedBackground = UIColorThemed(UIColor(242, 242, 242), UIColor(44, 44, 46), "tertiarySystemGroupedBackground");
+UIColor UIColor::systemBackground = backgroundColor(0, false, "systemBackground");
+UIColor UIColor::secondarySystemBackground = backgroundColor(1, false, "secondarySystemBackground");
+UIColor UIColor::tertiarySystemBackground = backgroundColor(2, false, "tertiarySystemBackground");
+UIColor UIColor::systemGroupedBackground = backgroundColor(0, true, "systemGroupedBackground");
+UIColor UIColor::secondarySystemGroupedBackground = backgroundColor(1, true, "secondarySystemGroupedBackground");
+UIColor UIColor::tertiarySystemGroupedBackground = backgroundColor(2, true, "tertiarySystemGroupedBackground");
 
 // Separator
 UIColor UIColor::separator = UIColorThemed(UIColor(0x4a3c3c43), UIColor(0x99545458), "separator");

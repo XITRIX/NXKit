@@ -24,9 +24,9 @@ protected:
 private:
     struct Item;
     void collect(const std::shared_ptr<CALayer>& layer, const SkMatrix& parent, float alpha,
-                 std::vector<Item>& items);
-    std::vector<Item> collectItems();
-    std::vector<Item> takeIsolatedPair(std::vector<Item>& items);
+                 std::vector<Item>& items, const CALayer* overlaySource);
+    std::vector<Item> collectItems(const CALayer* overlaySource = nullptr);
+    std::vector<Item> takeIsolatedPair(std::vector<Item>& items, bool allowsSourceOnly = false);
     void drawGroup(SkCanvas* canvas, std::vector<Item>& items, NXFloat spacing);
     std::weak_ptr<CALayer> _pairSource;
     std::weak_ptr<CALayer> _pairMoving;

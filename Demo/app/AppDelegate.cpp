@@ -18,6 +18,7 @@
 #include "GlassAppearanceSettings.hpp"
 #include "DemoPerformanceReplay.hpp"
 #include "../MenuComparison/PortableMenuReference.hpp"
+#include "../PresentationComparison/PortablePresentationReference.hpp"
 
 namespace NXKit {
 
@@ -86,6 +87,16 @@ bool UIApplicationDelegate::applicationDidFinishLaunchingWithOptions(UIApplicati
         .identifier = "NXKit.application.exit",
         .priority = -100,
     }.registerOn(window);
+
+    const auto presentationComparison = std::getenv("NXKIT_PRESENTATION_COMPARISON");
+    if (presentationComparison && std::string_view(presentationComparison) == "1") {
+        const auto dark = std::getenv("NXKIT_PRESENTATION_DARK");
+        window->setOverrideUserInterfaceStyle(dark && std::string_view(dark) == "1"
+            ? UIUserInterfaceStyle::dark : UIUserInterfaceStyle::light);
+        window->setRootViewController(makePresentationComparison());
+        window->makeKeyAndVisible();
+        return true;
+    }
 
     const auto menuComparison = std::getenv("NXKIT_MENU_COMPARISON");
     if (menuComparison && std::string_view(menuComparison) == "1") {
