@@ -96,10 +96,10 @@ float nativeLightingGaussianCoverage(float distance,float sigma) {
 float nativeLightingRingAlpha(float sdf,float shiftedRingSDF,float2 normal) {
     if(nativeRingShadow.w<=0.0 || nativeRingShadow.y<=0.0) return 0.0;
     float inverseRadius=1.0/max(nativeRingShadow.x,.000001);
-    float start=shiftedRingSDF*inverseRadius;
-    float finish=(shiftedRingSDF+nativeRingShadow.y)*inverseRadius;
-    float ring=clamp(nativeLightingErfc(start*.7071067811865476)
-                    -nativeLightingErfc(finish*.7071067811865476),0.0,1.0);
+    float start=shiftedRingSDF*inverseRadius*.7071067811865476;
+    float finish=(shiftedRingSDF+nativeRingShadow.y)*inverseRadius*.7071067811865476;
+    if(finish<=-2.0 || start>=2.0) return 0.0;
+    float ring=clamp(nativeLightingErfc(start)-nativeLightingErfc(finish),0.0,1.0);
     float width=max((abs(normal.x)+abs(normal.y))/max(contentScale,1.0),.0001);
     float coverage=clamp(.5-sdf/width,0.0,1.0);
     return ring*nativeRingShadow.w*mix(1.0,coverage,clamp(nativeRingShadow.z,0.0,1.0));
@@ -120,7 +120,8 @@ float nativeLightingSDFBand(float sdf,float height,float curvature,float2 normal
     float depth=-sdf;
     if(depth< -5.0) return 0.0;
     float t=clamp(depth/height,0.0,1.0);
-    float shape=mix(t<1.0?1.0:0.0,1.0-t,curvature);
+    if(t>=1.0) return 0.0;
+    float shape=mix(1.0,1.0-t,curvature);
     // fwidth(distance) for the supplied unit SDF gradient, in device pixels.
     // Isolated uniform probes cannot use derivatives of a constant test SDF.
     float width=max((abs(normal.x)+abs(normal.y))/max(contentScale,1.0),.0001);
@@ -135,11 +136,6 @@ float nativeLightingSDFDirection(float2 normal,float angle,float spread) {
 }
 float nativeGlassFilterHighlight(float sdf,float2 normal,float localScale) {
     if(nativeFilterHighlight.x<=0.0 || nativeFilterHighlight.z<=0.0) return 0.0;
-    float spread=nativeLightingHeadroom()<=1.0
-        ?nativeFilterHighlightColor.z:nativeFilterHighlight.w;
-    float threshold=cos(clamp(abs(spread),.0001,3.141592654));
-    float cosine=dot(normal,float2(sin(nativeFilterHighlight.y),-cos(nativeFilterHighlight.y)));
-    float2 angular=clamp((float2(cosine,-cosine)-threshold)/max(1.0-threshold,.000001),0.0,1.0);
     float2 localNormal=normal*max(contentScale,1.0)/max(localScale,1.0);
     float band;
     if(nativeFilterOptions.z>.5) {
@@ -153,6 +149,12 @@ float nativeGlassFilterHighlight(float sdf,float2 normal,float localScale) {
         band=nativeLightingSDFBand(sdf+nativeFilterHighlightColor.x,nativeFilterHighlight.z,.75,
             localNormal);
     }
+    if(band<=0.0) return 0.0;
+    float spread=nativeLightingHeadroom()<=1.0
+        ?nativeFilterHighlightColor.z:nativeFilterHighlight.w;
+    float threshold=cos(clamp(abs(spread),.0001,3.141592654));
+    float cosine=dot(normal,float2(sin(nativeFilterHighlight.y),-cos(nativeFilterHighlight.y)));
+    float2 angular=clamp((float2(cosine,-cosine)-threshold)/max(1.0-threshold,.000001),0.0,1.0);
     return nativeLightingBias(band*angular.x,nativeFilterHighlight.x)
           +nativeLightingBias(band*angular.y,nativeFilterHighlight.x);
 }
@@ -236,19 +238,21 @@ half4 nativeGlassExteriorComposite(float sdf,float shiftedShadowSDF,float shifte
         backdrop,shadowBackdrop,bleedBackdrop,localSize,localScale,
         half3(nativeLightingUnpremul(backdrop)),0.0);
 }
+float nativeGlassBleedEdge(float sdf) {
+    if(sdf>nativeLightingAA() || nativeBleedShape.w<=0.0) return 0.0;
+    float span=nativeBleedDistance.y-nativeBleedDistance.x;
+    return abs(span)>.000001 ? clamp((sdf-nativeBleedDistance.x)/span,0.0,1.0)
+        : (sdf<=nativeBleedDistance.x?1.0:0.0);
+}
 half3 nativeGlassBleed(float sdf,half3 body,half4 bleedBackdrop) {
     float3 color=float3(body);
-    if(sdf>nativeLightingAA()) return body;
-    if(nativeBleedShape.w>0) {
+    float edge=nativeGlassBleedEdge(sdf);
+    if(edge>0.0) {
         // AIR glass_background_e_lpf: literal SDF ramp, squared, with a
         // fourth-power post-face luminance response. bleed_darken is a
         // packed luminance affine transform, not a minimum-color blend.
         float luminance=clamp(dot(color,float3(.2125,.7154,.0721)),0.0,1.0);
         float tone=nativeBleedTransfer.w>.5?luminance:1.0-luminance;
-        float span=nativeBleedDistance.y-nativeBleedDistance.x;
-        float edge=abs(span)>.000001
-            ?clamp((sdf-nativeBleedDistance.x)/span,0.0,1.0)
-            :(sdf<=nativeBleedDistance.x?1.0:0.0);
         float gain=tone*tone*edge;gain*=gain;
         float3 bleed=nativeLightingTransfer(nativeLightingUnpremul(bleedBackdrop),
             nativeBleedTransfer.x,nativeBleedTransfer.y,nativeBleedTransfer.z);
@@ -318,18 +322,18 @@ half3 nativeGlassHighlight(float sdf, float2 localNormal, float2 globalNormal, h
     float fill = 0.0;
     float localSDF=nativeHighlightResponse.w>.5?sdf/max(norm,.000001):sdf;
     if (nativeKeyHighlight.z > 0.0) {
-        float primary=nativeLightingSDFBand(localSDF,keyHeight,curvature,normal)
-            *nativeLightingSDFDirection(normal,nativeKeyHighlight.x,keySpread);
-        float diffuse=nativeLightingSDFBand(localSDF,keyHeight*nativeHighlightMatrixOptions.w,1.0,normal)
-            *nativeLightingSDFDirection(normal,nativeKeyHighlight.x,keySpread*nativeHighlightResponse.z);
+        float primary=nativeLightingSDFBand(localSDF,keyHeight,curvature,normal);
+        float diffuse=nativeLightingSDFBand(localSDF,keyHeight*nativeHighlightMatrixOptions.w,1.0,normal);
+        if(primary>0.0) primary*=nativeLightingSDFDirection(normal,nativeKeyHighlight.x,keySpread);
+        if(diffuse>0.0) diffuse*=nativeLightingSDFDirection(normal,nativeKeyHighlight.x,keySpread*nativeHighlightResponse.z);
         key=nativeLightingBias(primary,nativeKeyHighlight.z)
            +nativeLightingBias(diffuse,nativeKeyHighlight.z*nativeHighlightResponse.y);
     }
     if (nativeFillHighlight.z > 0.0) {
-        float primary=nativeLightingSDFBand(localSDF,fillHeight,curvature,normal)
-            *nativeLightingSDFDirection(normal,nativeFillHighlight.x,fillSpread);
-        float diffuse=nativeLightingSDFBand(localSDF,fillHeight*nativeHighlightMatrixOptions.w,1.0,normal)
-            *nativeLightingSDFDirection(normal,nativeFillHighlight.x,fillSpread*nativeHighlightResponse.z);
+        float primary=nativeLightingSDFBand(localSDF,fillHeight,curvature,normal);
+        float diffuse=nativeLightingSDFBand(localSDF,fillHeight*nativeHighlightMatrixOptions.w,1.0,normal);
+        if(primary>0.0) primary*=nativeLightingSDFDirection(normal,nativeFillHighlight.x,fillSpread);
+        if(diffuse>0.0) diffuse*=nativeLightingSDFDirection(normal,nativeFillHighlight.x,fillSpread*nativeHighlightResponse.z);
         fill=nativeLightingBias(primary,nativeFillHighlight.z)
             +nativeLightingBias(diffuse,nativeFillHighlight.z*nativeHighlightResponse.y);
     }
@@ -340,10 +344,12 @@ half3 nativeGlassHighlight(float sdf, float2 localNormal, float2 globalNormal, h
     // after the filter's internal highlight/shadow, so its specular light
     // cannot be darkened again by inputKeyFillHighlightColorBias.
     float3 unlitColor=color;
+    float coverage=key*nativeKeyHighlightColor.a+fill*nativeFillHighlightColor.a;
+    if(coverage==0.0) return half3(nativeLightingClampColor(unlitColor,
+        min(nativeLightingClamp.x,nativeLightingHeadroom()),nativeLightingClamp.y));
     // vibrantColorMatrix transforms its destination; source RGB is ignored.
     // Only the CASDF effect's premultiplied alpha carries key/fill coverage.
     float4 transformed=nativeLightingHighlightMatrix(float4(unlitColor,1.0));
-    float coverage=key*nativeKeyHighlightColor.a+fill*nativeFillHighlightColor.a;
     coverage*=clamp(transformed.a,0.0,1.0);
     color=unlitColor+coverage*(transformed.rgb-unlitColor);
     return half3(nativeLightingClampColor(color,min(nativeLightingClamp.x,nativeLightingHeadroom()),

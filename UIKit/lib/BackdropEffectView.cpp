@@ -5,6 +5,8 @@
 #include "CABackdropEffectLayer.hpp"
 #include "GlassAppearance.hpp"
 #include "LayerCornerGeometry.hpp"
+#include "PreferredZoomTransition.hpp"
+#include "PresentationViewAccess.hpp"
 #include <CADisplayLink.h>
 #include <CATransaction.h>
 #include <UITouch.h>
@@ -18,6 +20,11 @@
 using namespace NXKit;
 
 namespace {
+
+NXPoint sheetCenter(CALayer& layer) {
+    const auto pose = layer.affineTransform();
+    return layer.position() + NXPoint{pose.tX, pose.tY + Internal::PresentationViewAccess::transitionOffsetY(layer)};
+}
 
 // Observe the full touch lifetime without entering the recognizer arena.
 // Descendant controls, ancestor scroll views and app pan gestures retain their
@@ -55,6 +62,8 @@ struct BackdropEffectView::InteractionState {
     std::weak_ptr<UIWindow> window;
     std::weak_ptr<UIView> parent;
     NXPoint origin;
+    NXPoint sheetTravelScale{1, 1};
+    NXPoint sheetCenterAtContact;
     std::chrono::steady_clock::time_point lastFrame;
     bool ticking = false;
     bool controlManaged = false;
@@ -276,8 +285,13 @@ void BackdropEffectView::_setControlManagedInteraction(bool managed) {
 
 void Internal::BackdropInteractionAccess::useMenuPanelInteraction(BackdropEffectView& view, bool trailing) {
     if (!view._interaction) view._interaction = std::make_unique<BackdropEffectView::InteractionState>();
-    view._interaction->motion.menuPanel = true;
+    view._interaction->motion.profile = GlassInteraction::Profile::menu;
     view._interaction->motion.menuHorizontalAnchor = trailing ? 1 : .5f;
+}
+
+void Internal::BackdropInteractionAccess::useSheetInteraction(BackdropEffectView& view) {
+    if (!view._interaction) view._interaction = std::make_unique<BackdropEffectView::InteractionState>();
+    view._interaction->motion.profile = GlassInteraction::Profile::sheet;
 }
 
 void BackdropEffectView::_setBackdropOpacity(NXFloat opacity) {
@@ -296,7 +310,10 @@ void BackdropEffectView::_setInteractionPressed(bool pressed) {
     if (pressed) {
         state.window = window();
         state.parent = superview();
-        if (state.touch.expired()) state.motion.move({bounds().width() * .5f, bounds().height() * .5f}, {});
+        if (state.touch.expired()) {
+            if (state.motion.sheet()) state.sheetCenterAtContact = sheetCenter(*layer());
+            state.motion.begin({bounds().width() * .5f, bounds().height() * .5f});
+        }
     }
     state.motion.pressed = pressed || !state.touch.expired();
     _wakeInteraction();
@@ -311,10 +328,10 @@ void BackdropEffectView::_resetInteraction() {
     _interaction->window.reset();
     _interaction->parent.reset();
     _interaction->manuallyPressed = false;
-    const bool menuPanel = _interaction->motion.menuPanel;
+    const auto profile = _interaction->motion.profile;
     const auto menuHorizontalAnchor = _interaction->motion.menuHorizontalAnchor;
     _interaction->motion = {};
-    _interaction->motion.menuPanel = menuPanel;
+    _interaction->motion.profile = profile;
     _interaction->motion.menuHorizontalAnchor = menuHorizontalAnchor;
     _backdropEffectLayer()->setGlassInteraction(_interaction->motion);
 }
@@ -327,10 +344,27 @@ void BackdropEffectView::interactionDidBecomeUnavailable() {
 void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared_ptr<UITouch>& touch) {
     if (!_interaction || !_glassEffect || !_glassEffect->isInteractive() || !touch) return;
     auto& state = *_interaction;
+    const bool tracksWindowTravel = state.motion.sheet();
+    const auto windowPoint = touch->absoluteLocation();
+    const auto contactInGlass = [&] {
+        if (tracksWindowTravel) {
+            if (const auto hostWindow = window()) {
+                const auto visible = Internal::boundsInView(*this, hostWindow);
+                if (visible.width() > 0 && visible.height() > 0) {
+                    const NXPoint scale{bounds().width() / visible.width(), bounds().height() / visible.height()};
+                    if (phase == UITouchPhase::began) state.sheetTravelScale = scale;
+                    const auto relative = windowPoint - visible.origin;
+                    return bounds().origin + NXPoint{relative.x * scale.x, relative.y * scale.y};
+                }
+            }
+        }
+        return touch->locationIn(shared_from_this());
+    };
     if (phase == UITouchPhase::began) {
         if (!state.inputEnabled || !state.touch.expired() || isHidden() || alpha() < .01f
             || _backdropEffectLayer()->backdropOpacity() < .01f) return;
-        const auto local = touch->locationIn(shared_from_this());
+        state.sheetTravelScale = {1, 1};
+        const auto local = contactInGlass();
         if (!std::isfinite(local.x) || !std::isfinite(local.y)) return;
         // A rounded glass corner outside the material must not light the lens.
         const auto size = bounds().size;
@@ -341,14 +375,21 @@ void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared
         state.touch = touch;
         state.window = window();
         state.parent = superview();
-        state.origin = local;
+        state.origin = tracksWindowTravel ? windowPoint : local;
+        if (tracksWindowTravel) state.sheetCenterAtContact = sheetCenter(*layer());
         state.motion.pressed = true;
-        state.motion.move(local - bounds().origin, {});
+        state.motion.begin(local - bounds().origin);
     } else {
         if (state.touch.lock() != touch) return;
         if (phase == UITouchPhase::moved) {
-            const auto local = touch->locationIn(shared_from_this());
-            state.motion.move(local - bounds().origin, local - state.origin);
+            const auto local = contactInGlass();
+            auto travel = (tracksWindowTravel ? windowPoint : local) - state.origin;
+            if (tracksWindowTravel) {
+                // Measure motion in the scale at touch-down. The sheet can
+                // move and resize under the finger without losing that travel.
+                travel = {travel.x * state.sheetTravelScale.x, travel.y * state.sheetTravelScale.y};
+            }
+            state.motion.move(local - bounds().origin, travel);
         } else {
             state.touch.reset();
             state.motion.pressed = state.manuallyPressed;
@@ -395,6 +436,8 @@ void BackdropEffectView::_advanceInteraction(double seconds) {
         }
     }
     if (state.motion.pressed && state.touch.expired() && !state.manuallyPressed) state.motion.pressed = false;
+    if (state.motion.pressed && state.motion.sheet())
+        state.motion.sheetMovement = sheetCenter(*layer()) - state.sheetCenterAtContact;
     state.motion.advance(seconds, layer()->presentationOrSelf()->bounds().size);
     _backdropEffectLayer()->setGlassInteraction(state.motion);
     if (!state.motion.atRest()) CALayer::requestFramerate(120);

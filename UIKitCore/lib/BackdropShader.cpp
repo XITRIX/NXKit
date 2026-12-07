@@ -141,7 +141,7 @@ std::span<const NXFloat> BackdropShader::uniformValues(const BackdropEffect& eff
     return found == effect._uniforms.end() ? std::span<const NXFloat>() : found->second;
 }
 
-sk_sp<SkImageFilter> BackdropShader::capture(NXFloat scale) {
+sk_sp<SkImageFilter> BackdropShader::capture(NXFloat scale, bool restrictOutput) {
     if (scale >= 1) return nullptr;
     const auto tapCount=static_cast<int>(std::clamp(std::round(.5f/scale),1.f,4.f));
     static const auto runtime = [] {
@@ -183,7 +183,7 @@ sk_sp<SkImageFilter> BackdropShader::capture(NXFloat scale) {
     builder.uniform("captureTaps")=static_cast<float>(tapCount);
     auto downsample=SkImageFilters::MatrixTransform(SkMatrix::Scale(scale,scale),
         SkSamplingOptions(SkFilterMode::kLinear),nullptr);
-    return SkImageFilters::RuntimeShader(builder,2,"captureSource",std::move(downsample));
+    return SkImageFilters::RuntimeShader(builder,2,"captureSource",std::move(downsample),restrictOutput);
 }
 
 bool BackdropShader::canFreezePyramid(SkCanvas* canvas,NXFloat radiusScale) {
@@ -211,7 +211,7 @@ sk_sp<SkImageFilter> BackdropShader::freezePrefix(SkCanvas* canvas,SkRect inputB
         SkSamplingOptions(SkFilterMode::kLinear),imageToFilter,true));
 }
 BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,SkRect domain,NXFloat radiusScale,SkCanvas* canvas,
-    sk_sp<SkImageFilter> prefix,bool omitBaseTile) {
+    sk_sp<SkImageFilter> prefix,bool omitBaseTile,bool shareLevels) {
     BackdropPyramidImage result;
     if(!effect.backdropPyramid())return result;
     const auto& description=*effect.backdropPyramid();
@@ -266,12 +266,14 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
             reach=std::max(reach,std::hypot(t[0],t[1]));
         }
         builder.uniform("pyramidTaps").set(values.data(),values.size());
-        return SkImageFilters::RuntimeShader(builder,reach*.5f,"previous",std::move(input));
+        // A weighted sum cannot create color outside the finite support of
+        // its taps. Trim the shared evaluation halo where it only sees decal.
+        return SkImageFilters::RuntimeShader(builder,reach*.5f,"previous",std::move(input),shareLevels);
     };
     const bool initial=double(description.minimumRadius)*radiusScale*captureScale>=2
         &&!description.initialTaps.empty();
     std::vector<sk_sp<SkImageFilter>> tiles;
-    auto level=capture(captureScale);NXFloat divisor=1,y=1;
+    auto level=capture(captureScale,shareLevels);NXFloat divisor=1,y=1;
     const bool freezeLevels=bool(prefix)&&device;
     if(prefix)level=SkImageFilters::Compose(std::move(level),std::move(prefix));
     SkRect support=SkRect::MakeEmpty();
@@ -290,13 +292,14 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
     NXFloat atlasHeight=height+2;
     for(int i=0;i<=last;++i) {
         const auto w=width/divisor,h=height/divisor;
+        auto levelBounds=SkRect::MakeXYWH(left/divisor,top/divisor,w,h);
+        const auto halo=(reach+1)*(alignment/divisor-1)+2;
+        levelBounds.outset(halo,halo);
         if(freezeLevels) {
             // Freeze each reduction once, with enough halo for every remaining
             // stencil. Sharing a lazy filter DAG alone re-evaluates its prefix
             // for the different bounds requested by each packed atlas tile.
-            auto bounds=SkRect::MakeXYWH(left/divisor,top/divisor,w,h);
-            const auto halo=(reach+1)*(alignment/divisor-1)+2;
-            bounds.outset(halo,halo);
+            auto bounds=levelBounds;
             if(!support.isEmpty())bounds.intersect(support);
             const auto pixels=bounds.roundOut();
             const SkDevice::CreateInfo info(device->imageInfo().makeDimensions(pixels.size()),
@@ -316,7 +319,7 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
                     level=SkImageFilters::Image(frozen->asImage(),SkRect::Make(frozen->subset()),
                         SkRect::Make(pixels),SkSamplingOptions(SkFilterMode::kLinear));
             }
-        }
+        } else if(shareLevels&&i<last) level=NXKit::Internal::shareBackdropPyramidLevel(level,levelBounds);
         const auto x=i==0?1:width+3;
         const auto tileY=i==0?1:y;
         auto tile=SkImageFilters::Crop(SkRect::MakeLTRB(left/divisor,top/divisor,(left+width)/divisor,(top+height)/divisor),level);
@@ -365,7 +368,8 @@ sk_sp<SkImageFilter> BackdropShader::filteredInput(BackdropBlurKernel kernel,
 sk_sp<SkImageFilter> BackdropShader::makeFilter(
     const BackdropEffect& effect, const sk_sp<SkRuntimeEffect>& runtimeEffect,
     NXSize layerSize, NXFloat radius, CALayerCornerCurve curve, NXFloat scale,
-    NXFloat intensity, NXPoint location, SkCanvas* canvas,bool omitBaseTile, NXFloat interactionSpread, bool menuPanel
+    NXFloat intensity, NXPoint location, SkCanvas* canvas,bool omitBaseTile, NXFloat interactionSpread,
+    bool menuPanel, bool sharePyramidLevels, BackdropPyramidCache* pyramidCache
 ) {
     SkRuntimeEffectBuilder builder(runtimeEffect);
     const auto size = SkV2{layerSize.width, layerSize.height};
@@ -429,7 +433,24 @@ sk_sp<SkImageFilter> BackdropShader::makeFilter(
     if(effect.backdropPyramid()) {
         const auto margin=(effect.maximumSampleRadius()+effect.outputOutset()+2)*filterScale;
         const auto domain=SkRect::MakeLTRB(-margin,-margin,size.x*filterScale+margin,size.y*filterScale+margin);
-        const auto pyramid=makePyramid(effect,domain,filterScale,canvas,nullptr,omitBaseTile);
+        const auto& description = *effect.backdropPyramid();
+        BackdropPyramidImage pyramid;
+        if (pyramidCache && !canvas) {
+            const auto& cached = pyramidCache->description;
+            if (!pyramidCache->pyramid.image || pyramidCache->domain != domain ||
+                pyramidCache->radiusScale != filterScale || pyramidCache->captureScale != effect.backdropScale() ||
+                pyramidCache->omitBaseTile != omitBaseTile || pyramidCache->shareLevels != sharePyramidLevels ||
+                cached.maximumRadius != description.maximumRadius || cached.minimumRadius != description.minimumRadius ||
+                cached.taps != description.taps || cached.initialTaps != description.initialTaps) {
+                // Cache only the filter graph. Its input still comes from the
+                // current canvas, including while the sheet moves or stretches.
+                *pyramidCache = {makePyramid(effect,domain,filterScale,nullptr,nullptr,omitBaseTile,sharePyramidLevels),
+                    domain,filterScale,effect.backdropScale(),description,omitBaseTile,sharePyramidLevels};
+            }
+            pyramid = pyramidCache->pyramid;
+        } else {
+            pyramid = makePyramid(effect,domain,filterScale,canvas,nullptr,omitBaseTile,sharePyramidLevels);
+        }
         if(findUniform(*runtimeEffect,"backdropPyramidRect"))builder.uniform("backdropPyramidRect").set(pyramid.rect.data(),4);
         if(findUniform(*runtimeEffect,"backdropPyramidInfo"))builder.uniform("backdropPyramidInfo").set(pyramid.info.data(),4);
         std::vector<std::string_view> names{effect.backdropShaderName()};
@@ -442,7 +463,8 @@ sk_sp<SkImageFilter> BackdropShader::makeFilter(
         for(const auto& [name,kernel]:effect.backdropInputKernels()) {
             names.push_back(name);images.push_back(filteredInput(kernel,filterScale,filterScale,effect.backdropScale(),captured));
         }
-        return finish(SkImageFilters::RuntimeShader(builder,std::max(pyramid.sampleReach,effect.maximumSampleRadius()*filterScale),names.data(),images.data(),static_cast<int>(names.size())));
+        const auto reach=std::max(pyramid.sampleReach,effect.maximumSampleRadius()*filterScale);
+        return finish(SkImageFilters::RuntimeShader(builder,reach,names.data(),images.data(),static_cast<int>(names.size())));
 
     }
     if(findUniform(*runtimeEffect,"backdropPyramidRect"))builder.uniform("backdropPyramidRect")=SkV4{0,0,0,0};

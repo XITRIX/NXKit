@@ -385,8 +385,10 @@ void lists() {
   view->registerClass([] { return new_shared<UICollectionViewListCell>(); },
                       "List");
   using Source = UICollectionViewDiffableDataSource<int, int>;
-  auto source = std::make_shared<Source>(view, [](auto collection, auto path,
+  int cellRequests = 0;
+  auto source = std::make_shared<Source>(view, [&cellRequests](auto collection, auto path,
                                                   const int &id) {
+    ++cellRequests;
     auto cell = std::dynamic_pointer_cast<UICollectionViewListCell>(
         collection->dequeueReusableCellWithReuseIdentifier("List", path));
     auto config = cell->defaultContentConfiguration();
@@ -423,6 +425,12 @@ void lists() {
              a->frame.maxY() == b->frame.minY(),
          "list rows use live margins and adjacent self-sized frames");
   auto height = a->frame.height();
+  const auto requestsBeforeExpansion = cellRequests;
+  view->setFrame({0, 0, 402, 700});
+  view->layoutIfNeeded();
+  const auto expanded = layout->layoutAttributesForItemAtIndexPath({0, 0});
+  expect(cellRequests == requestsBeforeExpansion && a && expanded && expanded->frame == a->frame,
+         "a taller viewport keeps the same measured list rows");
   view->setFrame({0, 0, 220, 400});
   view->layoutIfNeeded();
   a = layout->layoutAttributesForItemAtIndexPath({0, 0});
@@ -434,6 +442,24 @@ void lists() {
     headers += !attr.representedElementKind.empty();
   expect(headers == 2,
          "each configured section emits its supplementary header");
+
+  auto responsive = std::make_shared<UICollectionViewCompositionalLayout>(
+      [c](int, const NSCollectionLayoutEnvironment& environment) {
+        const auto plain = UICollectionLayoutListConfiguration(
+            UICollectionLayoutListConfiguration::Appearance::plain);
+        return NSCollectionLayoutSection::list(
+            environment.effectiveContentSize().height > 500 ? plain : c, environment);
+      });
+  view->setCollectionViewLayout(responsive);
+  view->layoutIfNeeded();
+  const auto shortRow = responsive->layoutAttributesForItemAtIndexPath({0, 0});
+  expect(shortRow && shortRow->frame.minX() == 16,
+         "custom section provider sees the smaller viewport");
+  view->setFrame({0, 0, 220, 700});
+  view->layoutIfNeeded();
+  const auto tallRow = responsive->layoutAttributesForItemAtIndexPath({0, 0});
+  expect(tallRow && tallRow->frame.minX() == 0,
+         "custom section provider sees a height-only viewport change");
   view->selectItemAtIndexPath({0, 0});
   Source::Snapshot reordered;
   reordered.appendSections({0});

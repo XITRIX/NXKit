@@ -705,7 +705,7 @@ void CAGlassContainerLayer::drawGroup(SkCanvas* canvas, std::vector<Item>& items
             }
             else if (u.name == "interactionIntensity") values.push_back(item.layer->_interaction->glow());
             else if (u.name == "interactionSpread") values.push_back(item.layer->_interaction->lightSpread.value);
-            else if (u.name == "interactionPanel") values.push_back(item.layer->_interaction->menuPanel ? 1.f : 0.f);
+            else if (u.name == "interactionPanel") values.push_back(item.layer->_interaction->menuPanel() ? 1.f : 0.f);
             else if (u.name == "interactionLocation") {
                 const auto location = item.layer->localGlassContact(item.frame);
                 values.insert(values.end(), {location.x, location.y});

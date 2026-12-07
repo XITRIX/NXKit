@@ -41,10 +41,12 @@ public:
       : _provider(std::move(provider)) {}
   static std::shared_ptr<UICollectionViewCompositionalLayout>
   list(const UICollectionLayoutListConfiguration &configuration) {
-    return std::make_shared<UICollectionViewCompositionalLayout>(
+    auto layout = std::make_shared<UICollectionViewCompositionalLayout>(
         [configuration](int, const auto &env) {
           return NSCollectionLayoutSection::list(configuration, env);
         });
+    layout->_heightDependent = false;
+    return layout;
   }
   void prepareLayout() override;
   NXSize collectionViewContentSize() const override { return _size; }
@@ -55,9 +57,15 @@ public:
   void configureCell(const std::shared_ptr<UICollectionViewCell> &,
                      IndexPath) override;
 
+protected:
+  virtual UICollectionViewLayoutAttributes fittingAttributesForItem(
+      UICollectionView& collection, IndexPath path, NXFloat width);
+
 private:
   bool fitsViewportWidth() const override { return true; }
+  bool invalidatesOnViewportHeightChange() const override { return _heightDependent; }
   bool enablesDefaultVerticalBounce() const override { return true; }
+  bool _heightDependent = true;
   SectionProvider _provider;
   NXSize _size;
   std::vector<UICollectionViewLayoutAttributes> _attributes;

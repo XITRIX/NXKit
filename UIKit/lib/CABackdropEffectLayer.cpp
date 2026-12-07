@@ -85,13 +85,17 @@ CABackdropEffectLayer::CABackdropEffectLayer(CABackdropEffectLayer* layer):
     _variableBlur(layer->_variableBlur),
     _runtimeEffect(layer->_runtimeEffect),
     _cachedImageFilter(layer->_cachedImageFilter),
+    _pyramidCache(layer->_pyramidCache),
     _cachedFilterSize(layer->_cachedFilterSize),
     _cachedFilterCornerRadius(layer->_cachedFilterCornerRadius),
     _cachedFilterCornerCurve(layer->_cachedFilterCornerCurve),
     _cachedFilterContentsScale(layer->_cachedFilterContentsScale),
     _hasCachedFilterState(layer->_hasCachedFilterState),
+    _cachedGlassShadowOpacity(layer->_cachedGlassShadowOpacity),
+    _cachedGlassHasExplicitShadow(layer->_cachedGlassHasExplicitShadow),
     _cachedInteractionGlow(layer->_cachedInteractionGlow),
     _cachedInteractionSpread(layer->_cachedInteractionSpread),
+    _cachedInteractionMenuPanel(layer->_cachedInteractionMenuPanel),
     _cachedInteractionLocation(layer->_cachedInteractionLocation),
     _interaction(layer->_interaction),
     _surfaceTransition(layer->_surfaceTransition),
@@ -236,12 +240,13 @@ NXAffineTransform CABackdropEffectLayer::renderingTransform() const {
 
 void CABackdropEffectLayer::setGlassInteraction(const Internal::GlassInteraction& interaction) {
     const bool lightingChanged = _interaction->glow() != interaction.glow()
-        || _interaction->menuPanel != interaction.menuPanel
+        || _interaction->menuPanel() != interaction.menuPanel()
         || (interaction.glow() > 0 && (_interaction->location != interaction.location
             || _interaction->lightSpread.value != interaction.lightSpread.value));
     const bool transformChanged = _interaction->transform(bounds().size) != interaction.transform(bounds().size);
     *_interaction = interaction;
-    if (lightingChanged) invalidateImageFilterCache();
+    // Lighting values are part of the composed filter's cache key. The
+    // material and reduction graph remain valid across touch frames.
     if (lightingChanged || transformChanged) setNeedsDisplay();
 }
 
@@ -338,6 +343,7 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
         && _cachedGlassHasExplicitShadow == shadowColor().has_value()
         && _cachedInteractionGlow == _interaction->glow()
         && _cachedInteractionSpread == spread
+        && _cachedInteractionMenuPanel == _interaction->menuPanel()
         && _cachedInteractionLocation == localInteraction)
     {
         return _cachedImageFilter;
@@ -364,10 +370,13 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
     // Native radiusLOD starts at level one when its prefiltered initial
     // reduction is active, including its nominally sharp sample. Generic
     // backdrop programs retain the complete atlas by default.
+    const bool sheet = _interaction->sheet();
+    if (sheet && !framePyramid && !_pyramidCache)
+        _pyramidCache = std::make_shared<Internal::BackdropPyramidCache>();
     auto imageFilter = _variableBlur ? Internal::progressiveBlurFilter(*_variableBlur,layerSize,layerContentsScale) : Internal::BackdropShader::makeFilter(
         effect, _runtimeEffect, layerSize, layerCornerRadius, cornerCurve(),
         layerContentsScale, _interaction->glow(), localInteraction, canvas, _glassMaterial.has_value(), spread,
-        _interaction->menuPanel
+        _interaction->menuPanel(), sheet, sheet ? _pyramidCache.get() : nullptr
     );
     if (!imageFilter) {
         invalidateImageFilterCache();
@@ -387,6 +396,7 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
     _cachedGlassHasExplicitShadow = shadowColor().has_value();
     _cachedInteractionGlow = _interaction->glow();
     _cachedInteractionSpread = spread;
+    _cachedInteractionMenuPanel = _interaction->menuPanel();
     _cachedInteractionLocation = localInteraction;
     _hasCachedFilterState = true;
     return _cachedImageFilter;
@@ -505,12 +515,16 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
     // exterior materials replace pixels with kSrc; limit that replacement to
     // their declared output before bounding the sharp backdrop input.
     if (nativeExterior) context->clipRect(filterRect);
-    SkCanvas::SaveLayerRec effectLayer(
-        &filterRect,
-        &effectPaint,
-        SkCanvas::kInitWithPrevious_SaveLayerFlag
-    );
-    context->saveLayer(effectLayer);
+    if(nativeMaterial&&_interaction->sheet()) {
+        // The sheet has no content of its own to filter. Use the existing
+        // device as the input and retain the rounded destination clip.
+        const auto filter=effectPaint.refImageFilter();
+        effectPaint.setImageFilter(nullptr);
+        context->saveLayer(SkCanvas::SaveLayerRec(&filterRect,&effectPaint,filter.get(),0));
+    } else {
+        context->saveLayer(SkCanvas::SaveLayerRec(&filterRect,&effectPaint,
+            SkCanvas::kInitWithPrevious_SaveLayerFlag));
+    }
     context->restore();
     context->restore();
 

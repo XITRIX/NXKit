@@ -169,6 +169,7 @@ public:
     glassEffect.setInteractive(true);
     _glass = new_shared<BackdropEffectView>(glassEffect);
     _glass->setClipsToBounds(true);
+    BackdropInteractionAccess::useSheetInteraction(*_glass);
     BackdropInteractionAccess::setControlManaged(*_glass, true);
     // Adaptation can replace a popover while its content is still mounted.
     // In that case the glass takes the content's existing position in z-order.
@@ -377,8 +378,7 @@ private:
   void updateGlassInput() {
     const auto target = presentedViewController();
     if (_glass) BackdropInteractionAccess::setInputEnabled(*_glass,
-        target && !target->isBeingDismissed() && _isFloatingDetent &&
-        _dragSource != DragSource::card && !_detentSettle);
+        target && !target->isBeingDismissed() && _isFloatingDetent && !_detentSettle);
   }
 
   void prepareForAnimatedDetentChanges() override {

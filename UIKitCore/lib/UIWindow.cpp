@@ -505,7 +505,11 @@ void UIWindow::updateTraitsFromPlatform() {
     // cutouts, or a resized keyboard). Poll before the trait fast path.
     setSafeAreaInsets(context->deviceSafeAreaInsets());
     const auto [horizontal, vertical] = context->getSizeClasses();
-    const auto style = context->getThemeMode();
+    // Compare the effective appearance. Polling the system style while an
+    // override is active would re-deliver traits and repaint text every frame.
+    const auto appearanceOverride = overrideUserInterfaceStyle();
+    const auto style = appearanceOverride == UIUserInterfaceStyle::unspecified
+        ? context->getThemeMode() : appearanceOverride;
     const auto contrast = context->getAccessibilityContrast();
     const auto glassTintAmount = UIApplication::shared
         ? UIApplication::shared->glassTintAmount() : UITraitCollection::defaultGlassTintAmount;

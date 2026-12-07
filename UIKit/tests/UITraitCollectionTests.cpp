@@ -144,6 +144,22 @@ void testInheritance(const std::shared_ptr<Context>& ctx) {
     ctx->scale=3;ctx->style=UIUserInterfaceStyle::dark;SizeClassTestHarness::refresh(window);
     expect(classes(controller->traitCollection())==wide && controller->traitCollection()->displayScale()==3
         && controller->traitCollection()->userInterfaceStyle()==UIUserInterfaceStyle::dark,"density/theme updates preserve size classes");
+    window->setOverrideUserInterfaceStyle(UIUserInterfaceStyle::light);
+    const auto overriddenTraits = window->traitCollection();
+    const auto overrideNotifications = controller->notifications;
+    for (int i=0;i<3;++i) SizeClassTestHarness::refresh(window);
+    expect(window->traitCollection()==overriddenTraits && controller->notifications==overrideNotifications,
+        "polling the opposite system appearance does not invalidate a window override each frame");
+    ctx->scale=2;
+    SizeClassTestHarness::refresh(window);
+    expect(controller->traitCollection()->displayScale()==2
+        && controller->traitCollection()->userInterfaceStyle()==UIUserInterfaceStyle::light,
+        "a fixed window appearance still receives display changes");
+    ctx->scale=3;
+    window->setOverrideUserInterfaceStyle(UIUserInterfaceStyle::unspecified);
+    SizeClassTestHarness::refresh(window);
+    expect(controller->traitCollection()->userInterfaceStyle()==UIUserInterfaceStyle::dark,
+        "removing the window override restores the current system appearance");
     auto replacement=new_shared<ProbeController>();window->setRootViewController(replacement);window->makeKeyAndVisible();
     expect(replacement->atLoad==wide && replacement->leafAtLoad==wide,"replacement roots inherit existing window traits before loading");
     // Change hierarchy from a callback. Removed nodes must not receive a stale

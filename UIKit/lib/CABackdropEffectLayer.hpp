@@ -15,6 +15,7 @@ class SkRuntimeEffect;
 class SkImageFilter;
 
 namespace NXKit {
+namespace Internal { struct BackdropPyramidCache; }
 
 class CABackdropEffectLayer final: public CALayer {
 public:
@@ -83,6 +84,7 @@ private:
     std::optional<UIBlurEffect> _variableBlur;
     sk_sp<SkRuntimeEffect> _runtimeEffect;
     sk_sp<SkImageFilter> _cachedImageFilter;
+    std::shared_ptr<Internal::BackdropPyramidCache> _pyramidCache;
     NXSize _cachedFilterSize;
     NXFloat _cachedFilterCornerRadius = 0;
     CALayerCornerCurve _cachedFilterCornerCurve = CALayerCornerCurve::continuous;
@@ -92,6 +94,7 @@ private:
     bool _cachedGlassHasExplicitShadow = false;
     NXFloat _cachedInteractionGlow = 0;
     NXFloat _cachedInteractionSpread = 0;
+    bool _cachedInteractionMenuPanel = false;
     NXPoint _cachedInteractionLocation;
     // Shared by model and presentation copies, so concurrent app animations
     // continue to receive the live touch feedback.

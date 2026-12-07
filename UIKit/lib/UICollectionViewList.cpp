@@ -337,12 +337,12 @@ void UICollectionViewCompositionalLayout::prepareLayout() {
       y += headerHeight;
     }
     for (int item = 0; item < view->numberOfItemsInSection(section); ++item) {
-      auto attributes = view->preferredLayoutAttributesForItemAtIndexPath(
-          {item, section}, {fittingWidth, 44});
+      const IndexPath path{item, section};
+      auto attributes = fittingAttributesForItem(*view, path, fittingWidth);
       attributes.frame.origin = {left, y};
       attributes.frame.size.width = rowWidth;
-      _attributes.push_back(attributes);
       y += attributes.frame.height();
+      _attributes.push_back(std::move(attributes));
     }
     if (grouped && section == view->numberOfSections() - 1)
       y += 20;
@@ -350,6 +350,10 @@ void UICollectionViewCompositionalLayout::prepareLayout() {
       y += 10;
   }
   _size = {width, y};
+}
+UICollectionViewLayoutAttributes UICollectionViewCompositionalLayout::fittingAttributesForItem(
+    UICollectionView& collection, IndexPath path, NXFloat width) {
+  return collection.preferredLayoutAttributesForItemAtIndexPath(path, {width, 44});
 }
 void UICollectionViewCompositionalLayout::configureCell(
     const std::shared_ptr<UICollectionViewCell> &cell, IndexPath path) {

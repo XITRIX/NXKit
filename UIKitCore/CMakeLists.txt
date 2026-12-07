@@ -46,6 +46,7 @@ add_library(UIKitCore
         lib/platforms/SkiaCtx.cpp
         lib/Application.cpp
         lib/BackdropEffect.cpp
+        lib/BackdropPyramidLevel.cpp
         lib/BackdropShader.cpp
         lib/BackdropShader.hpp
         lib/BackdropSampling.hpp
@@ -169,6 +170,10 @@ add_library(UIKitCore
 )
 
 add_library(Xitrix::UIKitCore ALIAS UIKitCore)
+
+# This adapter subclasses a type from Skia's RTTI-free private filter ABI.
+set_source_files_properties(lib/BackdropPyramidLevel.cpp PROPERTIES COMPILE_OPTIONS
+        "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-fno-rtti>")
 
 target_include_directories(UIKitCore PUBLIC include PRIVATE lib)
 

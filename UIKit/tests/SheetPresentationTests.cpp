@@ -436,6 +436,22 @@ int main() {
   expect(glass->superview().lock() == window && contents->superview().lock() == glass &&
              close(contents->bounds().height(), mediumHeight),
          "dismissing the cover restores the glass and its content in the original detent");
+
+  const auto glassFrame = Internal::boundsInView(*glass, window);
+  const NXKit::NXPoint topContact{glassFrame.midX(), glassFrame.minY() + 8};
+  const auto bodyPull = new_shared<UITouch>(15027, topContact, timestamp);
+  UIGestureRecognizerTestHarness::send(window, bodyPull, UITouchPhase::began, topContact, timestamp);
+  for (const NXFloat distance : {12, 45, 130})
+    UIGestureRecognizerTestHarness::send(window, bodyPull, UITouchPhase::moved,
+        topContact + NXKit::NXPoint{0, -distance}, timestamp);
+  std::this_thread::sleep_for(std::chrono::milliseconds(42));
+  DispatchQueueTestHarness::drain();
+  const auto flex = glass->interactionTransform();
+  expect(contents->bounds().height() > mediumHeight && contents->bounds().height() < largeHeight &&
+             flex.m22 - flex.m11 > .006f,
+         "a direct body pan stretches the moving glass while it expands the medium detent");
+  UIGestureRecognizerTestHarness::send(window, bodyPull, UITouchPhase::cancelled,
+      topContact + NXKit::NXPoint{0, -130}, timestamp);
   materialCard->dismiss(false);
 
   const auto scrollingCard = new_shared<UIViewController>();
@@ -483,7 +499,8 @@ int main() {
   expect(expandedHeight > mediumHeight && expandedHeight < largeHeight &&
              close(scrollingCardContent->contentOffset().y, 0) &&
              expansion->hasBeenCancelledByAGestureRecognizer() &&
-             expandingGlass && expandingGlass->interactionTransform().m11 > 1.001f,
+             expandingGlass && expandingGlass->interactionTransform().m22 > 1.001f &&
+             expandingGlass->interactionTransform().m22 > expandingGlass->interactionTransform().m11,
          "the same scroll touch keeps pressing the glass as its travel resizes the sheet");
 
   const auto almostLarge = 80 + (largeHeight - expandedHeight - 4) * expandingGlass->transform().m22;
@@ -493,7 +510,7 @@ int main() {
   const auto opacityNearLarge = backdropOpacity(expandingGlass->layer());
   expect(close(scrollingCardContent->bounds().height(), largeHeight - 4) &&
              opacityNearLarge > 0 && opacityNearLarge < .01f &&
-             expandingGlass->interactionTransform().m11 > 1.001f,
+             expandingGlass->interactionTransform().m22 > expandingGlass->interactionTransform().m11,
          "the live contact continues even when the remaining glass backdrop is almost transparent");
   moveExpansion(UITouchPhase::moved, almostLarge + 40);
   expect(close(scrollingCardContent->bounds().height(), largeHeight) &&

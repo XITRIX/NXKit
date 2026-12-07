@@ -17,6 +17,7 @@ public:
         view._setControlManagedInteraction(managed);
     }
     static void useMenuPanelInteraction(BackdropEffectView& view, bool trailing);
+    static void useSheetInteraction(BackdropEffectView& view);
     static void handleTouch(BackdropEffectView& view, UITouchPhase phase,
                             const std::shared_ptr<UITouch>& touch) {
         view._handleGlassTouch(phase, touch);

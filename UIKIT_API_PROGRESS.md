@@ -1548,3 +1548,32 @@ material renders at its actual position when either end of the morph has
 only one visible member. A popover from navigation glass keeps its
 material when the animation hands off to the live view. A specified
 popover background color is preserved.
+
+Floating sheet flex uses the automatic UIKit parameters recovered on iOS
+27.3. The full-width profile uses a four-point lift, 24,000-point stretch
+divisor, 0.36-second response, and 0.60 damping. In-bounds travel has
+one-quarter weight. Panel acceleration uses the measured 10-point scale
+amplitude and 10,000 normalization, with a portable estimator from live
+sheet geometry. The sheet retains the passive glass contact during its
+own body pan and during embedded scroll handoff. Reaching opaque large
+releases the spring without interrupting the pan. This is a private
+presentation behavior change. Public sheet APIs retain Partial status.
+
+Width-driven vertical collection lists retain row measurements across
+height-only viewport changes and recalculate visible elements for the new
+viewport. Custom section providers still receive new height values. Changes
+to fitting width, margins, or list data continue to invalidate layout. The
+list regression checks height reuse, width-dependent text wrapping, and
+height-dependent custom section configuration.
+
+Floating sheet materials share blur-pyramid levels at stable per-frame
+evaluation bounds and use the current device as the filter input. The
+sheet keeps its existing content scale, optical profile and interactive
+motion. The raster comparison covers rounded clips, a fractional resting
+transform, and an anisotropic transform with contact lighting.
+
+Floating sheet touch updates reuse the deferred blur graph while reading
+the live backdrop. The capture and reduction passes bound their output
+by their transparent input and filter footprint. Window appearance
+overrides compare the effective style and preserve platform density and
+size classes when the override is applied or cleared.

@@ -51,27 +51,44 @@ struct GlassSpring {
 };
 
 struct GlassInteraction {
+    enum class Profile { control, menu, sheet };
+
     bool pressed = false;
     GlassSpring inflation;
     GlassSpring dragX;
     GlassSpring dragY;
     GlassSpring stretchX;
     GlassSpring stretchY;
+    GlassSpring sheetMotionX;
+    GlassSpring sheetMotionY;
     NXPoint dragTarget;
     NXPoint displacement;
     NXPoint location;
+    NXPoint contactOrigin;
+    NXPoint sheetMovement;
     NXSize interactionSize = {52, 52};
     double glowProgress = 0;
     GlassSpring lightSpread;
-    bool menuPanel = false;
+    Profile profile = Profile::control;
     NXFloat menuHorizontalAnchor = .5f;
+
+    bool menuPanel() const { return profile == Profile::menu; }
+    bool sheet() const { return profile == Profile::sheet; }
+
+    void begin(NXPoint point) {
+        contactOrigin = point;
+        sheetMovement = {};
+        sheetMotionX = {};
+        sheetMotionY = {};
+        move(point, {});
+    }
 
     void move(NXPoint point, NXPoint delta) {
         if (!std::isfinite(point.x) || !std::isfinite(point.y)
             || !std::isfinite(delta.x) || !std::isfinite(delta.y)) return;
         location = point;
         displacement = delta;
-        updateDragTarget();
+        if (!sheet()) updateDragTarget();
     }
 
     static bool validSize(NXSize size) {
@@ -93,11 +110,11 @@ struct GlassInteraction {
         return pressed ? std::clamp((static_cast<double>(displacement.magnitude()) - 4) / 42, 0.0, 1.0) : 0;
     }
 
-    double inflationTarget() const { return pressed && !menuPanel ? 1 : 0; }
+    double inflationTarget() const { return pressed && !menuPanel() ? 1 : 0; }
 
     void updateDragTarget() {
         if (!validSize(interactionSize)) { dragTarget = {}; return; }
-        if (menuPanel) {
+        if (menuPanel()) {
             // Inside the pane, motion is nearly stationary. Beyond either
             // edge, the direction of the pull follows how far the finger has
             // travelled past the resting outline.
@@ -124,6 +141,13 @@ struct GlassInteraction {
     void advance(double dt, NXSize size) {
         if (!std::isfinite(dt) || dt <= 0) return;
         interactionSize = size;
+        if (sheet()) advanceSheet(dt, size);
+        else advanceControlOrMenu(dt, size);
+        glowProgress = std::clamp(glowProgress + (pressed ? dt / 0.150 : -dt / 0.060), 0.0, 1.0);
+        lightSpread.advance(spreadTarget(), dt, .20, 0);
+    }
+
+    void advanceControlOrMenu(double dt, NXSize size) {
         updateDragTarget();
         const double weight = validSize(size) && usesLargeResponse(size)
             ? sizeWeight(std::max(size.width, size.height)) : 0;
@@ -141,8 +165,55 @@ struct GlassInteraction {
         // presentation values and their velocities survive the new target.
         stretchX.advance(pressed ? std::abs(dragTarget.x) : 0, dt, dragDuration, pressed ? .375 : releaseBounce);
         stretchY.advance(pressed ? std::abs(dragTarget.y) : 0, dt, dragDuration, pressed ? .375 : releaseBounce);
-        glowProgress = std::clamp(glowProgress + (pressed ? dt / 0.150 : -dt / 0.060), 0.0, 1.0);
-        lightSpread.advance(spreadTarget(), dt, .20, 0);
+    }
+
+    void advanceSheet(double dt, NXSize size) {
+        const bool large = validSize(size) && usesLargeResponse(size);
+        const double weight = large ? sizeWeight(std::min(size.width, size.height)) : 0;
+        const double response = std::lerp(.40, .36, weight);
+        const double bounce = 1 - std::lerp(.375, .60, weight);
+        inflation.advance(inflationTarget(), dt, response, bounce);
+
+        if (pressed && validSize(size)) {
+            // The sheet flex path counts in-bounds travel at one-quarter
+            // strength. Travel beyond the resting outline counts in full.
+            const double scaleDistance = large ? std::lerp(6000.0, 24000.0, weight) : 2000.0;
+            const auto flex = [scaleDistance](double delta, double start, double length) {
+                start = std::clamp(start, 0.0, length);
+                const double inside = std::abs(std::clamp(start + delta, 0.0, length) - start);
+                return (std::abs(delta) - .75 * inside) / scaleDistance;
+            };
+            const double pullX = flex(displacement.x, contactOrigin.x, size.width);
+            const double pullY = flex(displacement.y, contactOrigin.y, size.height);
+
+            // Track acceleration of the panel itself. An in-place finger drag
+            // stretches the glass without adding motion from a detent change.
+            constexpr double movementNormalization = 10000;
+            constexpr double movementScalePoints = 10;
+            const double omega = 2 * std::numbers::pi / response;
+            const auto movement = [&](GlassSpring& travel, double delta) {
+                travel.advance(delta, dt, response, 0);
+                const double acceleration = 2 * omega * travel.velocity - omega * omega * (delta - travel.value);
+                return std::clamp(acceleration / movementNormalization, -1.0, 1.0);
+            };
+            const double movementX = movement(sheetMotionX, sheetMovement.x);
+            const double movementY = movement(sheetMotionY, sheetMovement.y);
+            const double scaleX = std::min(movementScalePoints / size.width, .10);
+            const double scaleY = std::min(movementScalePoints / size.height, .10);
+            stretchX = {pullX - pullY + scaleX * (movementX - movementY)};
+            stretchY = {pullY - pullX + scaleY * (movementY - movementX)};
+            const auto drift = [](double pull, double length, double delta, double movement, double velocity) {
+                return std::copysign(pull * length, delta) - .5 * length * movement * std::copysign(1, velocity);
+            };
+            dragTarget = {static_cast<NXFloat>(drift(pullX, size.width, displacement.x, scaleX * movementX, sheetMotionX.velocity)),
+                          static_cast<NXFloat>(drift(pullY, size.height, displacement.y, scaleY * movementY, sheetMotionY.velocity))};
+        } else {
+            dragTarget = {};
+            stretchX.advance(0, dt, response, bounce);
+            stretchY.advance(0, dt, response, bounce);
+        }
+        dragX.advance(dragTarget.x, dt, response, bounce);
+        dragY.advance(dragTarget.y, dt, response, bounce);
     }
 
     void advance(double dt) { advance(dt, interactionSize); }
@@ -164,11 +235,15 @@ struct GlassInteraction {
     }
 
     bool atRest() const {
+        const bool stretchAtRest = (pressed && sheet()) ||
+            (stretchX.atRest(pressed ? std::abs(dragTarget.x) : 0)
+             && stretchY.atRest(pressed ? std::abs(dragTarget.y) : 0));
+        const bool movementAtRest = !pressed || !sheet() || !validSize(interactionSize) ||
+            (sheetMotionX.atRest(sheetMovement.x) && sheetMotionY.atRest(sheetMovement.y));
         return inflation.atRest(inflationTarget())
             && dragX.atRest(pressed ? dragTarget.x : 0)
             && dragY.atRest(pressed ? dragTarget.y : 0)
-            && stretchX.atRest(pressed ? std::abs(dragTarget.x) : 0)
-            && stretchY.atRest(pressed ? std::abs(dragTarget.y) : 0)
+            && stretchAtRest && movementAtRest
             && lightSpread.atRest(spreadTarget())
             && glowProgress == (pressed ? 1 : 0);
     }
@@ -179,17 +254,23 @@ struct GlassInteraction {
         const double growth = usesLargeResponse(size)
             ? std::lerp(16.0, 4.0, sizeWeight(std::min(size.width, size.height))) : 16;
         const double pressScale = 1 + growth / std::max(16.0, dimension) * inflation.value;
+        if (sheet()) {
+            const double sx = std::clamp(pressScale + stretchX.value, .90, 1.10);
+            const double sy = std::clamp(pressScale + stretchY.value, .90, 1.10);
+            return NXAffineTransform(sx, 0, 0, sy, size.width * .5 * (1 - sx) + dragX.value,
+                size.height * .5 * (1 - sy) + dragY.value);
+        }
         // Equal and opposite stretch preserves the mean inflation. A menu
         // can pin its trailing edge and applies its pull in screen points.
         const double pullStretch = stretchX.value / size.width - stretchY.value / size.height;
-        const double stretch = std::clamp(pullStretch * (menuPanel ? 2.0 / 3.0 : 1), -.45, .45);
+        const double stretch = std::clamp(pullStretch * (menuPanel() ? 2.0 / 3.0 : 1), -.45, .45);
         const double sx = pressScale + stretch;
         const double sy = pressScale - stretch;
-        const auto anchorX = menuPanel ? menuHorizontalAnchor : .5;
+        const auto anchorX = menuPanel() ? menuHorizontalAnchor : .5;
         return NXAffineTransform(
             sx, 0, 0, sy,
-            size.width * anchorX * (1 - sx) + (menuPanel ? 1 : sx) * dragX.value,
-            size.height * .5 * (1 - sy) + (menuPanel ? 1 : sy) * dragY.value
+            size.width * anchorX * (1 - sx) + (menuPanel() ? 1 : sx) * dragX.value,
+            size.height * .5 * (1 - sy) + (menuPanel() ? 1 : sy) * dragY.value
         );
     }
 };

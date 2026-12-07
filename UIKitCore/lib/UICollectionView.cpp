@@ -492,9 +492,13 @@ void UICollectionView::layoutSubviews() {
     _backgroundView->setFrame(bounds());
   const auto adjusted = adjustedContentInset();
   const UIEdgeInsets horizontalInset{0, adjusted.left, 0, adjusted.right};
-  if (_invalid || _lastViewport != bounds().size || _lastHorizontalInset != horizontalInset) {
+  const auto viewport = bounds().size;
+  const bool needsPrepare = _invalid || _lastViewport.width != viewport.width ||
+      _lastHorizontalInset != horizontalInset ||
+      (_lastViewport.height != viewport.height && _layout->invalidatesOnViewportHeightChange());
+  _lastViewport = viewport;
+  if (needsPrepare) {
     _invalid = false;
-    _lastViewport = bounds().size;
     _lastHorizontalInset = horizontalInset;
     _layout->prepareLayout();
     if (_reloadPending) {
@@ -558,7 +562,8 @@ void UICollectionView::layoutSubviews() {
           _content->addSubview(supplementary);
           it = _supplementary.emplace(k, supplementary).first;
         }
-        it->second->setFrame(item.frame);
+        if (it->second->frame() != item.frame)
+          it->second->setFrame(item.frame);
         continue;
       }
       const auto k = key(item.indexPath);
@@ -592,7 +597,8 @@ void UICollectionView::layoutSubviews() {
         _content->addSubview(cell);
         it = _visible.emplace(k, std::move(cell)).first;
       }
-      it->second->setFrame(item.frame);
+      if (it->second->frame() != item.frame)
+        it->second->setFrame(item.frame);
     }
   _layingOut = false;
   if (_reloadPending) {

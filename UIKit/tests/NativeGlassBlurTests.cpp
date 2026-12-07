@@ -2,10 +2,13 @@
 #include "BackdropShader.hpp"
 #include "NativeGlassBlurReference.hpp"
 #include "NativeGlassBlurStripeReference.hpp"
+#include "NativeGlassProfile.hpp"
+#include "NativeGlassShader.hpp"
 #include "include/core/SkBitmap.h"
 #include "include/effects/SkRuntimeEffect.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkSurface.h"
 #include <cmath>
 #include <algorithm>
@@ -42,6 +45,71 @@ std::array<unsigned char,384> render(float radius,float captureScale,int period=
     for(int i=0;i<384;++i)result[i]=SkColorGetR(bitmap.getColor((period>0?300:408)+i,4));
     return result;
 }
+
+SkBitmap renderSheet(bool shared, float scaleX, float scaleY, float contact, bool direct = false,
+                     BackdropPyramidCache* cache = nullptr, int phase = 0) {
+    auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(522,616));
+    auto canvas=surface->getCanvas();
+    canvas->clear(SkColorSetRGB(46+phase,111,200));
+    SkPaint paint;
+    for (int x=0;x<522;x+=18) {
+        paint.setColor(SkColorSetRGB((x*13+phase)%256,(x*7)%256,(x*11)%256));
+        canvas->drawRect(SkRect::MakeXYWH(x,x%45,12,616),paint);
+    }
+    const NXSize size{168,192};
+    canvas->translate(12.37f,15.48f);
+    canvas->scale(scaleX,scaleY);
+    const auto box=SkRect::MakeWH(size.width,size.height);
+    canvas->clipRRect(SkRRect::MakeRectXY(box,32,32),true);
+    auto profile=nativeGlassProfile(UIGlassEffect::Style::regular,UIUserInterfaceStyle::light,.5f,{430,500});
+    resolveNativeGlassDisplayScale(profile,3);
+    const auto effect=makeNativeGlassEffect(profile,UIGlassEffect::Style::regular,UIColor::white,false,72);
+    const auto runtime=BackdropShader::compile(effect);
+    paint=SkPaint();
+    paint.setBlendMode(SkBlendMode::kSrc);
+    paint.setImageFilter(BackdropShader::makeFilter(effect,runtime,size,32,
+        CALayerCornerCurve::continuous,3,contact,{45,77},shared&&!cache?canvas:nullptr,true,.5f,false,shared,cache));
+    canvas->scale(1.f/3,1.f/3);
+    const auto pixels=SkRect::MakeWH(size.width*3,size.height*3);
+    if (direct) {
+        const auto filter=paint.refImageFilter();
+        paint.setImageFilter(nullptr);
+        canvas->saveLayer(SkCanvas::SaveLayerRec(&pixels,&paint,filter.get(),0));
+    } else canvas->saveLayer(SkCanvas::SaveLayerRec(&pixels,&paint,SkCanvas::kInitWithPrevious_SaveLayerFlag));
+    canvas->restore();
+    SkBitmap result;
+    result.allocN32Pixels(522,616);
+    surface->readPixels(result,0,0);
+    return result;
+}
+
+void sheetSampling() {
+    BackdropPyramidCache cache;
+    int phase = 0;
+    for (const auto& pose : {std::array{2.88f,2.88f,0.f},std::array{2.97f,2.85f,.85f}}) {
+        const auto legacy=renderSheet(false,pose[0],pose[1],pose[2],false,nullptr,phase);
+        const auto optimized=renderSheet(true,pose[0],pose[1],pose[2],true,nullptr,phase);
+        const auto reused=renderSheet(true,pose[0],pose[1],pose[2],true,&cache,phase);
+        phase += 29;
+        double error=0;
+        int maxError=0;
+        bool matches = true;
+        for (int y=0;y<legacy.height();++y) for (int x=0;x<legacy.width();++x) {
+            const auto a=legacy.getColor(x,y), b=optimized.getColor(x,y);
+            matches = matches && reused.getColor(x,y) == b;
+            for (const auto diff : {std::abs(int(SkColorGetR(a))-int(SkColorGetR(b))),
+                                    std::abs(int(SkColorGetG(a))-int(SkColorGetG(b))),
+                                    std::abs(int(SkColorGetB(a))-int(SkColorGetB(b)))}) {
+                error+=diff;
+                maxError=std::max(maxError,diff);
+            }
+        }
+        const auto average=error/(legacy.width()*legacy.height()*3);
+        std::cout<<"sheet pose "<<pose[0]<<','<<pose[1]<<" mean difference "<<average<<" max "<<maxError<<'\n';
+        expect(average<.5 && maxError<10,"direct sheet backdrop retains transformed sampling and contact lighting");
+        expect(matches,"the reusable pyramid graph samples the current backdrop and touch pose");
+    }
+}
 }
 int main(int argc,char**argv) {
     double current=0;size_t count=0;
@@ -76,5 +144,6 @@ int main(int argc,char**argv) {
     expect(description.backdropBlurKernel()==BackdropBlurKernel{3,3,0},"single radius clears earlier mixture");
     bool rejected=false;try{description.setBackdropInput("aux",BackdropBlurKernel{1,2,1.1f});}catch(const std::invalid_argument&){rejected=true;}
     expect(rejected,"kernel rejects invalid weights");
+    sheetSampling();
     return failures?1:0;
 }

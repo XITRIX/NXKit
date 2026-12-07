@@ -885,7 +885,22 @@ void UIView::updateCurrentEnvironment() {
 
 void UIView::display(std::shared_ptr<CALayer> layer) { }
 
-void UIView::setOverrideUserInterfaceStyle(UIUserInterfaceStyle style){auto override=UITraitCollection::traitCollectionWithUserInterfaceStyle(style);if(style==_overrideUserInterfaceStyle)return;_overrideUserInterfaceStyle=style;const auto previous=_traitCollection;if(auto parent=superview().lock())_traitCollection=parent->traitsForSubviews();else if(auto controller=_parentController.lock())_traitCollection=controller->traitCollection();else _traitCollection=UITraitCollection::current();traitCollectionDidChange(previous);}
+void UIView::setOverrideUserInterfaceStyle(UIUserInterfaceStyle style) {
+    if (style == _overrideUserInterfaceStyle) return;
+    if (style != UIUserInterfaceStyle::unspecified &&
+        style != UIUserInterfaceStyle::light && style != UIUserInterfaceStyle::dark)
+        throw std::invalid_argument("Unknown interface style");
+    _overrideUserInterfaceStyle = style;
+    if (auto window = shared_from_base<UIWindow>(); window && SkiaCtx::main()) {
+        window->updateTraitsFromPlatform();
+        return;
+    }
+    const auto previous = _traitCollection;
+    if (auto parent = superview().lock()) _traitCollection = parent->traitsForSubviews();
+    else if (auto controller = _parentController.lock()) _traitCollection = controller->traitCollection();
+    else _traitCollection = UITraitCollection::current();
+    traitCollectionDidChange(previous);
+}
 void UIView::traitCollectionDidChange(std::shared_ptr<UITraitCollection> previousTraitCollection) {
     if(_overrideUserInterfaceStyle!=UIUserInterfaceStyle::unspecified){auto inherited=_traitCollection?_traitCollection:std::make_shared<UITraitCollection>();_traitCollection=inherited->traitsByApplyingTraits(UITraitCollection::traitCollectionWithUserInterfaceStyle(_overrideUserInterfaceStyle));}
     const auto subviews = _subviews;

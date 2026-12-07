@@ -151,11 +151,9 @@ float nativeBevel(float distance,float height,float radius) {
 )sksl" + R"sksl(
 half4 nativeGlassBackgroundBody(float2 xy,float sdf,float2 normal,float radius) {
     float inside=nativeBevel(sdf,nativeRefraction.y,radius);
-    float outside=nativeBevel(sdf,nativeRefraction.w,radius);
     float displacement=nativeRefraction.x*inside;
     float2 target=xy+normal*displacement;
     float effectiveRadius=nativeBlurRadii.x*max(nativeBlurCoverage(sdf+displacement),0);
-    half4 sharp=nativeSharp(xy,target);
     half4 pixel=nativeAtRadius(xy,target,effectiveRadius);
     if(nativeDispersion>0 && abs(displacement)>.001) {
         float2 shift=normal*abs(displacement)*nativeDispersion*.3;
@@ -182,7 +180,7 @@ half4 nativeGlassBackgroundBody(float2 xy,float sdf,float2 normal,float radius) 
     }
     float outerMask=nativeLinearRamp(sdf,nativeRefractionMask.x,nativeRefractionMask.y);
     if(nativeRefractionMask.z*outerMask>0) {
-        float outerShift=nativeRefraction.z*outside;
+        float outerShift=nativeRefraction.z*nativeBevel(sdf,nativeRefraction.w,radius);
         half4 outer=nativeAtRadius(xy,xy+normal*outerShift,
             nativeBlurRadii.x*max(nativeBlurCoverage(sdf+outerShift),0));
         rgb=mix(rgb,float3(outer.rgb),nativeRefractionMask.z*outerMask);
@@ -190,7 +188,7 @@ half4 nativeGlassBackgroundBody(float2 xy,float sdf,float2 normal,float radius) 
     }
     float3 processed=nativeFace(rgb,sdf);
     rgb=mix(rgb,processed,nativeFaceOpacity);
-    if(nativeBleedShape.w>0)
+    if(nativeGlassBleedEdge(sdf)>0)
         rgb=float3(nativeGlassBleed(sdf,half3(rgb),nativeBleed(xy,
             xy+normal*nativeBleedShape.x*nativeBevel(sdf,nativeBleedShape.z,radius))));
     return half4(half3(rgb),half(bodyAlpha));
@@ -237,29 +235,40 @@ half4 nativeGlassDecorate(float2 xy,float sdf,float2 normal,float2 worldNormal,f
     return half4(half3(rgb*alpha),half(alpha));
 }
 half4 nativeGlassSurface(float2 xy,float sdf,float2 normal,float2 worldNormal,float radius,
-    float shadowSDF,float ringSDF,half4 original,float coverage,float localScale) {
+    float shadowSDF,float ringSDF,half4 original,float coverage,float localScale,bool readSharp) {
     // The body replaces the exterior at full coverage. Avoid its unrelated
     // shadow texture reads in the interior while retaining the original mix
     // on antialiased edges and the complete exterior path outside the body.
     half4 field;
     if(coverage>=1)field=nativeGlassBackgroundBody(xy,sdf,normal,radius);
     else {
+        if(readSharp) original=sharpContent.eval(nativeSampleXY(xy,xy));
         float shadowShift=nativeShadowResponse.x*nativeBevel(sdf+nativeShadowResponse.y,nativeShadowShape.z,radius);
         half4 shadow=nativeShadow(xy,xy+normal*shadowShift);
         field=nativeGlassExterior(sdf,shadowSDF,ringSDF,normal,original,shadow,original);
         if(coverage>0)field=mix(field,nativeGlassBackgroundBody(xy,sdf,normal,radius),half(coverage));
     }
     field=nativeGlassRingComposite(sdf,ringSDF,normal,1.0,field);
-    field=nativeGlassBackgroundFinalize(sdf,field,original,
-        half3(nativeFace(nativeUnpremul(original),sdf)),nativeFaceOpacity,normal,localScale);
+    bool hasHighlight=nativeGlassFilterHighlight(sdf,normal,localScale)>.000001;
+    if(hasHighlight) {
+        if(readSharp && coverage>=1) original=sharpContent.eval(nativeSampleXY(xy,xy));
+        field=nativeGlassBackgroundFinalize(sdf,field,original,
+            half3(nativeFace(nativeUnpremul(original),sdf)),nativeFaceOpacity,normal,localScale);
+    } else field=nativeGlassHoldingTone(sdf,field);
     float3 fieldColor=nativeLightingClampColor(nativeUnpremul(field),
         min(nativeLightingClamp.x,nativeDisplayHeadroom),nativeLightingClamp.y);
     field=half4(half3(fieldColor)*field.a,field.a);
+    if(readSharp && coverage>=1 && !hasHighlight && field.a!=1)
+        original=sharpContent.eval(nativeSampleXY(xy,xy));
     half4 composited=nativeLightingOver(field,original);
     float3 clamped=clamp(nativeUnpremul(composited),float3(0),
         float3(min(nativeLightingClamp.x,nativeDisplayHeadroom)));
     composited=half4(half3(clamped)*composited.a,composited.a);
     return nativeGlassDecorate(xy,sdf,normal,worldNormal,radius,composited,coverage);
+}
+half4 nativeGlassSurface(float2 xy,float sdf,float2 normal,float2 worldNormal,float radius,
+    float shadowSDF,float ringSDF,half4 original,float coverage,float localScale) {
+    return nativeGlassSurface(xy,sdf,normal,worldNormal,radius,shadowSDF,ringSDF,original,coverage,localScale,false);
 }
 half4 nativeGlassBody(float2 xy,float sdf,float2 normal,float2 worldNormal,float radius,float ringSDF) {
     half4 original=sharpContent.eval(nativeSampleXY(xy,xy));
@@ -274,12 +283,13 @@ half4 main(float2 filterXY) {
     float radius=min(cornerRadius,min(halfDim.x,halfDim.y));
     float3 sample=roundedBoxSample(xy-lensCenter,halfDim,radius);
     float sdf=sample.x;float2 normal=sample.yz;
-    half4 original=sharpContent.eval(nativeSampleXY(xy,xy));
-    if(nativeGlassOutputCoverage(sdf)<=0) return original;
-    float shiftedShadow=boxRoundedSDF(xy-nativeShadowOffset-lensCenter,halfDim,radius);
-    float shiftedRing=boxRoundedSDF(xy-float2(0,nativeRingShadowOffset)-lensCenter,halfDim,radius);
+    if(nativeGlassOutputCoverage(sdf)<=0) return sharpContent.eval(nativeSampleXY(xy,xy));
     float coverage=externalShapeCoverage>.5?1:clamp(.5-sdf*max(contentScale,1),0,1);
-    return nativeGlassSurface(xy,sdf,normal,normal,radius,shiftedShadow,shiftedRing,original,coverage,max(contentScale,1));
+    float shiftedShadow=coverage<1?boxRoundedSDF(xy-nativeShadowOffset-lensCenter,halfDim,radius):sdf;
+    float shiftedRing=(nativeRingShadow.w>0 && nativeRingShadow.y>0)
+        ?boxRoundedSDF(xy-float2(0,nativeRingShadowOffset)-lensCenter,halfDim,radius):sdf;
+    return nativeGlassSurface(xy,sdf,normal,normal,radius,shiftedShadow,shiftedRing,
+        half4(0),coverage,max(contentScale,1),true);
 }
 )sksl";
 void vec(BackdropEffect& effect,const char* name,float a,float b,float c,float d) {
