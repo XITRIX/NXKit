@@ -6,6 +6,9 @@
 //
 
 #include <UIFocusSystem.h>
+#include "FocusGeometry.hpp"
+#include <UIScrollView.h>
+#include <UICollectionView.h>
 #include <UIPressesEvent.h>
 #include <UIPress.h>
 #include <UIWindow.h>
@@ -21,10 +24,12 @@ UIFocusSystem::UIFocusSystem() = default;
 bool UIFocusSystem::requestFocusUpdate(
     const std::shared_ptr<UIFocusEnvironment>& environment
 ) {
-    if (!environment) {
-        return false;
-    }
+    return requestExactFocusUpdate(resolveFocusEnvironment(environment));
+}
 
+std::shared_ptr<UIFocusItem> UIFocusSystem::resolveFocusEnvironment(
+    const std::shared_ptr<UIFocusEnvironment>& environment
+) {
     std::unordered_set<const UIFocusEnvironment*> visited;
     std::function<std::shared_ptr<UIFocusItem>(
         const std::shared_ptr<UIFocusEnvironment>&
@@ -54,7 +59,7 @@ bool UIFocusSystem::requestFocusUpdate(
         return nullptr;
     };
 
-    return requestExactFocusUpdate(resolveItem(environment));
+    return resolveItem(environment);
 }
 
 bool UIFocusSystem::requestExactFocusUpdate(
@@ -69,7 +74,8 @@ bool UIFocusSystem::requestExactFocusUpdate(
     const auto focusRoot = rootWindow ? rootWindow->focusRootView() : nullptr;
     if (!rootWindow || !focusRoot || !itemView
         || itemView->window() != rootWindow
-        || !itemView->isDescendantOf(focusRoot)) {
+        || !itemView->isDescendantOf(focusRoot)
+        || !Internal::isFocusVisible(*itemView) || !Internal::hasFocusArea(itemView->bounds())) {
         return false;
     }
 
@@ -109,8 +115,9 @@ void UIFocusSystem::setActive(bool active) {
         const auto retainedView =
             std::dynamic_pointer_cast<UIView>(retainedItem);
         if (!focusRoot || !retainedView
-            || !retainedView->isDescendantOf(focusRoot)) {
-            retainedItem = focusRoot ? focusRoot->searchForFocus() : nullptr;
+            || !retainedView->isDescendantOf(focusRoot) || !retainedView->canBecomeFocused()
+            || !Internal::isFocusVisible(*retainedView)) {
+            retainedItem = findItemToFocus();
         }
     }
 
@@ -132,93 +139,76 @@ void UIFocusSystem::sendEvent(const std::shared_ptr<UIEvent>& event) {
     if (pevent == nullptr) return setActive(false);
 
     updatePressedFocusHeadings(pevent);
-
-    if (!_isActive) {
-        setActive(true);
-        return;
-    }
+    if (std::ranges::none_of(pevent->allPresses(), [](const auto& press) {
+        return press->phase() == UIPressPhase::began;
+    })) return;
+    if (!_showsFocusOutline && std::ranges::any_of(pevent->allPresses(), [](const auto& press) {
+        return press->phase() == UIPressPhase::began && press->gamepadKey().has_value();
+    })) _showsFocusOutline = true;
+    if (makeFocusHeadingFromEvent(pevent) != UIFocusHeading::none) _showsFocusOutline = true;
 
     const auto rootWindow = _rootWindow.lock();
     const auto focusRoot = rootWindow ? rootWindow->focusRootView() : nullptr;
-    if (!rootWindow || !focusRoot) {
-        return;
-    }
+    if (!focusRoot) return;
 
-    if (const auto current = std::dynamic_pointer_cast<UIView>(
-            focusedItem().lock()
-        ); current && !current->isDescendantOf(focusRoot)) {
-        updateFocus();
-    }
-
-    std::shared_ptr<UIPress> press;
-    for (const auto& _press: pevent->allPresses()) {
-        if (_press->type() == UIPressType::select) {
-            press = _press;
+    const bool acquiringFocus = !_isActive || !validFocusedView(focusRoot);
+    if (!_isActive) setActive(true);
+    if (!validFocusedView(focusRoot)) updateFocus();
+    if (_showsFocusOutline) {
+        const auto focused = std::dynamic_pointer_cast<UIView>(_focusedItem.lock());
+        if (focused) {
+            const auto traits = focused->traitCollection();
+            focused->setFocusOutlineVisible(!traits || traits->userInterfaceIdiom() != UIUserInterfaceIdiom::tv);
         }
     }
-
-    if (press != nullptr && !focusedItem().expired()) {
-        auto focusedView = std::static_pointer_cast<UIView>(focusedItem().lock());
-        if (focusedView) {
-            if (press->phase() == UIPressPhase::began) {
-                focusedView->pressesBegan(pevent->allPresses(), pevent);
-                _selectedFocusedItem = focusedView;
-            } else if (press->phase() == UIPressPhase::ended) {
-                focusedView->pressesEnded(pevent->allPresses(), pevent);
-                _selectedFocusedItem.reset();
-            } else if (press->phase() == UIPressPhase::cancelled) {
-                focusedView->pressesCancelled(pevent->allPresses(), pevent);
-                _selectedFocusedItem.reset();
-            }
-        }
-        return;
-    }
+    // The first directional press establishes a destination when focus was absent.
+    if (acquiringFocus) return;
 
     UIFocusUpdateContext context;
     context._previouslyFocusedItem = _focusedItem;
     context._focusHeading = makeFocusHeadingFromEvent(pevent);
-
     if (context._focusHeading == UIFocusHeading::none) return;
 
-    auto current = std::dynamic_pointer_cast<UIView>(focusedItem().lock());
-    const bool currentIsInFocusRoot = current
-        && current->isDescendantOf(focusRoot);
-    std::shared_ptr<UIFocusItem> nextItem;
-    if (!currentIsInFocusRoot) {
-        nextItem = focusRoot->searchForFocus();
-    } else {
-        // A modal presentation is its own focus branch. Walk no farther than
-        // the top presented controller's root view, even though that view is a
-        // sibling of the presenting hierarchy in UIWindow.
-        while (current && current != focusRoot) {
-            const auto parent = current->superview().lock();
-            if (!parent) {
+    const auto current = std::dynamic_pointer_cast<UIView>(_focusedItem.lock());
+    if (!current) return;
+    auto nextItem = resolveFocusEnvironment(current->preferredFocusDestination(context._focusHeading));
+    if (const auto view = std::dynamic_pointer_cast<UIView>(nextItem);
+        !view || !view->isDescendantOf(focusRoot) || !Internal::isFocusVisible(*view)) {
+        nextItem.reset();
+    }
+    // Give the current scroll container a chance to reveal its next item.
+    // Moving between regions uses the original leaf and window geometry.
+    if (!nextItem && current != focusRoot) {
+        for (auto parent = current->superview().lock(); parent && parent != focusRoot;
+             parent = parent->superview().lock()) {
+            if (std::dynamic_pointer_cast<UIScrollView>(parent)) {
+                nextItem = parent->getNextFocusItem(current, context._focusHeading);
+                if (nextItem) break;
+            }
+        }
+        if (!nextItem) nextItem = focusRoot->getNextFocusItem(current, context._focusHeading);
+    }
+    if (const auto view = std::dynamic_pointer_cast<UIView>(nextItem)) {
+        for (auto parent = view->superview().lock(); parent && !current->isDescendantOf(parent);
+             parent = parent->superview().lock()) {
+            if (const auto collection = std::dynamic_pointer_cast<UICollectionView>(parent)) {
+                for (const auto& preferred : collection->preferredFocusEnvironments()) {
+                    const auto candidate = std::dynamic_pointer_cast<UIView>(resolveFocusEnvironment(preferred));
+                    if (candidate && candidate->isDescendantOf(collection) &&
+                        Internal::hasFocusArea(Internal::clippedFocusRect(*candidate, focusRoot))) {
+                        nextItem = candidate;
+                        break;
+                    }
+                }
                 break;
             }
-
-            const auto candidate = parent->getNextFocusItem(
-                current,
-                context._focusHeading
-            );
-            if (candidate) {
-                const auto candidateView =
-                    std::dynamic_pointer_cast<UIView>(candidate);
-                if (candidateView && candidateView->isDescendantOf(focusRoot)) {
-                    nextItem = candidate;
-                    break;
-                }
-            }
-            current = parent;
         }
     }
-
-    if (!nextItem && currentIsInFocusRoot) {
-        nextItem = _focusedItem.lock();
-    }
+    if (!nextItem) nextItem = current;
 
     context._nextFocusedItem = nextItem;
     if (!shouldAllowFocusUpdate(context)) {
-        nextItem = currentIsInFocusRoot ? _focusedItem.lock() : nullptr;
+        nextItem = _focusedItem.lock();
         context._nextFocusedItem = nextItem;
     }
     applyFocusToItem(nextItem, context);
@@ -317,37 +307,87 @@ bool UIFocusSystem::shouldAllowFocusUpdate(UIFocusUpdateContext context) {
         && validateParentPath(next);
 }
 
+bool UIFocusSystem::validFocusedView(const std::shared_ptr<UIView>& root) {
+    const auto view = std::dynamic_pointer_cast<UIView>(_focusedItem.lock());
+    return root && view && view->isDescendantOf(root) && view->canBecomeFocused()
+        && Internal::isFocusVisible(*view) && Internal::hasFocusArea(view->bounds());
+}
+
 void UIFocusSystem::updateFocus() {
     const auto rootWindow = _rootWindow.lock();
     const auto focusRoot = rootWindow ? rootWindow->focusRootView() : nullptr;
-    const auto item = focusRoot ? focusRoot->searchForFocus() : nullptr;
-
+    if (validFocusedView(focusRoot)) return;
+    const auto item = findItemToFocus();
+    if (!_isActive) {
+        _focusedItem = item;
+        return;
+    }
     UIFocusUpdateContext context;
     context._previouslyFocusedItem = _focusedItem;
-    context._nextFocusedItem = _isActive ? item : std::weak_ptr<UIFocusItem>();
+    context._nextFocusedItem = item;
     context._focusHeading = UIFocusHeading::none;
-
     applyFocusToItem(item, context);
 }
 
-std::shared_ptr<UIFocusItem> UIFocusSystem::findItemToFocus() {
-    auto vc = _rootWindow.lock()->rootViewController();
-    while (!vc->children().empty()) {
-        vc = vc->children().front();
+void UIFocusSystem::clearFocus() {
+    if (!_isActive) {
+        _focusedItem.reset();
+        return;
     }
-    return vc->view();
+    if (_focusedItem.expired()) return;
+    UIFocusUpdateContext context;
+    context._previouslyFocusedItem = _focusedItem;
+    context._focusHeading = UIFocusHeading::none;
+    if (shouldAllowFocusUpdate(context)) applyFocusToItem(nullptr, context);
+}
+
+std::shared_ptr<UIFocusItem> UIFocusSystem::findItemToFocus() {
+    const auto window = _rootWindow.lock();
+    const auto root = window ? window->focusRootView() : nullptr;
+    if (!root) return nullptr;
+    const auto controller = std::dynamic_pointer_cast<UIViewController>(root->next());
+    if (controller) {
+        for (const auto& preferred : controller->preferredFocusEnvironments()) {
+            const auto view = std::dynamic_pointer_cast<UIView>(resolveFocusEnvironment(preferred));
+            if (view && view->isDescendantOf(root) && Internal::isFocusVisible(*view)) return view;
+        }
+    }
+    return root->searchForFocus();
 }
 
 void UIFocusSystem::applyFocusToItem(const std::shared_ptr<UIFocusItem>& item, UIFocusUpdateContext context) {
     UIFocusAnimationCoordinator coordinator;
+    const auto previous = std::dynamic_pointer_cast<UIView>(context.previouslyFocusedItem().lock());
+    const auto next = std::dynamic_pointer_cast<UIView>(context.nextFocusedItem().lock());
     _focusedItem = item;
-
-    if (context.previouslyFocusedItem().lock() == context.nextFocusedItem().lock()) {
-        if (!context.previouslyFocusedItem().expired()) { context.previouslyFocusedItem().lock()->didUpdateFocusIn(context, &coordinator); }
-    } else {
-        if (!context.previouslyFocusedItem().expired()) { context.previouslyFocusedItem().lock()->didUpdateFocusIn(context, &coordinator); }
-        if (!context.nextFocusedItem().expired()) { context.nextFocusedItem().lock()->didUpdateFocusIn(context, &coordinator); }
+    if (previous && previous != next) {
+        previous->setFocusOutlineVisible(false);
+        const auto layer = previous->layer();
+        layer->setDrawsAboveSiblingsForFocus(false);
+        coordinator.addCoordinatedAnimations([layer] { layer->setFocusRenderScale(1); });
     }
+    if (next) {
+        const auto traits = next->traitCollection();
+        const bool tv = traits && traits->userInterfaceIdiom() == UIUserInterfaceIdiom::tv;
+        next->setFocusOutlineVisible(_showsFocusOutline && !tv);
+        const auto layer = next->layer();
+        // A scroll view can hold focus between items. Its viewport stays in
+        // the normal stacking order while it reveals the next focusable item.
+        layer->setDrawsAboveSiblingsForFocus(tv && !std::dynamic_pointer_cast<UIScrollView>(next));
+        const auto scale = tv ? next->focusedRenderScaleForTV() : NXFloat(1);
+        coordinator.addCoordinatedAnimations([layer, scale] { layer->setFocusRenderScale(scale); });
+    }
+
+    std::unordered_set<const UIFocusEnvironment*> notified;
+    const auto notify = [&](std::shared_ptr<UIFocusEnvironment> environment) {
+        while (environment && notified.insert(environment.get()).second) {
+            auto parent = environment->parentFocusEnvironment();
+            environment->didUpdateFocusIn(context, &coordinator);
+            environment = std::move(parent);
+        }
+    };
+    notify(previous);
+    notify(next);
 
     UIFocusAnimationContext animationContext;
     UIView::animate(animationContext.duration(), 0,

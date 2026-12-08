@@ -2,8 +2,8 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-08** (flat collection appends and Simulator rendering)
-- NXKit revision **working tree after `ea4b910`**
+- Last audited **2026-12-08** (TV focus elevation and control appearance)
+- NXKit revision **working tree after `2e08584`**
 
 `UIScrollView` rubber-bands on overflowing axes by default during both a
 drag and an inertial edge impact. The combined `bounces` switch and the
@@ -1610,3 +1610,56 @@ An internal flat snapshot append path preserves mounted cells and selection
 when their identifiers and index paths remain unchanged.
 The iOS Simulator renderer also prepares system CJK font fallback off the
 main thread using the same fallback path as its labels.
+
+### Directional focus and collection navigation
+
+The focus engine walks laid-out frames in the active presentation, using
+the current item's projected footprint rather than hierarchy order for
+cardinal directions. It excludes hidden or noninteractive branches and
+clips targets to their containers. A scroll view can reveal a mounted
+candidate beyond its viewport. Confirm is dispatched once to its captured
+responder. Buttons, switches, text fields, text views and collection cells
+participate. The shared outline provides portable focus feedback.
+
+`UICollectionView` supports `allowsFocus`, `allowsFocusDuringEditing`,
+`remembersLastFocusedIndexPath`, and the collection focus delegate
+callbacks and index-path context. The app can opt individual paths in
+or out. The preferred and remembered path lookup applies to mounted
+cells. `UIViewController::restoresFocusAfterTransition` defaults to true.
+Native focus effects, focus guides, offscreen preferred item materialization
+and complete tvOS focus parity remain open.
+
+### Controller focus, tab selection, and menus
+
+The Switch backend supplies `UIUserInterfaceIdiom::tv` for controller
+navigation. The shared `UITabBarController` uses the existing bottom glass
+bar. Focus selects a tab. Up and Confirm enter its selected controller, and
+L/R select adjacent enabled tabs through the user-selection delegate path
+and focus their content. An empty destination can leave no item focused.
+Directional entry to a tab bar uses its selected tab. Navigation item
+groups assign Up entry by the source side, falling back to the available
+side when one is empty.
+Menus skip disabled rows and restore the originating row on submenu Back.
+
+Directional focus reveal animates the actual scroll offset in focused and
+centered tracking modes. The next direction can interrupt and retarget it
+from the current viewport. A TV-focused cell animates a rendering-only
+lift with limited horizontal growth in wide rows. Grid layout, content
+size, and direction scoring use the regular frames. Explicit focus restoration and natural scroll tracking retain
+their existing behavior. The [reference and replay](Demo/FocusComparison/README.md)
+cover tabs, grid content, and menu focus. Focus guides remain partial.
+
+A focused TV item draws above siblings within its own layer container. The
+render order leaves model z positions, subview order, and hit geometry intact.
+Collection cells use their existing lift. Buttons and navigation items add a
+bright face with dark ink, menu rows use an inset capsule, and the selected
+tab changes its lens fill while it has focus. Keyboard outlines elsewhere
+retain their existing behavior. The raster replay checks sibling occlusion,
+normal drawing order after focus leaves, and the TV control highlights.
+Remote-driven artwork parallax and rim lighting remain open.
+
+Natural controller scrolling bridges gaps in virtualized collections. If
+the current leaf leaves the viewport before another target is available,
+the collection temporarily holds focus. Each display tick can discover
+newly visible leaves in the held direction. The scroll pauses for a
+successful handoff, a released direction, or the end of the range.

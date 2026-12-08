@@ -103,6 +103,10 @@ private:
   void scheduleCaretBlink(unsigned generation);
 
 protected:
+  bool hasPrimaryActionForPress() const override { return true; }
+  void performPrimaryActionFromPress() override { becomeFirstResponder(); }
+
+protected:
   void interactionDidBecomeUnavailable() override {
     UIControl::interactionDidBecomeUnavailable();
     resignFirstResponder();

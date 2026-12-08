@@ -49,6 +49,7 @@ public:
     virtual bool accessibilityActivate();
     bool applyXMLAttribute(const std::string& name, const std::string& value) override;
 protected:
+    bool hasPrimaryActionForPress() const override { return true; }
     void controlStateDidChange() override;
     bool requiresExclusiveTouchTracking() const override { return true; }
     bool beginTrackingContact(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIEvent>& event) override;

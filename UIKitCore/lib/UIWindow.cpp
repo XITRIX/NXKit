@@ -339,11 +339,21 @@ void UIWindow::sendEvent(const std::shared_ptr<UIEvent>& event) {
         sendHoverEvent(hover);
         return;
     }
-    focusSystem()->sendEvent(event);
-
-    if (auto pevent = std::dynamic_pointer_cast<UIPressesEvent>(event)) {
-        sendPressEvent(pevent);
+    if (auto presses = std::dynamic_pointer_cast<UIPressesEvent>(event)) {
+        _inputType = UIWindowInputType::focus;
+        if (std::ranges::any_of(presses->allPresses(), [](const auto& press) {
+            return press->phase() == UIPressPhase::began;
+        })) layoutTreeIfNeeded(false);
+        focusSystem()->sendEvent(presses);
+        for (const auto& press : presses->allPresses()) {
+            if (press->_usesFocusResponder && press->phase() == UIPressPhase::began
+                && (press->type() == UIPressType::select || press->type() == UIPressType::menu)) {
+                press->setForWindow(shared_from_base<UIWindow>());
+            }
+        }
+        sendPressEvent(presses);
     } else {
+        focusSystem()->sendEvent(event);
         sendTouchEvent(event);
     }
 }
@@ -431,9 +441,6 @@ void UIWindow::sendTouchEvent(std::shared_ptr<UIEvent> event) {
 }
 
 void UIWindow::sendPressEvent(const std::shared_ptr<UIPressesEvent>& event) {
-    _inputType = UIWindowInputType::focus;
-//    _focusSystem->setActive(true);
-
     for (auto& press: event->allPresses()) {
         if (press->responder().expired()) continue;
 
@@ -511,12 +518,14 @@ void UIWindow::updateTraitsFromPlatform() {
     const auto style = appearanceOverride == UIUserInterfaceStyle::unspecified
         ? context->getThemeMode() : appearanceOverride;
     const auto contrast = context->getAccessibilityContrast();
+    const auto idiom = context->getUserInterfaceIdiom();
     const auto glassTintAmount = UIApplication::shared
         ? UIApplication::shared->glassTintAmount() : UITraitCollection::defaultGlassTintAmount;
     const auto scale = context->getScaleFactor();
     if (_traitCollection && _traitCollection->horizontalSizeClass() == horizontal
         && _traitCollection->verticalSizeClass() == vertical
         && _traitCollection->userInterfaceStyle() == style
+        && _traitCollection->userInterfaceIdiom() == idiom
         && _traitCollection->accessibilityContrast() == contrast
         && _traitCollection->glassTintAmount() == glassTintAmount
         && _traitCollection->displayScale() == scale) return;
@@ -526,6 +535,8 @@ void UIWindow::updateTraitsFromPlatform() {
     next->_horizontalSizeClass = horizontal;
     next->_verticalSizeClass = vertical;
     next->_userInterfaceStyle = style;
+    next->_userInterfaceIdiom = idiom;
+    if (idiom == UIUserInterfaceIdiom::tv) _focusSystem->_showsFocusOutline = true;
     next->_accessibilityContrast = contrast;
     next->_glassTintAmount = glassTintAmount;
     next->_displayScale = scale;

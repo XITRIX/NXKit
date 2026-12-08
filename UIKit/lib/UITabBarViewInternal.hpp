@@ -40,6 +40,8 @@ struct TabBarViewState {
     std::weak_ptr<UITabBarDelegate> delegate;
     std::weak_ptr<UITabBarDelegate> owner;
     std::function<bool(const std::shared_ptr<UITabBarItem>&, bool)> managedSelection;
+    std::function<void(size_t)> focusedTabChanged;
+    std::function<std::shared_ptr<UIFocusEnvironment>()> contentFocusDestination;
     std::function<void(size_t)> legacySelectionChanged;
     std::function<void()> customLayout;
     std::optional<UIColor> unselectedTint;
@@ -47,6 +49,7 @@ struct TabBarViewState {
     std::vector<std::shared_ptr<UILabel>> badgeLabels;
     std::shared_ptr<UIPanGestureRecognizer> pan;
     bool hasSelection = false;
+    bool selectionUsesVibrancy = false;
     bool resetting = false;
     size_t generation = 0;
     std::optional<NXRect> arrangedBounds;

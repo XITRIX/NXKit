@@ -11,6 +11,7 @@ std::shared_ptr<UITraitCollection> UITraitCollection::copy() {
     auto newCollection = new_shared<UITraitCollection>();
     newCollection->_userInterfaceLevel=_userInterfaceLevel;newCollection->_overridesLevel=_overridesLevel;newCollection->_overridesStyle=_overridesStyle;newCollection->_overridesGlass=_overridesGlass;
     newCollection->_userInterfaceStyle = _userInterfaceStyle;
+    newCollection->_userInterfaceIdiom = _userInterfaceIdiom;
     newCollection->_accessibilityContrast = _accessibilityContrast;
     newCollection->_glassTintAmount = _glassTintAmount;
     newCollection->_displayScale = _displayScale;

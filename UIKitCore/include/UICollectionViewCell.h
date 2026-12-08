@@ -13,6 +13,10 @@ public:
   virtual void prepareForReuse() {}
   const std::string &reuseIdentifier() const { return _reuseIdentifier; }
 
+protected:
+  UICollectionReusableView(NXRect frame, const std::shared_ptr<CALayer> &layer)
+      : UIView(frame, layer) {}
+
 private:
   friend class UICollectionView;
   std::string _reuseIdentifier;
@@ -40,7 +44,8 @@ public:
   }
   void prepareForReuse() override;
   void layoutSubviews() override;
-  bool canBecomeFocused() override { return !_activate.expired(); }
+  bool canBecomeFocused() override;
+  void didUpdateFocusIn(UIFocusUpdateContext, UIFocusAnimationCoordinator *) override;
   void pressesBegan(std::set<std::shared_ptr<UIPress>>,
                     std::shared_ptr<UIPressesEvent>) override;
   void pressesEnded(std::set<std::shared_ptr<UIPress>>,
@@ -59,7 +64,7 @@ private:
   std::shared_ptr<UIView> _contentView;
   std::weak_ptr<std::function<void()>> _activate;
   std::weak_ptr<UICollectionView> _collectionView;
-  std::optional<IndexPath> _interactionHighlightPath;
+  std::optional<IndexPath> _indexPath, _interactionHighlightPath;
   bool _highlightNotificationSent = false;
   std::shared_ptr<std::function<void()>> _selectPressAction;
   bool _editing = false;

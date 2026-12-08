@@ -1,0 +1,35 @@
+name: FocusReference
+options:
+  deploymentTarget:
+    tvOS: '26.0'
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  FocusReference:
+    type: application
+    platform: tvOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.nxkit.FocusReference
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+  FocusReferenceUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.nxkit.FocusReferenceUITests
+    dependencies:
+      - target: FocusReference
+schemes:
+  FocusReference:
+    build:
+      targets:
+        FocusReference: all
+    test:
+      targets: [FocusReferenceUITests]

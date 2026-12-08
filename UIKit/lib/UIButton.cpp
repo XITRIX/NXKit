@@ -14,6 +14,7 @@
 #include "BackdropInteractionAccess.hpp"
 #include "GlassMorphAnimation.hpp"
 #include "MenuPresentation.hpp"
+#include "TVFocusAppearance.hpp"
 #include <include/core/SkCanvas.h>
 #include <include/core/SkPaint.h>
 #include <algorithm>
@@ -248,6 +249,17 @@ UIButtonConfiguration UIButton::resolvedConfiguration(const UIButtonConfiguratio
             else if(treatment==Factory::tinted)fill=colorAlpha(fill,.65f);
         }
     }
+    if (isEnabled() && (state() & UIControlState::focused) == UIControlState::focused
+        && Internal::usesTVFocusAppearance(*this)) {
+        if (usesDefaultTVFocusAppearance()) {
+            if (!c.background().hasCustomBackgroundColor()) {
+                fill = isHighlighted() ? UIColor(214, 214, 214) : Internal::tvFocusFill;
+                fg = Internal::tvFocusInk;
+            }
+        } else if (c.baseForegroundColor() != UIColor::systemRed) {
+            fg = Internal::tvFocusInk;
+        }
+    }
     c._resolvedForegroundColor=fg;if(!c.background().hasCustomBackgroundColor())c.background().setResolvedBackgroundColor(fill);return c;
 }
 void UIButton::applyConfiguration(){
@@ -289,6 +301,13 @@ void UIButton::applyConfiguration(){
         if(s.backgroundCustom)s.surface->insertSubviewAt(s.backgroundCustom,2);
     }
     bg.shadowProperties()->applyToView(s.surface);
+    if (isFocused() && usesDefaultTVFocusAppearance() && Internal::usesTVFocusAppearance(*this)
+        && s.surface->layer()->shadowOpacity() == 0) {
+        s.surface->layer()->setShadowColor(UIColor::black);
+        s.surface->layer()->setShadowOpacity(.27f);
+        s.surface->layer()->setShadowRadius(9);
+        s.surface->layer()->setShadowOffset({0, 5});
+    }
     if(s.stroke->superview().lock()!=s.surface)s.surface->addSubview(s.stroke);
     s.stroke->layer()->setBorderWidth(bg.strokeWidth());s.stroke->layer()->setBorderColor(bg.resolvedStrokeColorForTintColor(tintColor()));
     if(s.focusRing->superview().lock()!=s.surface)s.surface->addSubview(s.focusRing);
@@ -441,7 +460,7 @@ void UIButton::layoutSubviews(){
     s.fill->setTransform(NXAffineTransform::identity);s.fill->setFrame(sb);s.fill->layer()->setCornerRadius(radius);s.fill->layer()->setCornerCurve(CALayerCornerCurve::continuous);
     if(s.backgroundCustom&&s.backgroundCustom->superview().lock()==s.surface){s.backgroundCustom->setFrame(sb);s.backgroundCustom->layer()->setCornerRadius(radius);s.backgroundCustom->setClipsToBounds(true);}
     const auto outset=s.resolved.background().strokeOutset();s.stroke->setFrame({sb.minX()-outset,sb.minY()-outset,std::max(0.f,sb.width()+2*outset),std::max(0.f,sb.height()+2*outset)});s.stroke->layer()->setCornerRadius(std::max(0.f,radius+outset));s.stroke->layer()->setCornerCurve(CALayerCornerCurve::continuous);
-    s.focusRing->setFrame({sb.minX()-3,sb.minY()-3,sb.width()+6,sb.height()+6});s.focusRing->layer()->setCornerRadius(radius+3);s.focusRing->layer()->setBorderWidth(isFocused()?2:0);s.focusRing->layer()->setBorderColor(tintColor());
+    s.focusRing->setFrame({sb.minX()-3,sb.minY()-3,sb.width()+6,sb.height()+6});s.focusRing->layer()->setCornerRadius(radius+3);s.focusRing->layer()->setBorderWidth(isFocused()&&!Internal::usesTVFocusAppearance(*this)?2:0);s.focusRing->layer()->setBorderColor(tintColor());
     layoutContent(b.size,true);
     if(isTracking())if(const auto touch=s.trackingTouch.lock())if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::began,touch);
     if(!s.activity->isHidden())wakeVisuals();
@@ -460,8 +479,9 @@ void UIButton::tintColorDidChange(){UIView::tintColorDidChange();if(_button)setN
 void UIButton::traitCollectionDidChange(std::shared_ptr<UITraitCollection> old){UIControl::traitCollectionDidChange(std::move(old));if(_button)setNeedsUpdateConfiguration();}
 void UIButton::layoutMarginsDidChange(){setNeedsLayout();}
 void UIButton::baseScaleMultiplierDidChange(){if(_button){_button->title->setScaleModifier(baseScaleMultiplier());_button->subtitle->setScaleModifier(baseScaleMultiplier());invalidateIntrinsicContentSize();}}
-void UIButton::willGainFocus(){setNeedsLayout();}
-void UIButton::willLoseFocus(){setNeedsLayout();}
+NXFloat UIButton::focusedRenderScaleForTV() const { return usesDefaultTVFocusAppearance() ? 1.04f : 1.f; }
+void UIButton::willGainFocus(){if(Internal::usesTVFocusAppearance(*this))applyConfiguration();setNeedsLayout();}
+void UIButton::willLoseFocus(){if(Internal::usesTVFocusAppearance(*this))applyConfiguration();setNeedsLayout();}
 void UIButton::willChangeFocusHighlight(bool){updateFeedback();}
 void UIButton::willChangeHighlight(bool){updateFeedback();}
 void UIButton::updateFeedback(){

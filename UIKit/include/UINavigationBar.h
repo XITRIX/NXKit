@@ -44,5 +44,6 @@ private:
     void refresh(bool animated=false,int direction=0);
     void arrange();
     void activate(const std::shared_ptr<UIBarButtonItem>& item,bool back);
+    std::shared_ptr<UIView> focusItemForEntry(const UIView& source);
 };
 }

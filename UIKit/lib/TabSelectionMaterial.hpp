@@ -3,15 +3,30 @@
 // is retained in docs/liquid-glass-lens/native-settings/control-materials.
 // UITabBar resting selection surface, independent of LensView's caller-owned default.
 #include <BackdropEffectView.h>
+#include "TVFocusAppearance.hpp"
 namespace {
 class TabSelectionBackground final:public NXKit::BackdropEffectView {
 public:
     TabSelectionBackground():BackdropEffectView(material(false)) {setUserInteractionEnabled(false);refresh();}
+    void setControllerFocused(bool focused) {
+        if (focused && !_focusFill) {
+            _focusFill = NXKit::new_shared<NXKit::UIView>(bounds());
+            _focusFill->setUserInteractionEnabled(false);
+            _focusFill->setBackgroundColor(NXKit::Internal::tvFocusFill);
+            addSubview(_focusFill);
+        }
+        if (_focusFill) _focusFill->setHidden(!focused);
+    }
+    void layoutSubviews() override {
+        BackdropEffectView::layoutSubviews();
+        if (_focusFill) _focusFill->setFrame(bounds());
+    }
     void traitCollectionDidChange(std::shared_ptr<NXKit::UITraitCollection> previous) override {
         BackdropEffectView::traitCollectionDidChange(std::move(previous));
         refresh();
     }
 private:
+    std::shared_ptr<NXKit::UIView> _focusFill;
     void refresh() {
         const bool dark=traitCollection()&&traitCollection()->userInterfaceStyle()==NXKit::UIUserInterfaceStyle::dark;
         if(dark==_dark)return;_dark=dark;setEffect(material(dark));

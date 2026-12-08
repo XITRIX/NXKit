@@ -1,6 +1,7 @@
 #include <UISegmentedControl.h>
 
 #include "LensOutsideMask.hpp"
+#include "TVFocusAppearance.hpp"
 #include <LensView.h>
 #include <UIColor.h>
 #include <UIImageView.h>
@@ -128,6 +129,7 @@ public:
   explicit SegmentedFocusItem(std::function<void()> changed) : _changed(std::move(changed)) {}
 
 protected:
+  NXFloat focusedRenderScaleForTV() const override { return 1; }
   void controlStateDidChange() override { _changed(); }
 
 private:
@@ -637,8 +639,9 @@ void UISegmentedControl::updateAppearance() {
     segment.imageView->setAlpha(enabled ? 1.f : .45f);
     segment.selectedLabel->setAlpha(enabled ? 1.f : .45f);
     segment.selectedImageView->setAlpha(enabled ? 1.f : .45f);
-    segment.control->layer()->setBorderColor(focused ? std::optional(tintColor()) : std::nullopt);
-    segment.control->layer()->setBorderWidth(focused ? 2 : 0);
+    const bool outline = focused && !Internal::usesTVFocusAppearance(*this);
+    segment.control->layer()->setBorderColor(outline ? std::optional(tintColor()) : std::nullopt);
+    segment.control->layer()->setBorderWidth(outline ? 2 : 0);
     const auto feedback = focused || (_momentary && highlighted)
                               ? std::optional(UIColor::quaternarySystemFill) : std::nullopt;
     segment.control->setBackgroundColor(feedback);

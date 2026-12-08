@@ -7,12 +7,65 @@
 #include <UIPress.h>
 #include <UITapGestureRecognizer.h>
 #include <UITouch.h>
+#include <UIWindow.h>
+#include "FocusGeometry.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <tools/IBTools.h>
 
 namespace NXKit {
+namespace {
+class CollectionCellLayer final : public CALayer {
+public:
+  CollectionCellLayer() = default;
+  explicit CollectionCellLayer(CollectionCellLayer *layer)
+      : CALayer(layer), _focusLift(layer->_focusLift), _collection(layer->_collection) {}
+
+  void setFocusLift(NXFloat lift, std::weak_ptr<UICollectionView> collection) {
+    if (_focusLift == lift && _collection.lock() == collection.lock()) return;
+    onWillSet("focusLift");
+    _focusLift = lift;
+    _collection = std::move(collection);
+  }
+  std::shared_ptr<CALayer> copy() override { return new_shared<CollectionCellLayer>(this); }
+  std::optional<AnimatableProperty> value(std::string key) override {
+    if (key == "focusLift") return _focusLift;
+    return CALayer::value(std::move(key));
+  }
+
+protected:
+  NXAffineTransform renderingTransform() const override {
+    if (_focusLift == 0) return NXAffineTransform::identity;
+    const auto size = bounds().size;
+    const auto scale = 1.f + .13f * _focusLift;
+    auto scaleX = scale;
+    if (const auto collection = _collection.lock(); collection && size.width > 0) {
+      // Wide rows lift without pushing their leading and trailing content
+      // outside the collection viewport.
+      scaleX = std::clamp(collection->bounds().width() / size.width, 1.f, scale);
+    }
+    return {scaleX, 0, 0, scale, size.width * (1 - scaleX) / 2, size.height * (1 - scale) / 2};
+  }
+  void update(std::shared_ptr<CALayer> presentation, std::shared_ptr<CABasicAnimation> animation, float progress) override {
+    if (animation->keyPath == "focusLift") {
+      if (animation->fromValue) {
+        if (const auto from = std::any_cast<NXFloat>(&*animation->fromValue)) {
+          auto layer = std::static_pointer_cast<CollectionCellLayer>(presentation);
+          layer->setFocusLift(std::clamp(std::lerp(*from, _focusLift, progress), 0.f, 1.f), _collection);
+        }
+      }
+    } else {
+      CALayer::update(std::move(presentation), std::move(animation), progress);
+    }
+  }
+
+private:
+  NXFloat _focusLift = 0;
+  std::weak_ptr<UICollectionView> _collection;
+};
+}
+
 void UICollectionViewLayout::invalidateLayout() {
   if (auto view = collectionView())
     view->invalidateCollectionLayout();
@@ -96,12 +149,16 @@ private:
   bool _ownsHighlight = false, _endsInside = false;
 };
 UICollectionViewCell::UICollectionViewCell(NXRect frame)
-    : UICollectionReusableView(frame), _contentView(new_shared<UIView>()) {
+    : UICollectionReusableView(frame, new_shared<CollectionCellLayer>()), _contentView(new_shared<UIView>()) {
   addSubview(_contentView);
   auto tap =
       new_shared<SelectionGesture>(weak_from_base<UICollectionViewCell>());
   tap->delegate = tap;
   addGestureRecognizer(tap);
+}
+bool UICollectionViewCell::canBecomeFocused() {
+  const auto collection = _collectionView.lock();
+  return collection && _indexPath && !_activate.expired() && collection->canFocusCell(*_indexPath);
 }
 bool UICollectionViewCell::beginInteractionHighlight() {
   if (auto collection = _collectionView.lock())
@@ -123,6 +180,23 @@ void UICollectionViewCell::interactionDidBecomeUnavailable() {
   endInteractionHighlight();
   UICollectionReusableView::interactionDidBecomeUnavailable();
 }
+void UICollectionViewCell::didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAnimationCoordinator *coordinator) {
+  UICollectionReusableView::didUpdateFocusIn(context, coordinator);
+  const bool wasFocused = context.previouslyFocusedItem().lock().get() == this;
+  const bool focused = context.nextFocusedItem().lock().get() == this;
+  if (wasFocused && !focused) {
+    _selectPress = false;
+    if (std::exchange(_selectPressAction, nullptr)) endInteractionHighlight();
+  }
+  const auto traits = traitCollection();
+  if (wasFocused == focused || !traits || traits->userInterfaceIdiom() != UIUserInterfaceIdiom::tv) return;
+  const auto updateLift = [layer = std::static_pointer_cast<CollectionCellLayer>(layer()),
+                           collection = _collectionView, focused] {
+    layer->setFocusLift(focused ? 1.f : 0.f, collection);
+  };
+  if (coordinator) coordinator->addCoordinatedAnimations(updateLift);
+  else updateLift();
+}
 void UICollectionViewCell::invalidateIntrinsicContentSize() {
   UICollectionReusableView::invalidateIntrinsicContentSize();
   if (auto collection = _collectionView.lock())
@@ -140,6 +214,11 @@ void UICollectionViewCell::prepareForReuse() {
   setSelected(false);
   setHighlighted(false);
   _selectPress = false;
+  UIView::performWithoutAnimation([this] {
+    auto cellLayer = std::static_pointer_cast<CollectionCellLayer>(layer());
+    cellLayer->removeAnimation("focusLift");
+    cellLayer->setFocusLift(0, {});
+  });
 }
 void UICollectionViewCell::pressesBegan(
     std::set<std::shared_ptr<UIPress>> presses,
@@ -203,6 +282,7 @@ UICollectionView::UICollectionView(
   Internal::LiveBlurGroup::enable(*_content->layer());
   addSubview(_content);
   setClipsToBounds(true);
+  setFocusTrackingMode(UIScrollViewFocusTrackingMode::focused);
   setCollectionViewLayout(std::move(layout));
 }
 void UICollectionView::setCollectionViewLayout(
@@ -229,6 +309,14 @@ bool UICollectionView::applyXMLAttribute(const std::string &name,
                                          const std::string &value) {
   if (UIScrollView::applyXMLAttribute(name, value))
     return true;
+  if (name == "allowsFocus" || name == "allowsFocusDuringEditing" || name == "remembersLastFocusedIndexPath") {
+    const auto parsed = valueToBool(value);
+    if (!parsed) return false;
+    if (name == "allowsFocus") setAllowsFocus(*parsed);
+    else if (name == "allowsFocusDuringEditing") setAllowsFocusDuringEditing(*parsed);
+    else setRemembersLastFocusedIndexPath(*parsed);
+    return true;
+  }
   if (auto flow =
           std::dynamic_pointer_cast<UICollectionViewFlowLayout>(_layout)) {
     if (name == "minimumLineSpacing") {
@@ -301,6 +389,58 @@ bool UICollectionView::valid(IndexPath p) {
          p.section() < numberOfSections() &&
          p.item() < numberOfItemsInSection(p.section());
 }
+void UICollectionView::setAllowsFocus(bool value) {
+  if (_allowsFocus == value) return;
+  _allowsFocus = value;
+  if (auto owner = window()) owner->updateFocus();
+}
+void UICollectionView::setAllowsFocusDuringEditing(bool value) {
+  if (_allowsFocusDuringEditing == value) return;
+  _allowsFocusDuringEditing = value;
+  if (_editing) if (auto owner = window()) owner->updateFocus();
+}
+bool UICollectionView::canFocusCell(IndexPath path) {
+  if (const auto target = std::dynamic_pointer_cast<UICollectionViewDelegate>(delegate.lock())) {
+    if (const auto override = target->collectionViewCanFocusItemAtIndexPath(shared_from_base<UICollectionView>(), path))
+      return *override;
+  }
+  return _allowsFocus && (!_editing || _allowsFocusDuringEditing);
+}
+std::optional<IndexPath> UICollectionView::indexPathForFocusItem(const std::shared_ptr<UIFocusItem> &item) {
+  for (auto view = std::dynamic_pointer_cast<UIView>(item); view && view.get() != this;
+       view = view->superview().lock()) {
+    if (auto cell = std::dynamic_pointer_cast<UICollectionViewCell>(view);
+        cell && cell->_collectionView.lock().get() == this) return cell->_indexPath;
+  }
+  return {};
+}
+UICollectionViewFocusUpdateContext UICollectionView::collectionFocusContext(UIFocusUpdateContext context) {
+  return {context, indexPathForFocusItem(context.previouslyFocusedItem().lock()),
+          indexPathForFocusItem(context.nextFocusedItem().lock())};
+}
+std::vector<std::shared_ptr<UIFocusEnvironment>> UICollectionView::preferredFocusEnvironments() {
+  const auto target = std::dynamic_pointer_cast<UICollectionViewDelegate>(delegate.lock());
+  auto path = _remembersLastFocus ? _lastFocusPath : std::nullopt;
+  if ((!path || !valid(*path)) && target)
+    path = target->indexPathForPreferredFocusedViewInCollectionView(shared_from_base<UICollectionView>());
+  if (path && valid(*path)) {
+    if (const auto cell = cellForItemAtIndexPath(*path); cell && cell->canBecomeFocused()) return {cell};
+  }
+  return {};
+}
+bool UICollectionView::shouldUpdateFocusIn(UIFocusUpdateContext context) {
+  const auto target = std::dynamic_pointer_cast<UICollectionViewDelegate>(delegate.lock());
+  if (target && !target->collectionViewShouldUpdateFocusInContext(shared_from_base<UICollectionView>(),
+                                                                 collectionFocusContext(context))) return false;
+  return UIScrollView::shouldUpdateFocusIn(context);
+}
+void UICollectionView::didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAnimationCoordinator *coordinator) {
+  const auto update = collectionFocusContext(context);
+  if (auto next = update.nextFocusedIndexPath()) _lastFocusPath = next;
+  UIScrollView::didUpdateFocusIn(context, coordinator);
+  if (auto target = std::dynamic_pointer_cast<UICollectionViewDelegate>(delegate.lock()))
+    target->collectionViewDidUpdateFocusInContext(shared_from_base<UICollectionView>(), update, coordinator);
+}
 void UICollectionView::recycle(
     Key k, const std::shared_ptr<UICollectionViewCell> &cell) {
   auto action = cell->_activate.lock();
@@ -309,9 +449,13 @@ void UICollectionView::recycle(
       it != _activation.end() && it->second == action)
     _activation.erase(it);
   cell->endInteractionHighlight();
+  const auto owner = window();
+  const auto focused = owner ? std::dynamic_pointer_cast<UIView>(owner->focusSystem()->focusedItem().lock()) : nullptr;
+  const bool heldFocus = focused && focused->isDescendantOf(cell);
+  cell->_indexPath.reset();
   cell->_collectionView.reset();
   cell->removeFromSuperview();
-  if (!cell->reuseIdentifier().empty())
+  if (!heldFocus && !cell->reuseIdentifier().empty())
     _reuse[cell->reuseIdentifier()].push_back(cell);
 }
 void UICollectionView::reloadData() {
@@ -320,6 +464,8 @@ void UICollectionView::reloadData() {
     setNeedsLayout();
     return;
   }
+  if (auto owner = window())
+    if (auto path = indexPathForFocusItem(owner->focusSystem()->focusedItem().lock())) _reloadFocusPath = path;
   for (const auto &[key, view] : _supplementary)
     view->removeFromSuperview();
   _supplementary.clear();
@@ -470,6 +616,7 @@ void UICollectionView::setEditing(bool editing, bool animated) {
   for (const auto &[key, cell] : _visible)
     cell->setEditing(editing);
   invalidateCollectionLayout();
+  if (auto owner = window()) owner->updateFocus();
 }
 void UICollectionView::setBounds(NXRect value) {
   const bool moved = bounds().origin != value.origin;
@@ -602,6 +749,7 @@ void UICollectionView::layoutSubviews() {
                   collection->activate(path);
             });
         cell->_activate = action;
+        cell->_indexPath = item.indexPath;
         cell->_collectionView = shared_from_base<UICollectionView>();
         cell->setEditing(_editing);
         _activation[k] = action;
@@ -617,6 +765,13 @@ void UICollectionView::layoutSubviews() {
   if (_reloadPending) {
     _reloadPending = false;
     reloadData();
+  }
+  if (const auto path = std::exchange(_reloadFocusPath, std::nullopt)) {
+    if (auto owner = window()) {
+      const auto focused = std::dynamic_pointer_cast<UIView>(owner->focusSystem()->focusedItem().lock());
+      if ((!focused || focused->window() != owner) &&
+          !owner->focusSystem()->requestFocusUpdate(cellForItemAtIndexPath(*path))) owner->updateFocus();
+    }
   }
 }
 UICollectionViewLayoutAttributes

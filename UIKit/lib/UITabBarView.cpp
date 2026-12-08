@@ -43,9 +43,25 @@ public:
     bool point(NXPoint p,UIEvent*) override {return bounds().insetBy({0,4,0,4}).contains(p);}
     bool canBecomeFocused() override { return isEnabled() && UIControl::canBecomeFocused(); }
     std::function<void(bool)> onHighlight;
+    std::function<void()> onFocus;
+    std::function<void()> onFocusAppearanceChanged;
+    std::function<std::shared_ptr<UIFocusEnvironment>()> contentFocusDestination;
     void willChangeHighlight(bool highlighted) override { if (onHighlight) onHighlight(highlighted); }
-    void willGainFocus() override { layer()->setBorderWidth(1); layer()->setBorderColor(UIColor::tint); }
-    void willLoseFocus() override { layer()->setBorderWidth(0); }
+    void willGainFocus() override { if (onFocusAppearanceChanged) onFocusAppearanceChanged(); }
+    void willLoseFocus() override { if (onFocusAppearanceChanged) onFocusAppearanceChanged(); }
+    void didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAnimationCoordinator* coordinator) override {
+        UIControl::didUpdateFocusIn(context, coordinator);
+        if (context.nextFocusedItem().lock().get() == this && context.previouslyFocusedItem().lock().get() != this && onFocus)
+            onFocus();
+    }
+protected:
+    NXFloat focusedRenderScaleForTV() const override { return 1; }
+    std::shared_ptr<UIFocusEnvironment> preferredFocusDestination(UIFocusHeading heading) override {
+        const auto traits = traitCollection();
+        if (heading == UIFocusHeading::up && traits && traits->userInterfaceIdiom() == UIUserInterfaceIdiom::tv
+            && contentFocusDestination) return contentFocusDestination();
+        return nullptr;
+    }
 };
 }
 UITabBarView::UITabBarView(NXRect frame) : UIView(frame),
@@ -317,6 +333,20 @@ void UITabBarView::installItems(std::vector<std::shared_ptr<UITabBarItem>> value
                 active ? view->beginLift() : view->releaseLift();
             }
         };
+        control->onFocus = [weak, i, generation] {
+            const auto view = weak.lock();
+            if (!view || view->_state->generation != generation || !view->_state->focusedTabChanged) return;
+            const auto traits = view->traitCollection();
+            if (traits && traits->userInterfaceIdiom() == UIUserInterfaceIdiom::tv) view->_state->focusedTabChanged(i);
+        };
+        control->onFocusAppearanceChanged = [weak, generation] {
+            if (const auto view = weak.lock(); view && view->_state->generation == generation)
+                view->updateControllerFocusAppearance();
+        };
+        control->contentFocusDestination = [weak] {
+            const auto view = weak.lock();
+            return view && view->_state->contentFocusDestination ? view->_state->contentFocusDestination() : nullptr;
+        };
         _state->_controls.push_back(control);
         auto selectedView = new_shared<UIView>(); selectedView->setUserInteractionEnabled(false);
         _state->_selectedContent->addSubview(selectedView); _state->_selectedItems.push_back(selectedView);
@@ -366,8 +396,8 @@ void UITabBarView::refreshItems() {
         UIColor::systemOrange,UIColor::systemPurple,UIColor::systemMint,UIColor::systemYellow,
         UIColor::systemIndigo,UIColor::systemGray,UIColor::systemTeal,UIColor::systemCyan,
         UIColor::systemPink,UIColor::systemBrown,UIColor::tint};
-    _state->_lens->setContentVibrancyEnabled(std::any_of(std::begin(semantic),std::end(semantic),
-        [&](const auto& value) { return value == color; }));
+    _state->selectionUsesVibrancy = std::any_of(std::begin(semantic), std::end(semantic),
+        [&](const auto& value) { return value == color; });
     auto sizing=new_shared<UILabel>();sizing->setFontSize(17);sizing->setFontWeight(500);
     _state->_itemContentWidths.assign(_state->_count,81);
     _state->_minimumItemWidth=0;
@@ -398,7 +428,26 @@ void UITabBarView::refreshItems() {
         }
     }
     _state->_lens->setHidden(!_state->hasSelection || !_state->_count);
+    updateControllerFocusAppearance();
     arrange(); setNeedsLayout();
+}
+
+bool UITabBarView::selectionHasControllerFocus() const {
+    return Internal::usesTVFocusAppearance(*this) && _state->hasSelection
+        && _state->_selected < _state->_controls.size() && _state->_controls[_state->_selected]->isFocused();
+}
+
+void UITabBarView::updateControllerFocusAppearance() {
+    const bool focused = selectionHasControllerFocus();
+    if (focused && _state->_liftLink && _state->_trackingTouch.expired() && !_state->_dragging)
+        setLifted(false);
+    std::static_pointer_cast<TabSelectionBackground>(_state->_selectionFill)->setControllerFocused(focused);
+    _state->_lens->setContentVibrancyEnabled(_state->selectionUsesVibrancy && !focused);
+    const auto selectedInk = focused ? Internal::tvFocusInk : tintColor();
+    for (size_t i = 0; i < _state->_count; ++i) {
+        _state->_selectedLabels[i]->setTextColor(selectedInk);
+        _state->_selectedSymbols[i]->setTintColor(selectedInk);
+    }
 }
 void UITabBarView::setSelectedItem(const std::shared_ptr<UITabBarItem>& item) {
     if (item && std::find(_state->items.begin(),_state->items.end(),item) == _state->items.end())
@@ -416,7 +465,7 @@ void UITabBarView::commitSelection(const std::shared_ptr<UITabBarItem>& item, bo
     _state->_selected = item ? size_t(found-_state->items.begin()) : 0;
     _state->_lens->setHidden(!item);
     if (item && animated) {
-        if (changed && !_state->_liftLink) beginLift();
+        if (changed && !_state->_liftLink && !selectionHasControllerFocus()) beginLift();
         animateSelectionPosition(float(_state->_selected));
     } else if (item) {
         if (_state->_liftLink && _state->_trackingTouch.expired() && !_state->_dragging) setLifted(false);
@@ -425,6 +474,7 @@ void UITabBarView::commitSelection(const std::shared_ptr<UITabBarItem>& item, bo
     }
     for (size_t i=0;i<_state->_count;++i)
         _state->_controls[i]->setSelected(item && i==_state->_selected);
+    updateControllerFocusAppearance();
     if (changed && item && _state->legacySelectionChanged) _state->legacySelectionChanged(_state->_selected);
 }
 bool UITabBarView::activateIndex(size_t index) {
@@ -469,6 +519,11 @@ std::vector<std::shared_ptr<UIFocusEnvironment>> UITabBarView::preferredFocusEnv
     for (const auto& control : _state->_controls) if (control->isEnabled()) return {control};
     return {};
 }
+std::shared_ptr<UIView> UITabBarView::preferredFocusForEntry(const UIView&, UIFocusHeading) {
+    const auto preferred = preferredFocusEnvironments();
+    return preferred.empty() ? nullptr : std::dynamic_pointer_cast<UIView>(preferred.front());
+}
+
 void UITabBarView::arrange() {
     if (_state->customLayout) { _state->customLayout(); return; }
     auto& s = *_state;

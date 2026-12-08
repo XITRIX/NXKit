@@ -162,6 +162,10 @@ public:
 
     void traitCollectionDidChange(std::shared_ptr<UITraitCollection> previousTraitCollection) override;
 
+    [[nodiscard]] bool restoresFocusAfterTransition() const { return _restoresFocusAfterTransition; }
+    void setRestoresFocusAfterTransition(bool value) { _restoresFocusAfterTransition = value; }
+    std::vector<std::shared_ptr<UIFocusEnvironment>> preferredFocusEnvironments() override;
+    void didUpdateFocusIn(UIFocusUpdateContext, UIFocusAnimationCoordinator*) override;
     // Focus
     std::shared_ptr<UIFocusEnvironment> parentFocusEnvironment() override;
 
@@ -209,6 +213,8 @@ private:
     bool _viewRespectsSystemMinimumLayoutMargins = true;
     std::string _title = "";
 
+    bool _restoresFocusAfterTransition = true;
+    std::weak_ptr<UIFocusItem> _lastFocusedItem, _focusBeforePresentation;
     std::shared_ptr<UIViewController> _presentedViewController;
     std::weak_ptr<UIViewController> _presentingViewController;
     std::weak_ptr<UIViewController> _presentationSourceViewController;

@@ -20,6 +20,7 @@ public:
     void flushAndSubmit(sk_sp<SkSurface> surface) override;
 
     UIUserInterfaceStyle getThemeMode() override;
+    UIUserInterfaceIdiom getUserInterfaceIdiom() const override { return UIUserInterfaceIdiom::tv; }
 
     void swapBuffers() override;
 

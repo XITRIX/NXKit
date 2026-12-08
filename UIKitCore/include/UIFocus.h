@@ -43,8 +43,6 @@ public:
 
     virtual void didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAnimationCoordinator* coordinator);
 
-protected:
-    std::weak_ptr<UIFocusEnvironment> _lastFocusEnvironment;
 };
 
 class UIFocusItem: public UIFocusEnvironment {

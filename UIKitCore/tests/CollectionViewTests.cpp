@@ -20,6 +20,21 @@
 #include <stdexcept>
 using namespace NXKit;
 namespace NXKit {
+class UIScrollViewPhysicsTestHarness {
+public:
+  static auto focusTimer(const std::shared_ptr<UIScrollView> &scroll) {
+    return scroll->_focusScrollAnimation;
+  }
+  static void step(const std::shared_ptr<TimerAnimation> &timer, double seconds) {
+    if (timer) timer->advanceTo(seconds);
+  }
+};
+class UIScrollViewFocusTestHarness {
+public:
+  static void advance(const std::shared_ptr<UIScrollView>& scroll, double seconds) {
+    scroll->advanceNaturalFocusScroll(seconds);
+  }
+};
 class UIGestureRecognizerTestHarness {
 public:
   static void send(const std::shared_ptr<UIWindow> &window,
@@ -32,6 +47,23 @@ public:
     auto event = new_shared<UIEvent>();
     event->_allTouches.insert(touch);
     window->sendEvent(event);
+  }
+  static std::shared_ptr<UIPressesEvent> beginPress(
+      const std::shared_ptr<UIWindow>& window, UIPressType type) {
+    auto press = new_shared<UIPress>();
+    press->_type = type;
+    press->setForWindow(window);
+    auto event = std::shared_ptr<UIPressesEvent>(new UIPressesEvent(press));
+    window->sendEvent(event);
+    return event;
+  }
+  static void endPress(const std::shared_ptr<UIWindow>& window,
+                       const std::shared_ptr<UIPressesEvent>& event) {
+    (*event->allPresses().begin())->_phase = UIPressPhase::ended;
+    window->sendEvent(event);
+  }
+  static void routePress(const std::shared_ptr<UIWindow>& window, UIPressType type) {
+    endPress(window, beginPress(window, type));
   }
   static std::shared_ptr<UIPress> selectPress() {
     auto press = new_shared<UIPress>();
@@ -227,6 +259,250 @@ void appendKeepsVisibleCells() {
              first->isSelected() && view->contentSize().height > originalHeight &&
              view->cellForItemAtIndexPath({3, 0}),
          "appending flat snapshot items preserves mounted cells and selection");
+}
+void directionalCollectionFocus() {
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 340, 250});
+  auto controller = new_shared<UIViewController>();
+  window->setRootViewController(controller);
+  auto root = controller->view();
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({90, 60});
+  auto list = new_shared<UICollectionView>(NXRect{0, 45, 340, 153}, flow);
+  list->setRemembersLastFocusedIndexPath(true);
+  auto toolbar = new_shared<UIControl>(NXRect{0, 206, 80, 36});
+  auto header = new_shared<UIControl>(NXRect{0, 0, 80, 36});
+  auto hidden = new_shared<UIView>(NXRect{90, 0, 80, 36});
+  hidden->addSubview(new_shared<UIControl>(NXRect{0, 0, 80, 36}));
+  hidden->setHidden(true);
+  root->addSubview(toolbar);
+  root->addSubview(list);
+  root->addSubview(hidden);
+  root->addSubview(header);
+  int activates = 0;
+  header->addAction(UIAction("Header", [&] { ++activates; }), UIControlEvent::primaryActionTriggered);
+  list->registerClass([] { return new_shared<Cell>(); }, "Cell");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(list, [](auto view, auto path, const int &) {
+    return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+  });
+  struct Delegate : UICollectionViewDelegate {
+    int selections = 0, updates = 0;
+    bool veto = false;
+    std::optional<bool> collectionViewCanFocusItemAtIndexPath(const std::shared_ptr<UICollectionView> &, IndexPath path) override {
+      if (path.item() == 1) return false;
+      return {};
+    }
+    void collectionViewDidSelectItemAtIndexPath(const std::shared_ptr<UICollectionView> &, IndexPath) override {
+      ++selections;
+    }
+    bool collectionViewShouldUpdateFocusInContext(const std::shared_ptr<UICollectionView> &,
+                                                const UICollectionViewFocusUpdateContext &) override {
+      return !veto;
+    }
+    void collectionViewDidUpdateFocusInContext(const std::shared_ptr<UICollectionView> &,
+                                             const UICollectionViewFocusUpdateContext &,
+                                             UIFocusAnimationCoordinator *) override { ++updates; }
+  };
+  auto delegate = std::make_shared<Delegate>();
+  list->delegate = delegate;
+  list->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  std::vector<int> items(60);
+  for (int i = 0; i < int(items.size()); ++i) items[i] = i;
+  snapshot.appendItems(items);
+  source->apply(snapshot, false);
+  root->setFrame(window->bounds());
+  window->addSubview(root);
+  window->layoutIfNeeded();
+  window->updateFocus();
+  auto press = [&](UIPressType type) { UIGestureRecognizerTestHarness::routePress(window, type); };
+  auto focused = [&] { return window->focusSystem()->focusedItem().lock(); };
+  window->focusSystem()->requestFocusUpdate(header);
+  press(UIPressType::select);
+  expect(activates == 1, "select press delivers the action once");
+  press(UIPressType::rightArrow);
+  expect(focused() == header, "a hidden branch is excluded from directional search");
+  press(UIPressType::downArrow);
+  expect(focused() == list->cellForItemAtIndexPath({0, 0}), "down enters the grid in the same column");
+  const auto updates = delegate->updates;
+  press(UIPressType::rightArrow);
+  expect(focused() == list->cellForItemAtIndexPath({2, 0}), "right traverses grid columns and skips an ineligible cell");
+  expect(delegate->updates == updates + 1 && delegate->selections == 0, "one focus update, with no selection");
+  delegate->veto = true;
+  press(UIPressType::downArrow);
+  expect(focused() == list->cellForItemAtIndexPath({2, 0}), "the collection delegate can veto a move");
+  delegate->veto = false;
+  press(UIPressType::select);
+  expect(delegate->selections == 1, "select explicitly activates the focused cell");
+  auto before = list->cellForItemAtIndexPath({2, 0});
+  source->apply(snapshot, false);
+  window->layoutIfNeeded();
+  expect(focused() == list->cellForItemAtIndexPath({2, 0}) && focused() != before,
+         "reloading data keeps the path, without focusing the recycled cell");
+  const auto contentSize = list->contentSize();
+  const auto retainedCell = list->cellForItemAtIndexPath({8, 0});
+  const auto cellFrame = retainedCell->frame();
+  const auto start = list->contentOffset();
+  for (int i = 0; i < 4; ++i) press(UIPressType::downArrow);
+  expect(list->contentOffset() == start, "directional focus does not jump to its scroll destination");
+  auto animation = UIScrollViewPhysicsTestHarness::focusTimer(list);
+  UIScrollViewPhysicsTestHarness::step(animation, .06);
+  const auto intermediate = list->contentOffset();
+  expect(intermediate.y > start.y, "focus scrolling advances through an intermediate viewport");
+  window->layoutIfNeeded();
+  expect(list->contentOffset() == intermediate, "collection layout preserves the intermediate viewport");
+  press(UIPressType::downArrow);
+  expect(list->contentOffset() == intermediate, "rapid directional moves retarget from the current scroll offset");
+  UIScrollViewPhysicsTestHarness::step(animation, .24);
+  expect(list->contentOffset() == intermediate, "a replaced focus timer cannot move the viewport");
+  UIScrollViewPhysicsTestHarness::step(UIScrollViewPhysicsTestHarness::focusTimer(list), .24);
+  window->layoutIfNeeded();
+  expect(list->contentOffset().y > 150 && focused() == list->cellForItemAtIndexPath({17, 0}),
+         "directional focus reveals virtualized rows and keeps the column");
+  expect(list->contentSize() == contentSize && list->cellForItemAtIndexPath({8, 0}) == retainedCell
+             && retainedCell->frame() == cellFrame,
+         "moving collection focus preserves content size and cell frames");
+  window->focusSystem()->requestFocusUpdate(toolbar);
+  press(UIPressType::upArrow);
+  expect(focused() == list->cellForItemAtIndexPath({17, 0}), "returning to a collection restores its remembered path");
+  list->setAllowsFocus(false);
+  const auto lastCell = list->cellForItemAtIndexPath({17, 0});
+  expect(lastCell && !lastCell->canBecomeFocused(), "collection opt-out disables cell focus");
+
+  window->focusSystem()->requestFocusUpdate(toolbar);
+  auto modal = new_shared<UIViewController>();
+  auto modalControl = new_shared<UIControl>(NXRect{30, 30, 100, 50});
+  modal->view()->addSubview(modalControl);
+  controller->present(modal, false);
+  expect(focused() == modalControl, "modal presentation contains focus");
+  modal->dismiss(false);
+  expect(focused() == toolbar, "modal dismissal restores the previous focused item");
+}
+void naturalCollectionFocus() {
+  const auto window = new_shared<UIWindow>();
+  const auto controller = new_shared<UIViewController>();
+  window->setRootViewController(controller);
+  window->setFrame({0, 0, 300, 180});
+  const auto root = controller->view();
+  root->setFrame(window->bounds());
+  window->addSubview(root);
+  const auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({300, 60});
+  const auto list = new_shared<UICollectionView>(window->bounds(), flow);
+  list->setFocusTrackingMode(UIScrollViewFocusTrackingMode::natural);
+  list->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);
+  root->addSubview(list);
+  list->registerClass([] { return new_shared<Cell>(); }, "row");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  const auto source = std::make_shared<Source>(list, [](auto collection, auto path, const int&) {
+    return collection->dequeueReusableCellWithReuseIdentifier("row", path);
+  });
+  struct Delegate final : UICollectionViewDelegate {
+    std::optional<bool> collectionViewCanFocusItemAtIndexPath(
+        const std::shared_ptr<UICollectionView>&, IndexPath path) override {
+      return path.item() == 0 || path.item() == 15;
+    }
+  };
+  const auto delegate = std::make_shared<Delegate>();
+  list->dataSource = source;
+  list->delegate = delegate;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  std::vector<int> items(30);
+  for (int i = 0; i < int(items.size()); ++i) items[i] = i;
+  snapshot.appendItems(std::move(items));
+  source->apply(std::move(snapshot), false);
+  window->layoutIfNeeded();
+  window->updateFocus();
+  const auto focused = [&] { return window->focusSystem()->focusedItem().lock(); };
+  const auto begin = [&](UIPressType type) { return UIGestureRecognizerTestHarness::beginPress(window, type); };
+  const auto end = [&](const auto& event) { UIGestureRecognizerTestHarness::endPress(window, event); };
+  const auto advance = [&](double seconds) {
+    UIScrollViewFocusTestHarness::advance(list, seconds);
+    window->layoutIfNeeded();
+  };
+  expect(focused() == list->cellForItemAtIndexPath({0, 0}) && !list->cellForItemAtIndexPath({15, 0}),
+         "the next focusable cell starts beyond the prefetch range");
+  const auto down = begin(UIPressType::downArrow);
+  advance(.12);
+  expect(list->contentOffset().y > 115 && list->contentOffset().y < 125 && focused() == list,
+         "a held direction scrolls gradually across passive rows");
+  for (int i = 0; i < 80 && focused() == list; ++i) advance(1.0 / 60);
+  const auto nextCell = list->cellForItemAtIndexPath({15, 0});
+  expect(nextCell && focused() == nextCell, "a newly mounted cell receives focus as it becomes visible");
+  const auto handoff = list->contentOffset();
+  advance(.1);
+  expect(list->contentOffset() == handoff, "the current scroll stops when focus reaches a cell");
+  end(down);
+
+  const auto towardBottom = begin(UIPressType::downArrow);
+  for (int i = 0; i < 120; ++i) advance(1.0 / 60);
+  const auto bottom = list->contentOffset();
+  expect(std::abs(bottom.y - (list->contentSize().height - list->bounds().height())) < 1.f && focused() == list,
+         "a passive tail scrolls to the bottom limit");
+  end(towardBottom);
+  const auto up = begin(UIPressType::upArrow);
+  advance(.10);
+  expect(list->contentOffset().y < bottom.y, "the scroll can reverse from the bottom");
+  end(up);
+  const auto released = list->contentOffset();
+  advance(.1);
+  expect(list->contentOffset() == released, "releasing the direction stops the scroll");
+}
+void embeddedCollectionFocus() {
+  const auto window = new_shared<UIWindow>();
+  const auto controller = new_shared<UIViewController>();
+  const auto root = controller->view();
+  window->setRootViewController(controller);
+  window->setFrame({0, 0, 300, 240});
+  root->setFrame(window->bounds());
+  window->addSubview(root);
+  const auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({300, 50});
+  const auto list = new_shared<UICollectionView>(window->bounds(), flow);
+  root->addSubview(list);
+  const auto firstTag = new_shared<UIControl>(NXRect{90, 5, 65, 40});
+  const auto nextTag = new_shared<UIControl>(NXRect{166, 5, 65, 40});
+  int tagActivations = 0;
+  nextTag->addAction(UIAction("Tag", [&] { ++tagActivations; }), UIControlEvent::primaryActionTriggered);
+  list->registerClass([] { return new_shared<Cell>(); }, "row");
+  list->registerClass([&] {
+    const auto row = new_shared<Cell>();
+    row->contentView()->addSubview(firstTag);
+    row->contentView()->addSubview(nextTag);
+    return row;
+  }, "tags");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  const auto source = std::make_shared<Source>(list, [](auto collection, auto path, const int& item) {
+    return collection->dequeueReusableCellWithReuseIdentifier(item == 2 ? "tags" : "row", path);
+  });
+  struct Delegate final : UICollectionViewDelegate {
+    std::optional<bool> collectionViewCanFocusItemAtIndexPath(
+        const std::shared_ptr<UICollectionView>&, IndexPath path) override {
+      return path.item() == 0 || path.item() == 3;
+    }
+  };
+  const auto delegate = std::make_shared<Delegate>();
+  list->dataSource = source;
+  list->delegate = delegate;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({0, 1, 2, 3});
+  source->apply(std::move(snapshot), false);
+  window->layoutIfNeeded();
+  window->focusSystem()->requestFocusUpdate(list->cellForItemAtIndexPath({0, 0}));
+  const auto press = [&](UIPressType type) { UIGestureRecognizerTestHarness::routePress(window, type); };
+  const auto focused = [&] { return window->focusSystem()->focusedItem().lock(); };
+  press(UIPressType::downArrow);
+  expect(focused() == firstTag, "Down skips read-only text and enters the tag's button instead of its row");
+  press(UIPressType::rightArrow);
+  expect(focused() == nextTag, "Right moves between embedded tag buttons");
+  press(UIPressType::select);
+  expect(tagActivations == 1, "Confirm activates the focused tag");
+  press(UIPressType::downArrow);
+  expect(focused() == list->cellForItemAtIndexPath({3, 0}), "Down leaves the tag row for the next eligible item");
 }
 void images() {
   auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(600, 900));
@@ -725,6 +1001,9 @@ int main() {
   SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
   collection();
   appendKeepsVisibleCells();
+  directionalCollectionFocus();
+  naturalCollectionFocus();
+  embeddedCollectionFocus();
   images();
   routedSelection();
   collectionHighlighting();

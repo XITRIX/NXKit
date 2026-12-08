@@ -10,6 +10,7 @@ UIPress::UIPress(Timer timestamp):
 
 void UIPress::setForWindow(const std::shared_ptr<UIWindow>& window) {
     _window = window;
+    _usesFocusResponder = true;
 
     if (!window || !window->rootViewController()) {
         _responder = window;

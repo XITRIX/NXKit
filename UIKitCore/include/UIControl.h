@@ -112,6 +112,7 @@ public:
     // use addAction(..., UIControlEvent::primaryActionTriggered).
     std::optional<UIAction> primaryAction;
 protected:
+    NXFloat focusedRenderScaleForTV() const override { return 1.05f; }
     virtual void controlStateDidChange() {}
     // Portable provider hook for continuation/release tolerance. Initial hit
     // testing still uses UIView::point and is never expanded by this hook.

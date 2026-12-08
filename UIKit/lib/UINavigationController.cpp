@@ -211,7 +211,7 @@ void UINavigationController::mount(int direction,bool animated,std::vector<std::
         if(next)next->viewWillAppear(animated);
         if(next)if(const auto target=delegate())target->navigationControllerWillShow(shared_from_base<UINavigationController>(),next,animated);
     }
-    if(_visible&&next)if(const auto window=view()->window())window->focusSystem()->requestFocusUpdate(next);
+    if (oldView && oldView != nextView) oldView->setUserInteractionEnabled(false);
     std::shared_ptr<UIView> dimming;
     if(animate) {beginNavigationCard(oldView);beginNavigationCard(nextView);dimming=new_shared<UIView>();dimming->setUserInteractionEnabled(false);dimming->setBackgroundColor(UIColor::black);dimming->setFrame(bounds);(direction<0?nextView:oldView)->addSubview(dimming);dimming->setAlpha(direction<0?0:.1f);}
     if(animate&&previousBarFrame.height()!=_bar->frame().height()) {
@@ -232,6 +232,12 @@ void UINavigationController::mount(int direction,bool animated,std::vector<std::
         for(const auto& child:removed)if(!contains(self->_controllers,child))child->removeFromParent();
         if(visible){if(previous)previous->viewDidDisappear(animated);if(next)next->viewDidAppear(animated);if(next)if(const auto target=self->delegate())target->navigationControllerDidShow(self,next,animated);}
         self->finish();
+        if (visible && !self->_updating && next == self->_displayed) {
+            if (const auto window = self->view()->window()) {
+                if (next) next->view()->layoutIfNeeded();
+                if (!next || !window->focusSystem()->requestFocusUpdate(next)) window->updateFocus();
+            }
+        }
     };
     if(!animate){completion(true);return;}
     const auto zoomed = direction < 0 ? previous : next;
@@ -553,7 +559,12 @@ void UINavigationController::finishInteractivePop(bool commit) {
         state->source->viewWillAppear(true);state->source->viewDidAppear(true);
         if(const auto target=delegate())target->navigationControllerWillShow(shared_from_base<UINavigationController>(),shown,true);
     }
-    if(const auto window=view()->window())window->focusSystem()->requestFocusUpdate(shown);
     if(const auto target=delegate())target->navigationControllerDidShow(shared_from_base<UINavigationController>(),shown,true);
     finish();
+    if (!_updating && shown == _displayed) {
+        if (const auto window = view()->window()) {
+            shown->view()->layoutIfNeeded();
+            if (!window->focusSystem()->requestFocusUpdate(shown)) window->updateFocus();
+        }
+    }
 }

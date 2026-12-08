@@ -9,6 +9,7 @@
 #include "LayerForegroundPortal.hpp"
 #include "PreferredZoomTransition.hpp"
 #include "PresentationViewAccess.hpp"
+#include "TVFocusAppearance.hpp"
 #include <BackdropEffectView.h>
 #include <GlassContainerView.h>
 #include <CADisplayLink.h>
@@ -231,14 +232,61 @@ public:
     explicit MenuRowButton(const UIButtonConfiguration& configuration) : UIButton(configuration) {}
     std::function<void(bool)> onHighlight;
 
+    void setAccessoryInk(const std::shared_ptr<UIImageView>& accessory,
+                         const std::shared_ptr<UIImageView>& stateImage, UIColor color) {
+        _accessory = accessory;
+        _stateImage = stateImage;
+        _restingInk = std::move(color);
+        updateFocusAppearance();
+    }
+
     void setHighlighted(bool value) override {
         const auto previous = isHighlighted();
         UIButton::setHighlighted(value);
+        if (previous != isHighlighted() && _focusFill) updateFocusAppearance();
         if (previous != isHighlighted() && onHighlight) {
             const auto update = onHighlight;
             update(isHighlighted());
         }
     }
+
+    void layoutSubviews() override {
+        UIButton::layoutSubviews();
+        if (_focusFill) {
+            const auto inset = std::min(8.f, bounds().width() * .1f);
+            const auto face = bounds().insetBy({0, inset, 0, inset});
+            _focusFill->setFrame(face);
+            _focusFill->layer()->setCornerRadius(std::min(face.width(), face.height()) * .5f);
+        }
+    }
+
+    void willGainFocus() override { UIButton::willGainFocus(); updateFocusAppearance(); }
+    void willLoseFocus() override { UIButton::willLoseFocus(); updateFocusAppearance(); }
+
+protected:
+    bool usesDefaultTVFocusAppearance() const override { return false; }
+
+private:
+    void updateFocusAppearance() {
+        const bool focused = isEnabled() && isFocused() && usesTVFocusAppearance(*this);
+        if (focused && !_focusFill) {
+            _focusFill = new_shared<UIView>();
+            _focusFill->setUserInteractionEnabled(false);
+            insertSubviewAt(_focusFill, 0);
+            setNeedsLayout();
+        }
+        if (_focusFill) {
+            _focusFill->setHidden(!focused);
+            _focusFill->setBackgroundColor(isHighlighted() ? tvFocusFill : UIColor::white);
+        }
+        const auto color = focused && _restingInk != UIColor::systemRed ? tvFocusInk : _restingInk;
+        if (const auto accessory = _accessory.lock()) accessory->setTintColor(color);
+        if (const auto stateImage = _stateImage.lock()) stateImage->setTintColor(color);
+    }
+
+    std::shared_ptr<UIView> _focusFill;
+    std::weak_ptr<UIImageView> _accessory, _stateImage;
+    UIColor _restingInk = UIColor::label;
 };
 
 bool isVisible(const std::shared_ptr<UIMenuElement>& element) {
@@ -330,6 +378,7 @@ struct MenuPresentation::SubmenuLevel {
     std::shared_ptr<MenuScroll> scroll;
     std::shared_ptr<BackdropEffectView> material;
     NXRect source;
+    std::shared_ptr<UIMenuElement> sourceElement;
 };
 
 MenuPresentation::MenuPresentation(
@@ -634,9 +683,8 @@ void MenuPresentation::updateRows() {
         row.button->setEnabled(!disabled);
         const auto iconColor = disabled ? disabledColor : destructive ? UIColor::systemRed : UIColor::label;
         row.accessory->setImage(accessory);
-        row.accessory->setTintColor(iconColor);
         row.stateImage->setImage(stateImage);
-        row.stateImage->setTintColor(iconColor);
+        row.button->setAccessoryInk(row.accessory, row.stateImage, iconColor);
         const auto preferences = row.parent->displayPreferences();
         row.button->setMenuTitleLineLimit(row.columns == 1 && preferences
             ? preferences->maximumNumberOfTitleLines() : std::nullopt);
@@ -773,7 +821,7 @@ void MenuPresentation::select(const Row& row) {
         const auto parentForeground = _foreground;
         const auto shift = std::clamp(bounds().maxX() - screenMargin - _restFrame.maxX(), 0.f, submenuStackOffset);
         auto material = makeMenuMaterial(false);
-        _parents.push_back({_foreground, _scroll, material, source});
+        _parents.push_back({_foreground, _scroll, material, source, row.element});
         _foreground->setUserInteractionEnabled(false);
         const auto parentScroll = _scroll;
         addSubview(material);
@@ -791,7 +839,13 @@ void MenuPresentation::select(const Row& row) {
             _foreground->setAlpha(1);
             material->setAlpha(1);
         });
-        if (const auto owner = window()) owner->focusSystem()->requestFocusUpdate(_scroll);
+        if (const auto owner = window()) {
+            const auto first = std::ranges::find_if(_rows, [](const auto& candidate) {
+                return !candidate.back && candidate.button->isEnabled();
+            });
+            if (first == _rows.end() || !owner->focusSystem()->requestFocusUpdate(first->button))
+                owner->focusSystem()->requestFocusUpdate(_scroll);
+        }
         return;
     }
     const auto action = std::dynamic_pointer_cast<UIAction>(row.element);
@@ -820,11 +874,15 @@ void MenuPresentation::goBack() {
         _dismiss(*this, true);
         return;
     }
-    restoreParent();
-    if (const auto owner = window()) owner->focusSystem()->requestFocusUpdate(_scroll);
+    const auto source = restoreParent();
+    if (const auto owner = window()) {
+        const auto row = std::ranges::find_if(_rows, [&](const auto& candidate) { return candidate.element == source; });
+        if (row == _rows.end() || !owner->focusSystem()->requestFocusUpdate(row->button))
+            owner->focusSystem()->requestFocusUpdate(_scroll);
+    }
 }
 
-void MenuPresentation::restoreParent() {
+std::shared_ptr<UIMenuElement> MenuPresentation::restoreParent() {
     BackdropInteractionAccess::cancelTouch(*activeMaterial());
     _contact.reset();
     auto parent = std::move(_parents.back());
@@ -838,6 +896,7 @@ void MenuPresentation::restoreParent() {
     _foreground->setUserInteractionEnabled(true);
     _scroll->setAlpha(1);
     rebuild(false);
+    return parent.sourceElement;
 }
 
 void MenuPresentation::highlightRow(const std::shared_ptr<UIControl>& row) {

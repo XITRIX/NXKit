@@ -13,6 +13,7 @@ enum class UIUserInterfaceStyle {
 };
 
 enum class UIUserInterfaceLevel {base=0,elevated=1};
+enum class UIUserInterfaceIdiom { unspecified = -1, phone, pad, tv, carPlay, mac, vision };
 
 enum class UIAccessibilityContrast {
     unspecified = -1,
@@ -36,6 +37,7 @@ public:
     static std::shared_ptr<UITraitCollection> traitCollectionWithUserInterfaceStyle(UIUserInterfaceStyle);
     std::shared_ptr<UITraitCollection> traitsByApplyingTraits(const std::shared_ptr<UITraitCollection>&)const;
     UIUserInterfaceStyle userInterfaceStyle() const { return _userInterfaceStyle; }
+    UIUserInterfaceIdiom userInterfaceIdiom() const { return _userInterfaceIdiom; }
     UIAccessibilityContrast accessibilityContrast() const { return _accessibilityContrast; }
     static std::shared_ptr<UITraitCollection> traitCollectionWithAccessibilityContrast(UIAccessibilityContrast);
     NXFloat displayScale() const { return _displayScale; }
@@ -58,6 +60,7 @@ private:
     UIUserInterfaceLevel _userInterfaceLevel=UIUserInterfaceLevel::base;
     bool _overridesLevel=false,_overridesStyle=false,_overridesGlass=false;
     UIUserInterfaceStyle _userInterfaceStyle = UIUserInterfaceStyle::unspecified;
+    UIUserInterfaceIdiom _userInterfaceIdiom = UIUserInterfaceIdiom::unspecified;
     UIAccessibilityContrast _accessibilityContrast = UIAccessibilityContrast::unspecified;
     NXFloat _glassTintAmount = defaultGlassTintAmount;
     NXFloat _displayScale = 1;

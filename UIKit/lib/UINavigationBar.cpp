@@ -5,6 +5,7 @@
 #include "BarItemAccess.hpp"
 #include "PresentationViewAccess.hpp"
 #include "NavigationBarMotion.hpp"
+#include "TVFocusAppearance.hpp"
 #include <UIGlassEffect.h>
 #include <CABasicAnimation.h>
 #include <UITouch.h>
@@ -35,9 +36,43 @@ class BarControl final : public UIControl {
 public:
     bool point(NXPoint p,UIEvent*) override {return bounds().insetBy({4,4,4,4}).contains(p);}
     bool canBecomeFocused() override {return isEnabled()&&UIControl::canBecomeFocused();}
-    void willGainFocus() override {layer()->setBorderWidth(1);layer()->setBorderColor(UIColor::tint);layer()->setCornerRadius(22);}
-    void willLoseFocus() override {layer()->setBorderWidth(0);}
+    void willGainFocus() override { updateFocusAppearance(); }
+    void willLoseFocus() override { updateFocusAppearance(); }
     void willChangeHighlight(bool active) override {setAlpha(active?.5f:1);}
+
+    void setInk(const std::shared_ptr<UIImageView>& image, const std::shared_ptr<UILabel>& label, UIColor color) {
+        _image = image;
+        _label = label;
+        _restingInk = std::move(color);
+        updateFocusAppearance();
+    }
+
+private:
+    void updateFocusAppearance() {
+        const bool focused = isFocused();
+        const bool tv = Internal::usesTVFocusAppearance(*this);
+        layer()->setBorderWidth(focused && !tv ? 1 : 0);
+        layer()->setBorderColor(UIColor::tint);
+        if (focused) layer()->setCornerRadius(22);
+        setBackgroundColor(focused && tv ? Internal::tvFocusFill : UIColor::clear);
+        const auto ink = focused && tv ? Internal::tvFocusInk : _restingInk;
+        if (const auto image = _image.lock()) image->setTintColor(ink);
+        if (const auto label = _label.lock()) label->setTextColor(ink);
+    }
+
+    std::weak_ptr<UIImageView> _image;
+    std::weak_ptr<UILabel> _label;
+    UIColor _restingInk = UIColor::label;
+};
+class NavigationItemContainer final : public GlassContainerView {
+public:
+    using GlassContainerView::GlassContainerView;
+    std::function<std::shared_ptr<UIView>(const UIView&)> focusItem;
+protected:
+    std::shared_ptr<UIView> preferredFocusForEntry(const UIView& source, UIFocusHeading heading) override {
+        if (heading == UIFocusHeading::up && focusItem) return focusItem(source);
+        return nullptr;
+    }
 };
 const char* systemSymbol(UIBarButtonSystemItem item) {
     switch(item) {
@@ -77,7 +112,14 @@ std::shared_ptr<UIView> searchBarForItem(const std::shared_ptr<UINavigationItem>
 UINavigationBar::UINavigationBar(NXRect frame):UIView(frame),_state(std::make_unique<Internal::NavigationBarState>()) {
     // Keep the blend reach within the resting inter-capsule gap. A larger
     // kernel pulls even disconnected facing edges out of their circular shape.
-    UIGlassContainerEffect effect;effect.setSpacing(12);_state->glass=new_shared<GlassContainerView>(effect);addSubview(_state->glass);
+    UIGlassContainerEffect effect;effect.setSpacing(12);
+    const auto itemContainer = new_shared<NavigationItemContainer>(effect);
+    itemContainer->focusItem = [weak = weak_from_base<UINavigationBar>()](const UIView& source) {
+        if (const auto bar = weak.lock()) return bar->focusItemForEntry(source);
+        return std::shared_ptr<UIView>{};
+    };
+    _state->glass = itemContainer;
+    addSubview(_state->glass);
     _state->title=new_shared<UILabel>();_state->title->setFontSize(17);_state->title->setFontWeight(600);
     _state->title->setTextAlignment(NSTextAlignment::center);_state->title->setUserInteractionEnabled(false);
     _state->titleInk=new_shared<Internal::NavigationInkView>();_state->titleInk->setUserInteractionEnabled(false);insertSubviewBelow(_state->titleInk,_state->glass);_state->titleInk->addSubview(_state->title);
@@ -310,8 +352,10 @@ void UINavigationBar::refresh(bool animated,int direction) {
             else if(system){title=systemTitle(*system);image=UIImage::systemImageNamed(systemSymbol(*system),20,400,traitCollection()?traitCollection()->displayScale():1);}
             // UIKit updates matched identifiers in place, even when their
             // symbol changes. New/reparented items receive the blurred reveal.
-            entry->image->setImage(image);entry->image->setTintColor(item->style()==UIBarButtonItemStyle::prominent?UIColor::white:color);
-            entry->label->setText(image?"":title);entry->label->setTextColor(item->style()==UIBarButtonItemStyle::prominent?UIColor::white:color);
+            entry->image->setImage(image);
+            entry->label->setText(image?"":title);
+            std::static_pointer_cast<BarControl>(entry->control)->setInk(entry->image, entry->label,
+                item->style() == UIBarButtonItemStyle::prominent ? UIColor::white : color);
             entry->label->setFontWeight(item->style()==UIBarButtonItemStyle::prominent?600:500);
             if(entry->custom!=item->customView()) {if(entry->custom)entry->custom->removeFromSuperview();entry->custom=item->customView();if(entry->custom){if(entry->custom.get()==this||isDescendantOf(entry->custom))throw std::invalid_argument("Bar custom view forms a cycle");entry->ink->addSubview(entry->custom);}}
             entry->label->setHidden(bool(entry->custom));entry->image->setHidden(bool(entry->custom));
@@ -729,6 +773,31 @@ void UINavigationBar::traitCollectionDidChange(std::shared_ptr<UITraitCollection
 NXSize UINavigationBar::sizeThatFits(NXSize size){return {std::max(0.f,size.width),Internal::NavigationBarAccess::inlineHeight(*this)+(_state->searchActive?0.f:_state->accessories.visibleHeight(_state->accessoryOffset))};}
 bool UINavigationBar::point(NXPoint p,UIEvent*) {return bounds().contains(p)&&bool(topItem());}
 std::vector<std::shared_ptr<UIFocusEnvironment>> UINavigationBar::preferredFocusEnvironments(){std::vector<std::shared_ptr<UIFocusEnvironment>> views;for(const auto* side:{&_state->left,&_state->right})for(const auto& entry:side->buttons)if(entry->control->canBecomeFocused())views.push_back(entry->control);return views;}
+
+std::shared_ptr<UIView> UINavigationBar::focusItemForEntry(const UIView& source) {
+    if (_state->searchActive || _state->transitioning) return nullptr;
+    const auto bar = shared_from_this();
+    const auto center = source.bounds();
+    const auto x = source.convertToView({center.midX(), center.midY()}, bar).x;
+    const auto nearest = [&](const Internal::NavigationSide& side) {
+        std::shared_ptr<UIView> item;
+        auto distance = std::numeric_limits<NXFloat>::infinity();
+        for (const auto& entry : side.buttons) {
+            const auto& control = entry->control;
+            const auto bounds = control->bounds();
+            if (!control->canBecomeFocused() || bounds.width() <= 0 || bounds.height() <= 0) continue;
+            const auto centerX = control->convertToView({bounds.midX(), bounds.midY()}, bar).x;
+            if (const auto delta = std::abs(centerX - x); delta < distance) {
+                item = control;
+                distance = delta;
+            }
+        }
+        return item;
+    };
+    const bool leading = x < bounds().midX();
+    if (const auto item = nearest(leading ? _state->left : _state->right)) return item;
+    return nearest(leading ? _state->right : _state->left);
+}
 
 namespace {
 // Layout-only copies never reparent application-owned custom views into the

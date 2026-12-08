@@ -241,8 +241,17 @@ void UIControl::performPrimaryAction() {
     dispatch(UIControlEvent::primaryActionTriggered,nullptr);
 }
 void UIControl::pressesBegan(std::set<std::shared_ptr<UIPress>> presses, std::shared_ptr<UIPressesEvent> event) {
-    if (isEnabled() && isActionDispatchAllowed() && std::any_of(presses.begin(),presses.end(),[](const auto& p){return p && !p->isHandled() && p->type()==UIPressType::select && !p->isRepeat();})) { _selectPressActive=true; setHighlighted(true); }
-    UIView::pressesBegan(std::move(presses),std::move(event));
+    if (isEnabled() && isActionDispatchAllowed() && hasPrimaryActionForPress()) {
+        const auto beginsSelect = [](const auto& press) {
+            return press && !press->isHandled() && press->type() == UIPressType::select && !press->isRepeat();
+        };
+        if (std::any_of(presses.begin(), presses.end(), beginsSelect)) {
+            _selectPressActive = true;
+            setHighlighted(true);
+            std::erase_if(presses, beginsSelect);
+        }
+    }
+    if (!presses.empty()) UIView::pressesBegan(std::move(presses), std::move(event));
 }
 void UIControl::pressesEnded(std::set<std::shared_ptr<UIPress>> presses, std::shared_ptr<UIPressesEvent> event) {
     auto unhandled=presses;
@@ -268,7 +277,8 @@ void UIControl::didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAnimationC
     if (context.nextFocusedItem().lock()==shared_from_this()) {
         if (context.previouslyFocusedItem().lock()==context.nextFocusedItem().lock()) focusFailedToMove(context.focusHeading());
         else coordinator->addCoordinatedAnimations([weak]{if(auto self=weak.lock())self->willGainFocus();});
-    } else coordinator->addCoordinatedAnimations([weak]{if(auto self=weak.lock()){self->setHighlighted(false);self->willLoseFocus();}});
+    } else if (context.previouslyFocusedItem().lock()==shared_from_this())
+        coordinator->addCoordinatedAnimations([weak]{if(auto self=weak.lock()){self->setHighlighted(false);self->willLoseFocus();}});
 }
 void UIControl::willGainFocus() {}
 void UIControl::willLoseFocus() {}

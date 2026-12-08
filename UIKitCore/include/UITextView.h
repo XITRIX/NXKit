@@ -54,6 +54,7 @@ public:
     void setHorizontalScrollEnabled(bool horizontalScrollEnabled);
     [[nodiscard]] bool isHorizontalScrollEnabled() const;
 
+    bool canBecomeFocused() override;
     NXSize sizeThatFits(NXSize size) override;
     void layoutSubviews() override;
     void setContentOffset(NXPoint offset, bool animated) override;

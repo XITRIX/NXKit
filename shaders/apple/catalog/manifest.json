@@ -1,6 +1,18 @@
 {
-  "abi": "3cab93d40ef09832dc5c0a614d8905bf21d4a70a372d09d4f34ca68360bd5d2d",
-  "device": "Apple iOS simulator GPU",
+  "abi": "d4c1a967399cd5767ceb21de3ecae3490ecfee5bcf33149fc6107723024287a5",
+  "device": "Apple M4 Max",
   "languageVersion": "metal2.3",
-  "os": "Version 27.3 (Build 24C5049d)"
+  "os": "Version 27.0.1 (Build 26A434)",
+  "additionalRawStateCatalogs": [
+    {
+      "abi": "0eeab6e318f3c874b794b2ca70c8ef6f16565d2f1067a72729504ab23d392083",
+      "manifestSHA256": "684c11be939d4d2a6efa8ff5d40943f90510582b461f5624d364fda57a099c43",
+      "pipelineDescriptionSHA256": "66c62471a23150b41e6538b220b30a68daae46f252e8a87e1ca14640aeb80888"
+    }
+  ],
+  "coverage": {
+    "fixture": "MetalNavigationBenchmark --quick --passes 1",
+    "freshLibraries": 42,
+    "freshPipelines": 25
+  }
 }

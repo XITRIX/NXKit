@@ -47,7 +47,7 @@ private:
     void updateRows();
     void select(const Row& row);
     void goBack();
-    void restoreParent();
+    std::shared_ptr<UIMenuElement> restoreParent();
     void deferredDidResolve(const UIDeferredMenuElement& element, UIDeferredMenuElement::Elements elements);
     void trackContact(const std::shared_ptr<UITouch>& touch, UITouchPhase phase, bool fromSource = false);
     void highlightRow(const std::shared_ptr<UIControl>& row);

@@ -1,4 +1,5 @@
 #include <UIApplication.h>
+#include <UIControl.h>
 #include <UIPress.h>
 #include <UIPressesEvent.h>
 #include <UIViewController.h>
@@ -127,6 +128,34 @@ int main() {
         expect(f.probe->cancelCount == 2 && f.probe->endCount == 0,
                "reentrant quit from cancellation delivers each held press once");
         expect(UIApplicationPressRepeatTestHarness::empty(f.app), "cancellation drains press sources");
+    }
+    {
+        Fixture f;
+        auto window = f.delegate->window;
+        window->setFrame({0, 0, 340, 250});
+        f.probe->setFrame(window->bounds());
+        auto right = new_shared<UIControl>(NXRect{125, 10, 78, 40});
+        auto left = new_shared<UIControl>(NXRect{10, 10, 78, 40});
+        int leftActivations = 0, rightActivations = 0;
+        left->addAction(UIAction("Left", [&] { ++leftActivations; }), UIControlEvent::primaryActionTriggered);
+        right->addAction(UIAction("Right", [&] { ++rightActivations; }), UIControlEvent::primaryActionTriggered);
+        f.probe->addSubview(right);
+        f.probe->addSubview(left);
+        window->layoutIfNeeded();
+        window->updateFocus();
+        expect(left->isFocused(), "initial focus follows visual position rather than insertion order");
+        f.button(true, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        f.button(false, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        expect(right->isFocused(), "SDL d-pad events move horizontally through a manual layout");
+        f.button(true, SDL_GAMEPAD_BUTTON_SOUTH);
+        f.button(false, SDL_GAMEPAD_BUTTON_SOUTH);
+        expect(rightActivations == 1 && leftActivations == 0, "SDL Confirm activates its focused responder exactly once");
+        f.button(true, SDL_GAMEPAD_BUTTON_SOUTH);
+        f.button(true, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        f.button(false, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        f.button(false, SDL_GAMEPAD_BUTTON_SOUTH);
+        expect(left->isFocused() && rightActivations == 1 && leftActivations == 0,
+               "moving focus while Confirm is held cancels activation of the old responder");
     }
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
     if (!failures) std::cout << "Press release and reentrant shutdown tests passed\n";

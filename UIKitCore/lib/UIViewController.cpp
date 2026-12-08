@@ -942,6 +942,7 @@ void UIViewController::present(const std::shared_ptr<UIViewController>& otherVie
                 observer->willPresentWithAdaptiveStyle(*popover, presentationController->presentationStyle(), context);
         presentationController->presentationTransitionWillBegin();
         const auto presentedView = modalView(otherViewController);
+        otherViewController->_focusBeforePresentation = window->focusSystem()->focusedItem();
         window->addSubview(presentedView);
         window->addPresentedViewController(otherViewController);
         presentationController->containerViewWillLayoutSubviews();
@@ -1091,6 +1092,7 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
         }
     }
 
+    const auto focusBeforePresentation = firstDismissed->_focusBeforePresentation;
     const auto weakFinalPresenting = std::weak_ptr<UIViewController>(finalPresenting);
     const auto weakWindow = std::weak_ptr<UIWindow>(window);
     const auto weakCoordinator = std::weak_ptr<UIViewController>(coordinator);
@@ -1107,6 +1109,7 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
         [
             dismissedControllers,
             visibleIntermediateControllers,
+            focusBeforePresentation,
             weakFinalPresenting,
             weakWindow,
             weakCoordinator,
@@ -1198,7 +1201,9 @@ void UIViewController::dismiss(bool animated, const std::function<void()>& compl
             animator->animationEnded(completed);
 
             if (containingWindow) {
-                containingWindow->updateFocus();
+                const bool restore = completed && finalPresenter->restoresFocusAfterTransition();
+                if (!restore || !containingWindow->focusSystem()->requestFocusUpdate(focusBeforePresentation.lock()))
+                    containingWindow->updateFocus();
             }
             if (completed) {
                 completion();
@@ -1394,6 +1399,19 @@ void UIViewController::restoreTraitsAfterPresentation() {
     const auto previous = _traitCollection;
     _traitCollection = std::move(_traitsBeforePresentation);
     traitCollectionDidChange(previous);
+}
+
+std::vector<std::shared_ptr<UIFocusEnvironment>> UIViewController::preferredFocusEnvironments() {
+    if (_restoresFocusAfterTransition) {
+        if (auto item = _lastFocusedItem.lock()) return {item};
+    }
+    return {};
+}
+
+void UIViewController::didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAnimationCoordinator* coordinator) {
+    UIFocusEnvironment::didUpdateFocusIn(context, coordinator);
+    if (const auto next = std::dynamic_pointer_cast<UIView>(context.nextFocusedItem().lock());
+        next && viewIsLoaded() && next->isDescendantOf(view())) _lastFocusedItem = next;
 }
 
 std::shared_ptr<UIFocusEnvironment> UIViewController::parentFocusEnvironment() {

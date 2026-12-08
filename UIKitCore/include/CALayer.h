@@ -178,6 +178,7 @@ protected:
 
 private:
     friend class UIView;
+    friend class UIFocusSystem;
     friend class Internal::LayerAnimationTimeline;
     friend class Internal::LayerContentMaskAccess;
     friend class Internal::LayerForegroundPortal;
@@ -193,6 +194,10 @@ private:
     enum class RenderMode { normal, snapshotRoot, presentationSource };
     void skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode mode = RenderMode::normal);
     void setSnapshotSuppressed(bool suppressed);
+    void setDrawsAboveSiblingsForFocus(bool elevated);
+    void setFocusRenderScale(NXFloat scale);
+    NXAffineTransform localRenderingTransform() const;
+    bool rendersBefore(const CALayer& sibling) const;
 
     /// Defaults to 1.0 but if the layer is associated with a view,
     /// the view sets this value to match the screen.
@@ -208,6 +213,7 @@ private:
 
     bool _isHidden = false;
     bool _groupsLiveBlur = false;
+    bool _drawsAboveSiblingsForFocus = false;
     bool _needsDisplay = true;
 
     bool _isContentsTemplate = false;
@@ -228,6 +234,7 @@ private:
     NXTransform3D presentationTransform() const;
     NXFloat _opacity = 1;
     NXFloat _zPosition = 0.0;
+    NXFloat _focusRenderScale = 1;
     NXRect _bounds;
     NXFloat _cornerRadius = 0;
     std::optional<std::array<NXFloat,4>> _configuredCornerRadii;

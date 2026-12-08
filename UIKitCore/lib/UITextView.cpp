@@ -1,4 +1,5 @@
 #include <UITextView.h>
+#include <UIPress.h>
 #include <UITapGestureRecognizer.h>
 #include <SDL3/SDL_keyboard.h>
 #include "TextRendering.hpp"
@@ -226,11 +227,20 @@ UITextView::UITextView(NXRect frame):
     setBounceVertically(true);
     _textViewState->caret=new_shared<UIView>();_textViewState->caret->setBackgroundColor(UIColor::tint);_textViewState->caret->setHidden(true);_textViewState->caret->setUserInteractionEnabled(false);_textViewState->contentView->addSubview(_textViewState->caret);
     auto tap=new_shared<UITapGestureRecognizer>();tap->onStateChanged=[weak=weak_from_base<UITextView>()](auto state){if(state->state()==UIGestureRecognizerState::ended)if(auto self=weak.lock())self->becomeFirstResponder();};addGestureRecognizer(tap);
+    const auto weak = weak_from_base<UITextView>();
+    registerAction(UIResponderAction {
+        .identifier = "UIKit.textView.edit",
+        .inputIdentifier = UIResponderActionInputSelect,
+        .action = UIAction("Edit", [weak] { if (auto self = weak.lock()) self->becomeFirstResponder(); }),
+        .matches = [](const auto& press) { return press && press->type() == UIPressType::select && !press->isRepeat(); },
+        .canPerform = [weak] { const auto self = weak.lock(); return self && self->isFocused() && self->isEditable(); },
+    });
 }
 
 UITextView::~UITextView(){if(_textViewState->editing&&_textViewState->inputWindow)SDL_StopTextInput(_textViewState->inputWindow);}
 void UITextView::setEditable(bool value){_textViewState->editable=value;if(!value)resignFirstResponder();}
 bool UITextView::isEditable()const{return _textViewState->editable;}
+bool UITextView::canBecomeFocused() { return canBecomeFirstResponder() || UIScrollView::canBecomeFocused(); }
 bool UITextView::canBecomeFirstResponder()const{return isEditable()&&!isHidden()&&isUserInteractionEnabled();}
 bool UITextView::becomeFirstResponder(){if(isFirstResponder())return true;if(!UIResponder::becomeFirstResponder())return false;auto window=SDL_GetKeyboardFocus();if(!window||!SDL_StartTextInput(window)){UIResponder::resignFirstResponder();return false;}_textViewState->inputWindow=window;_textViewState->editing=true;updateCaret();if(auto d=delegate.lock())d->textViewDidBeginEditing(shared_from_base<UITextView>());return true;}
 bool UITextView::resignFirstResponder(){if(!isFirstResponder())return true;if(!UIResponder::resignFirstResponder())return false;if(_textViewState->inputWindow)SDL_StopTextInput(_textViewState->inputWindow);_textViewState->inputWindow=nullptr;_textViewState->editing=false;_textViewState->marked.clear();invalidateTextLayout();updateCaret();if(auto d=delegate.lock())d->textViewDidEndEditing(shared_from_base<UITextView>());return true;}

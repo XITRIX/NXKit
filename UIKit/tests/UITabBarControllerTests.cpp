@@ -4,7 +4,9 @@
 #include <UIWindow.h>
 #include <UIEvent.h>
 #include <UITouch.h>
+#include <SDL3/SDL.h>
 #include "UITabBarViewInternal.hpp"
+#include "UINavigationBarInternal.hpp"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkSurface.h"
 #ifdef __APPLE__
@@ -17,12 +19,17 @@
 #include <stdexcept>
 #include <fstream>
 #include <filesystem>
+#include <thread>
 
 using namespace NXKit;
 namespace NXKit {
 void renderApplicationFrame();
 bool UIApplicationDelegate::applicationDidFinishLaunchingWithOptions(UIApplication*,std::map<std::string,std::any>) { return true; }
 class DispatchQueueTestHarness { public: static void pump() { DispatchQueue::main()->performAll(); } };
+class UIApplicationPressRepeatTestHarness {
+public:
+    static void send(SDL_Event event) { UIApplication::shared->handleSDLEvent(event); }
+};
 class LensViewTestHarness { public: static void advance(const std::shared_ptr<LensView>& lens,double seconds) {lens->advance(seconds);} };
 class UIGestureRecognizerTestHarness {
 public:
@@ -41,7 +48,7 @@ void expect(bool value,const char* message) {if(!value){++failures;std::cerr<<"F
 template<class F> bool rejects(F action) {try{action();return false;}catch(const std::invalid_argument&){return true;}catch(const std::logic_error&){return true;}}
 class Context final:public SkiaCtx {
 public:
-    NXKit::NXSize size{390,844};float scale=1;bool dark=false;UIEdgeInsets safe{44,0,34,0};
+    NXKit::NXSize size{390,844};float scale=1;bool dark=false, tv=false;UIEdgeInsets safe{44,0,34,0};
     Context() {
 #ifdef __APPLE__
         fontMgr=SkFontMgr_New_CoreText(nullptr);
@@ -54,6 +61,9 @@ public:
     float getScaleFactor() override{return scale;}
     UIEdgeInsets deviceSafeAreaInsets() override{return safe;}
     UIUserInterfaceStyle getThemeMode() override{return dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light;}
+    UIUserInterfaceIdiom getUserInterfaceIdiom() const override {
+        return tv ? UIUserInterfaceIdiom::tv : UIUserInterfaceIdiom::unspecified;
+    }
     sk_sp<SkSurface> getBackbufferSurface() override{return nullptr;}
     void swapBuffers() override{}
     bool platformRunLoop(std::function<bool()>) override{return false;}
@@ -89,6 +99,16 @@ public:int did=0;
 // Explicit frames keep geometry checks independent of the render deadline.
 void frame() {for(int i=0;i<4;++i){DispatchQueueTestHarness::pump();renderApplicationFrame();DispatchQueueTestHarness::pump();}}
 void settle() {UIView::completePendingAnimations();DispatchQueueTestHarness::pump();}
+void gamepadPress(SDL_GamepadButton button) {
+    for (const bool down : {true, false}) {
+        SDL_Event event {};
+        event.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+        event.gbutton.which = 42;
+        event.gbutton.button = button;
+        event.gbutton.down = down;
+        UIApplicationPressRepeatTestHarness::send(event);
+    }
+}
 void settleTabLift(const std::shared_ptr<UITabBarView>& bar) {
     // Transit, the containing control's hold and the shared lens lifetime have
     // independent clocks. Advance both live clocks before asserting rest.
@@ -266,6 +286,340 @@ void controllerCases(const std::shared_ptr<Context>& ctx) {
     std::weak_ptr<UITabBarController> weak=tabs;delegate->onDid=nullptr;delegate->onShould=nullptr;
     tabs.reset();expect(weak.expired()&&!bar->delegate(),"retaining a bar does not retain its controller or delegate");
 }
+void shoulderCases() {
+    const auto tabs = new_shared<UITabBarController>();
+    const auto first = new_shared<Screen>();
+    const auto disabled = new_shared<Screen>();
+    const auto last = new_shared<Screen>();
+    disabled->tabBarItem()->setEnabled(false);
+    tabs->setViewControllers({first, disabled, last});
+    const auto delegate = std::make_shared<Delegate>();
+    tabs->setDelegate(delegate);
+    const auto window = windowFor(tabs);
+    const auto firstButton = new_shared<UIButton>();
+    const auto lastButton = new_shared<UIButton>();
+    firstButton->setFrame({40, 100, 100, 44});
+    lastButton->setFrame(firstButton->frame());
+    first->view()->addSubview(firstButton);
+    last->view()->addSubview(lastButton);
+    frame();
+    window->focusSystem()->requestFocusUpdate(firstButton);
+
+    gamepadPress(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    expect(tabs->selectedIndex() == 0 && delegate->should == 0, "L stops at the first tab");
+    gamepadPress(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    expect(tabs->selectedIndex() == 2 && delegate->should == 1 && delegate->did == 1,
+           "R skips disabled tabs and selects through the delegate once");
+    expect(window->focusSystem()->focusedItem().lock() == lastButton,
+           "the incoming tab focuses its control after the selection transaction");
+    gamepadPress(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    expect(tabs->selectedIndex() == 2 && delegate->should == 1, "R stops at the last tab");
+    delegate->allow = false;
+    gamepadPress(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    expect(tabs->selectedIndex() == 2 && delegate->should == 2 && delegate->did == 1,
+           "the selection delegate can veto a shoulder press");
+    delegate->allow = true;
+    gamepadPress(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    expect(tabs->selectedIndex() == 0 && delegate->should == 3 && delegate->did == 2,
+           "L selects the previous enabled tab");
+    expect(window->focusSystem()->focusedItem().lock() == firstButton,
+           "focus returns to the first tab's content");
+    const auto bar = tabs->tabBar();
+    expect(window->focusSystem()->requestFocusUpdate(bar), "the tab bar can have directional focus");
+    gamepadPress(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    expect(tabs->selectedIndex() == 2 && window->focusSystem()->focusedItem().lock() == lastButton,
+           "a shoulder switch from the bar focuses the new tab's content");
+    const auto empty = new_shared<Screen>();
+    tabs->setViewControllers({first, disabled, last, empty});
+    gamepadPress(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    expect(tabs->selectedIndex() == 3 && window->focusSystem()->focusedItem().expired(),
+           "a shoulder switch to empty content does not fall back to the tab bar");
+    window->setRootViewController(nullptr);
+    UIApplication::shared->delegate->window.reset();
+}
+void barEntryCases() {
+    const auto tabs = new_shared<UITabBarController>();
+    const auto content = new_shared<Screen>();
+    const auto navigation = new_shared<UINavigationController>(content);
+    tabs->setViewControllers({new_shared<Screen>(), navigation});
+    tabs->setSelectedIndex(1);
+    const auto item = content->navigationItem();
+    const auto trailing = std::make_shared<UIBarButtonItem>(UIAction("Trailing"));
+    const auto leading = std::make_shared<UIBarButtonItem>(UIAction("Leading"));
+    item->setRightBarButtonItem(trailing);
+    const auto window = windowFor(tabs);
+    const auto leadingSource = new_shared<UIControl>(NXRect{8, 155, 44, 44});
+    const auto trailingSource = new_shared<UIControl>(NXRect{window->bounds().width() - 52, 155, 44, 44});
+    content->view()->addSubview(leadingSource);
+    content->view()->addSubview(trailingSource);
+    frame();
+    const auto focus = window->focusSystem();
+    const auto& navigationBar = Internal::NavigationBarAccess::state(*navigation->navigationBar());
+    const auto moveUp = [&](const auto& source) {
+        focus->requestFocusUpdate(source);
+        gamepadPress(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        return focus->focusedItem().lock();
+    };
+    expect(moveUp(leadingSource) == navigationBar.right.buttons.front()->control,
+           "Up reaches trailing-only navigation items from the leading edge");
+    item->setLeftBarButtonItem(leading);
+    frame();
+    expect(moveUp(leadingSource) == navigationBar.left.buttons.front()->control,
+           "Up on the leading side enters leading navigation items");
+    expect(moveUp(trailingSource) == navigationBar.right.buttons.front()->control,
+           "Up on the trailing side enters trailing navigation items");
+    gamepadPress(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    expect(focus->focusedItem().lock() == navigationBar.left.buttons.front()->control,
+           "Left and Right still move directly between navigation items");
+    leading->setEnabled(false);
+    frame();
+    expect(moveUp(leadingSource) == navigationBar.right.buttons.front()->control,
+           "Disabled navigation items are skipped when entering a bar");
+
+    const auto& tabControls = Internal::TabBarViewAccess::state(*tabs->tabBar())._controls;
+    const auto firstTabCenter = tabControls.front()->convertToView(
+        {tabControls.front()->bounds().midX(), tabControls.front()->bounds().midY()}, content->view());
+    const auto aboveUnselectedTab = new_shared<UIControl>(
+        NXRect{firstTabCenter.x - 20, firstTabCenter.y - 100, 40, 40});
+    content->view()->addSubview(aboveUnselectedTab);
+    frame();
+    focus->requestFocusUpdate(aboveUnselectedTab);
+    gamepadPress(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    expect(focus->focusedItem().lock() == tabControls.back() && tabs->selectedIndex() == 1,
+           "Entering the tab bar selects its focused destination from the active tab");
+    window->setRootViewController(nullptr);
+    UIApplication::shared->delegate->window.reset();
+}
+class FocusReferenceCell final : public UICollectionViewCell {
+public:
+    FocusReferenceCell() {
+        caption = new_shared<UILabel>();
+        caption->setFontSize(33);
+        caption->setFontWeight(500);
+        caption->setTextColor(UIColor::white);
+        caption->setTextAlignment(NSTextAlignment::center);
+        contentView()->addSubview(caption);
+        contentView()->setBackgroundColor(UIColor(43, 71, 110));
+        contentView()->layer()->setCornerRadius(16);
+    }
+    void layoutSubviews() override {
+        UICollectionViewCell::layoutSubviews();
+        caption->setFrame(contentView()->bounds());
+    }
+    std::shared_ptr<UILabel> caption;
+};
+
+class FocusReferenceGrid final : public UIViewController {
+public:
+    explicit FocusReferenceGrid(std::string title) { setTitle(std::move(title)); }
+    std::shared_ptr<UICollectionView> grid;
+    std::string actionTaken;
+    void viewDidLoad() override {
+        view()->setBackgroundColor(UIColor(20, 20, 20));
+        const auto flow = std::make_shared<UICollectionViewFlowLayout>();
+        flow->setItemSize({320, 140});
+        flow->setMinimumInteritemSpacing(140);
+        flow->setMinimumLineSpacing(50);
+        grid = new_shared<UICollectionView>(NXRect{340, 270, 1240, 520}, flow);
+        grid->setRemembersLastFocusedIndexPath(true);
+        grid->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);
+        grid->setShowsVerticalScrollIndicator(false);
+        grid->registerClass([] { return new_shared<FocusReferenceCell>(); }, "card");
+        const auto prefix = title();
+        source = std::make_shared<Source>(grid, [prefix](auto collection, auto path, const int& item) {
+            const auto cell = std::static_pointer_cast<FocusReferenceCell>(
+                collection->dequeueReusableCellWithReuseIdentifier("card", path));
+            cell->caption->setText(prefix + " " + std::to_string(item));
+            return cell;
+        });
+        grid->dataSource = source;
+        Source::Snapshot snapshot;
+        snapshot.appendSections({0});
+        snapshot.appendItems({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+        source->apply(std::move(snapshot), false);
+        view()->addSubview(grid);
+        auto configuration = UIButtonConfiguration::borderedButtonConfiguration();
+        configuration.setTitle("Actions");
+        configuration.setIndicator(UIButtonConfigurationIndicator::none);
+        configuration.setTitleTextAttributesTransformer([](auto attributes) {
+            attributes.fontSize = 28;
+            return attributes;
+        });
+        const auto button = new_shared<UIButton>(configuration);
+        button->setFrame({1390, 160, 190, 76});
+        const auto weak = weak_from_base<FocusReferenceGrid>();
+        const auto makeAction = [weak](std::string title) {
+            return std::make_shared<UIAction>(title, [weak, title] {
+                if (const auto controller = weak.lock()) controller->actionTaken = title;
+            });
+        };
+        const auto unavailable = makeAction("Unavailable");
+        unavailable->setAttributes(UIMenuElementAttributes::disabled);
+        const auto newest = makeAction("Newest");
+        newest->setState(UIMenuElementState::on);
+        const auto remove = makeAction("Remove");
+        remove->setAttributes(UIMenuElementAttributes::destructive);
+        button->setMenu(UIMenu::menuWithChildren({makeAction("Open"), unavailable,
+            UIMenu::menuWithTitle("Sort", {newest, makeAction("Oldest")}), remove}));
+        button->setShowsMenuAsPrimaryAction(true);
+        view()->addSubview(button);
+    }
+    std::vector<std::shared_ptr<UIFocusEnvironment>> preferredFocusEnvironments() override { return {grid}; }
+private:
+    using Source = UICollectionViewDiffableDataSource<int, int>;
+    std::shared_ptr<Source> source;
+};
+
+void focusReferenceCases(const std::string& images) {
+    const auto context = std::make_shared<Context>();
+    const auto previous = SkiaCtx::_main;
+    SkiaCtx::_main = context;
+    context->size = {1920, 1080};
+    context->safe = {};
+    context->dark = true;
+    context->tv = true;
+    const auto tabs = new_shared<UITabBarController>();
+    tabs->setViewControllers({new_shared<FocusReferenceGrid>("Browse"), new_shared<FocusReferenceGrid>("Library")});
+    const auto window = windowFor(tabs);
+    const auto& controls = Internal::TabBarViewAccess::state(*tabs->tabBar())._controls;
+    const auto& bar = Internal::TabBarViewAccess::state(*tabs->tabBar());
+    expect(tabs->tabBar()->frame() == NXRect(866, 1010, 188, 62) && !bar._lens->isHidden()
+        && !bar._normalSymbols[0]->isHidden(), "controller focus uses the original bottom glass tab bar");
+    std::ofstream trace;
+    if (!images.empty()) {
+        std::filesystem::create_directories(images);
+        trace.open(images + "/focus-trace.txt");
+    }
+    const auto record = [&](const char* name, const char* expected, SDL_GamepadButton press = SDL_GAMEPAD_BUTTON_INVALID) {
+        if (press != SDL_GAMEPAD_BUTTON_INVALID) gamepadPress(press);
+        const std::string step = name;
+        if (step == "08-open-menu" || step == "13-menu-back") {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(650);
+            while (std::chrono::steady_clock::now() < end) { frame(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+        }
+        settle();
+        frame();
+        const auto focused = window->focusSystem()->focusedItem().lock();
+        std::string title = "[none]";
+        for (size_t i = 0; i < controls.size(); ++i)
+            if (controls[i] == focused) title = tabs->viewControllers()[i]->title();
+        if (const auto card = std::dynamic_pointer_cast<FocusReferenceCell>(focused)) title = card->caption->text();
+        if (const auto button = std::dynamic_pointer_cast<UIButton>(focused))
+            title = button->configuration()->title().value_or("");
+        if (title != expected) std::cerr << name << " expected " << expected << ", got " << title << '\n';
+        expect(title == expected, name);
+        if (!trace.is_open()) return;
+        trace << name << '\t' << title << '\t' << tabs->selectedViewController()->title() << '\n';
+        const auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1920, 1080));
+        UITraitCollection::setCurrent(window->traitCollection());
+        window->layer()->skiaRender(surface->getCanvas());
+        SkBitmap pixels;
+        pixels.allocN32Pixels(1920, 1080);
+        surface->readPixels(pixels, 0, 0);
+        std::ofstream picture(images + "/" + name + ".ppm", std::ios::binary);
+        picture << "P6\n1920 1080\n255\n";
+        std::vector<char> scanline(1920 * 3);
+        for (int y = 0; y < 1080; ++y) {
+            for (int x = 0; x < 1920; ++x) {
+                const auto color = pixels.getColor(x, y);
+                scanline[x * 3] = char(SkColorGetR(color));
+                scanline[x * 3 + 1] = char(SkColorGetG(color));
+                scanline[x * 3 + 2] = char(SkColorGetB(color));
+            }
+            picture.write(scanline.data(), scanline.size());
+        }
+        expect(bool(picture), "capture tvOS focus comparison");
+    };
+    record("00-initial", "Browse");
+    record("01-tab-right", "Library", SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    expect(tabs->selectedIndex() == 1, "TV tabs select when focus moves");
+    const auto libraryGrid = std::static_pointer_cast<FocusReferenceGrid>(tabs->selectedViewController())->grid;
+    const auto card = libraryGrid->cellForItemAtIndexPath({0, 0});
+    const auto cardFrame = card->frame();
+    const auto contentFrame = card->contentView()->frame();
+    const auto contentSize = libraryGrid->contentSize();
+    const auto outsideRestingFrame = card->convertToView({cardFrame.width() + 10, cardFrame.height() / 2}, window);
+    const auto pixelAt = [&](NXKit::NXPoint point) {
+        const auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1, 1));
+        surface->getCanvas()->translate(-point.x, -point.y);
+        UITraitCollection::setCurrent(window->traitCollection());
+        window->layer()->skiaRender(surface->getCanvas());
+        SkBitmap pixel;
+        pixel.allocN32Pixels(1, 1);
+        surface->readPixels(pixel, 0, 0);
+        return pixel.getColor(0, 0);
+    };
+    const auto isNeutralHighlight = [](SkColor color) {
+        return SkColorGetR(color) > 210 && SkColorGetR(color) == SkColorGetG(color)
+            && SkColorGetG(color) == SkColorGetB(color);
+    };
+    const auto unfocusedPixel = pixelAt(outsideRestingFrame);
+    record("02-tab-up", "Library 1", SDL_GAMEPAD_BUTTON_DPAD_UP);
+    expect(SkColorGetB(pixelAt(outsideRestingFrame)) > SkColorGetB(unfocusedPixel),
+           "a focused card draws past its resting frame");
+    expect(card->frame() == cardFrame && card->contentView()->frame() == contentFrame
+        && libraryGrid->contentSize() == contentSize, "focus lift preserves the grid's model geometry");
+    window->focusSystem()->requestFocusUpdate(tabs->tabBar());
+    record("03-return-to-bar", "Library");
+    expect(pixelAt(outsideRestingFrame) == unfocusedPixel, "returning to the bar removes the card's lift");
+    const auto selectedTab = controls[1];
+    expect(isNeutralHighlight(pixelAt(selectedTab->convertToView(
+        {selectedTab->bounds().midX(), selectedTab->bounds().midY()}, window))),
+        "returning to a selected tab reveals the light focus face");
+    record("04-tab-select", "Library 1", SDL_GAMEPAD_BUTTON_SOUTH);
+    record("05-grid-right", "Library 2", SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    record("06-grid-right", "Library 3", SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    record("07-actions-up", "Actions", SDL_GAMEPAD_BUTTON_DPAD_UP);
+    const auto focusedView = [&] {
+        return std::dynamic_pointer_cast<UIView>(window->focusSystem()->focusedItem().lock());
+    };
+    expect(isNeutralHighlight(pixelAt(focusedView()->convertToView({20, 38}, window))),
+           "the focused TV button uses a light face");
+    record("08-open-menu", "Open", SDL_GAMEPAD_BUTTON_SOUTH);
+    const auto menuRow = focusedView();
+    expect(isNeutralHighlight(pixelAt(menuRow->convertToView({16, menuRow->bounds().midY()}, window))),
+           "the focused TV menu row uses a light capsule");
+    expect(isNeutralHighlight(pixelAt(menuRow->convertToView({9, menuRow->bounds().midY()}, window))),
+           "the focused menu capsule has no blue stroke");
+    record("09-menu-down", "Sort", SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    record("10-submenu", "Newest", SDL_GAMEPAD_BUTTON_SOUTH);
+    record("11-submenu-down", "Oldest", SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    record("12-submenu-back", "Sort", SDL_GAMEPAD_BUTTON_EAST);
+    record("13-menu-back", "Actions", SDL_GAMEPAD_BUTTON_EAST);
+    record("14-actions-down", "Library 3", SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    record("15-grid-down", "Library 6", SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    record("16-grid-left", "Library 5", SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    record("17-shoulder-left", "Browse 1", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    record("18-shoulder-right", "Library 5", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    const auto library = std::dynamic_pointer_cast<FocusReferenceGrid>(tabs->selectedViewController());
+    expect(library && library->actionTaken.empty(), "focus movement and Back do not activate menu actions");
+
+    // Cover the expanded edge with an ordinary sibling that already has an
+    // explicit z position. Only presentation order should change on focus.
+    const auto cardParent = card->superview().lock();
+    const auto overlap = window->convertToView(outsideRestingFrame, cardParent);
+    const auto neighbor = new_shared<UIView>(NXRect{overlap.x - 4, overlap.y - 4, 8, 8});
+    neighbor->setBackgroundColor(UIColor::red);
+    neighbor->layer()->setZPosition(7);
+    cardParent->addSubview(neighbor);
+    const auto siblings = cardParent->subviews();
+    window->focusSystem()->requestFocusUpdate(card);
+    settle();
+    frame();
+    expect(SkColorGetB(pixelAt(outsideRestingFrame)) > 80,
+           "the lifted card draws above a later sibling with its own z position");
+    expect(cardParent->subviews() == siblings && card->frame() == cardFrame && neighbor->layer()->zPosition() == 7,
+           "focus elevation leaves hierarchy and model geometry intact");
+    window->focusSystem()->requestFocusUpdate(tabs->tabBar());
+    settle();
+    frame();
+    expect(pixelAt(outsideRestingFrame) == SK_ColorRED, "unfocused cards return to their resting draw order");
+    neighbor->removeFromSuperview();
+    window->setRootViewController(nullptr);
+    UIApplication::shared->delegate->window.reset();
+    SkiaCtx::_main = previous;
+}
+
 void variantCases(const std::shared_ptr<Context>& ctx,const std::string& reportPath,const std::string& images) {
     std::ofstream report;if(!reportPath.empty())report.open(reportPath);
     if(report)report<<"{\"records\":[";bool comma=false;
@@ -337,9 +691,14 @@ void variantCases(const std::shared_ptr<Context>& ctx,const std::string& reportP
 int main(int argc,char** argv) {
     auto ctx=std::make_shared<Context>();SkiaCtx::_main=ctx;
     UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
-    barCases(ctx);controllerCases(ctx);settle();
-    if(argc>2)std::filesystem::create_directories(argv[2]);
-    variantCases(ctx,argc>1?argv[1]:"",argc>2?argv[2]:"");
+    if (argc == 3 && std::string(argv[1]) == "--focus-reference") {
+        focusReferenceCases(argv[2]);
+    } else {
+        barCases(ctx);controllerCases(ctx);shoulderCases();barEntryCases();settle();
+        focusReferenceCases("");
+        if(argc>2)std::filesystem::create_directories(argv[2]);
+        variantCases(ctx,argc>1?argv[1]:"",argc>2?argv[2]:"");
+    }
     UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"UITabBarView and UITabBarController regressions passed\n";
     return failures?1:0;

@@ -63,6 +63,7 @@ public:
     }
 
     virtual UIUserInterfaceStyle getThemeMode() { return UIUserInterfaceStyle::light; }
+    virtual UIUserInterfaceIdiom getUserInterfaceIdiom() const { return UIUserInterfaceIdiom::unspecified; }
     virtual UIAccessibilityContrast getAccessibilityContrast() { return UIAccessibilityContrast::normal; }
 
     /// System Liquid Glass preference. Unsupported platforms keep the original material.

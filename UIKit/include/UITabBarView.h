@@ -39,11 +39,15 @@ public:
     NXSize sizeThatFits(NXSize size) override;
     bool point(NXPoint insidePoint, UIEvent* event) override;
     std::vector<std::shared_ptr<UIFocusEnvironment>> preferredFocusEnvironments() override;
+protected:
+    std::shared_ptr<UIView> preferredFocusForEntry(const UIView&, UIFocusHeading) override;
 private:
     friend class Internal::TabBarViewAccess;
     std::unique_ptr<Internal::TabBarViewState> _state;
     void installItems(std::vector<std::shared_ptr<UITabBarItem>> items, bool animated);
     void refreshItems();
+    bool selectionHasControllerFocus() const;
+    void updateControllerFocusAppearance();
     void commitSelection(const std::shared_ptr<UITabBarItem>& item, bool animated);
     bool activateIndex(size_t index);
     void resetContact();

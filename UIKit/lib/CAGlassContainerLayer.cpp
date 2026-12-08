@@ -409,7 +409,7 @@ void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const
     matrix.preConcat(transform);
     const auto size = layer->bounds().size;
     matrix.preTranslate(-size.width * layer->anchorPoint().x, -size.height * layer->anchorPoint().y);
-    matrix.preConcat(NXTransform3DMakeAffineTransform(layer->renderingTransform()).toSkM44().asM33());
+    matrix.preConcat(NXTransform3DMakeAffineTransform(layer->localRenderingTransform()).toSkM44().asM33());
     SkMatrix inverse;
     if (!matrix.isFinite() || !matrix.invert(&inverse)) return;
     alpha *= layer->opacity();

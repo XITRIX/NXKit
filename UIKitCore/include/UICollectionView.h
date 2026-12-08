@@ -31,8 +31,29 @@ public:
   collectionViewCellForItemAtIndexPath(
       const std::shared_ptr<UICollectionView> &, IndexPath) = 0;
 };
+class UICollectionViewFocusUpdateContext : public UIFocusUpdateContext {
+public:
+  std::optional<IndexPath> previouslyFocusedIndexPath() const { return _previous; }
+  std::optional<IndexPath> nextFocusedIndexPath() const { return _next; }
+private:
+  friend class UICollectionView;
+  UICollectionViewFocusUpdateContext(UIFocusUpdateContext context,
+                                      std::optional<IndexPath> previous,
+                                      std::optional<IndexPath> next)
+      : UIFocusUpdateContext(context), _previous(previous), _next(next) {}
+  std::optional<IndexPath> _previous, _next;
+};
 class UICollectionViewDelegate : public UIScrollViewDelegate {
 public:
+  virtual std::optional<bool> collectionViewCanFocusItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &, IndexPath) { return {}; }
+  virtual std::optional<IndexPath> indexPathForPreferredFocusedViewInCollectionView(
+      const std::shared_ptr<UICollectionView> &) { return {}; }
+  virtual bool collectionViewShouldUpdateFocusInContext(
+      const std::shared_ptr<UICollectionView> &, const UICollectionViewFocusUpdateContext &) { return true; }
+  virtual void collectionViewDidUpdateFocusInContext(
+      const std::shared_ptr<UICollectionView> &, const UICollectionViewFocusUpdateContext &,
+      UIFocusAnimationCoordinator *) {}
   virtual bool collectionViewShouldHighlightItemAtIndexPath(
       const std::shared_ptr<UICollectionView> &, IndexPath) {
     return true;
@@ -110,6 +131,15 @@ public:
   std::vector<IndexPath> indexPathsForSelectedItems() const;
   void selectItemAtIndexPath(IndexPath, bool animated = false);
   void deselectItemAtIndexPath(IndexPath, bool animated = false);
+  bool allowsFocus() const { return _allowsFocus; }
+  void setAllowsFocus(bool value);
+  bool allowsFocusDuringEditing() const { return _allowsFocusDuringEditing; }
+  void setAllowsFocusDuringEditing(bool value);
+  bool remembersLastFocusedIndexPath() const { return _remembersLastFocus; }
+  void setRemembersLastFocusedIndexPath(bool value) { _remembersLastFocus = value; }
+  std::vector<std::shared_ptr<UIFocusEnvironment>> preferredFocusEnvironments() override;
+  bool shouldUpdateFocusIn(UIFocusUpdateContext) override;
+  void didUpdateFocusIn(UIFocusUpdateContext, UIFocusAnimationCoordinator *) override;
   bool allowsSelection() const { return _allowsSelection; }
   void setAllowsSelection(bool value) { _allowsSelection = value; }
   bool allowsMultipleSelection() const { return _allowsMultipleSelection; }
@@ -144,6 +174,11 @@ private:
   NXSize _lastViewport;
   UIEdgeInsets _lastLayoutSafeArea;
   UIEdgeInsets _lastHorizontalInset;
+  bool _allowsFocus = true, _allowsFocusDuringEditing = true, _remembersLastFocus = false;
+  std::optional<IndexPath> _lastFocusPath, _reloadFocusPath;
+  bool canFocusCell(IndexPath);
+  std::optional<IndexPath> indexPathForFocusItem(const std::shared_ptr<UIFocusItem> &);
+  UICollectionViewFocusUpdateContext collectionFocusContext(UIFocusUpdateContext);
   bool valid(IndexPath);
   bool beginHighlight(const std::shared_ptr<UICollectionViewCell> &);
   void endHighlight(const std::shared_ptr<UICollectionViewCell> &);

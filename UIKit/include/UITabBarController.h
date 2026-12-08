@@ -16,13 +16,14 @@ public:
                                            const std::shared_ptr<UIViewController>& selected) {}
 };
 
-/** Bottom tab container. automatic currently resolves to tabBar on all platforms;
+/** Bottom tab container with focus navigation.
+    automatic currently resolves to tabBar on all platforms;
     tabSidebar is deferred and rejected. More/customization and UITab groups are
     not yet implemented. Configure its managed bar through child tabBarItems. */
 class UITabBarController : public UIViewController, public UITabBarControllerInterface, public UITabBarDelegate {
 public:
     using Mode = UITabBarControllerMode;
-    UITabBarController() = default;
+    UITabBarController();
     [[nodiscard]] Mode mode() const override { return _mode; }
     void setMode(Mode mode) override;
     [[nodiscard]] std::vector<std::shared_ptr<UIViewController>> viewControllers() const override { return _controllers; }
@@ -60,6 +61,9 @@ private:
     std::shared_ptr<UIViewController> _displayed;
     std::deque<std::function<void()>> _pending;
     bool _updating = false, _visible = false, _appearanceTransition = false;
+    bool _hasAppeared = false;
+    bool _refreshFocus = false, _focusWasInContent = false;
+    bool _focusContentAfterShoulderSelection = false;
     size_t _revision = 0;
     UIEdgeInsets _reservedInsets;
     void runUpdate(std::function<void()> update);
@@ -69,7 +73,9 @@ private:
     void applySelection(const std::shared_ptr<UIViewController>& controller, bool animateBar);
     void synchronizeBar(bool animated = false);
     void updateDisplayedController();
+    void updateSelectionFocus();
     void updateLayout();
-    bool handleSelection(const std::shared_ptr<UITabBarItem>& item, bool user);
+    void selectAdjacentTab(int step);
+    bool handleSelection(const std::shared_ptr<UITabBarItem>& item, bool user, bool fromShoulder = false);
 };
 }

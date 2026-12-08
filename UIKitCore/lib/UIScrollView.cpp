@@ -9,6 +9,7 @@
 //
 
 #include <UIScrollView.h>
+#include "FocusGeometry.hpp"
 #include "ScrollDynamics.hpp"
 #include <CATransaction.h>
 #include <DispatchQueue.h>
@@ -250,7 +251,8 @@ UIScrollView::~UIScrollView() {
 }
 
 bool UIScrollView::canBecomeFocused() {
-    return _isScrollEnabled
+    const auto travel = contentOffsetBounds();
+    return _isScrollEnabled && (travel.width() > 0 || travel.height() > 0)
         && !isHidden()
         && alpha() > 0
         && isUserInteractionEnabled();
@@ -269,14 +271,15 @@ std::shared_ptr<UIFocusItem> UIScrollView::searchForFocus() {
 }
 
 std::shared_ptr<UIView> UIScrollView::findFocusableDescendant(
-    bool visibleOnly
+    bool visibleOnly,
+    const std::function<bool(const std::shared_ptr<UIView>&)>& filter
 ) {
     const auto scrollView = shared_from_base<UIScrollView>();
     std::unordered_set<const UIFocusEnvironment*> visited;
     std::function<std::shared_ptr<UIView>(
         const std::shared_ptr<UIFocusEnvironment>&
     )> visit;
-    visit = [this, &scrollView, visibleOnly, &visited, &visit](
+    visit = [this, &scrollView, visibleOnly, &filter, &visited, &visit](
         const std::shared_ptr<UIFocusEnvironment>& environment
     ) -> std::shared_ptr<UIView> {
         if (!environment || !visited.insert(environment.get()).second) {
@@ -285,11 +288,13 @@ std::shared_ptr<UIView> UIScrollView::findFocusableDescendant(
 
         const auto view = std::dynamic_pointer_cast<UIView>(environment);
         if (view && view.get() != this) {
-            if (!view->isDescendantOf(scrollView)) {
+            if (!view->isDescendantOf(scrollView) || !Internal::isFocusVisible(*view)) {
                 return nullptr;
             }
-            if (view->canBecomeFocused()
-                && (!visibleOnly || isFullyVisibleForFocus(view))) {
+            if (view->canBecomeFocused() && Internal::hasFocusArea(view->bounds())
+                && (!visibleOnly || isFullyVisibleForFocus(view))
+                && Internal::hasFocusArea(Internal::clippedFocusRect(*view, scrollView))
+                && (!filter || filter(view))) {
                 return view;
             }
         }
@@ -331,25 +336,7 @@ std::shared_ptr<UIView> UIScrollView::nextFocusableDescendant(
         return nullptr;
     }
 
-    auto cursor = current;
-    const auto scrollView = shared_from_base<UIScrollView>();
-    while (cursor && cursor != scrollView) {
-        const auto parent = cursor->superview().lock();
-        if (!parent) {
-            break;
-        }
-        const auto candidate = parent->getNextFocusItem(cursor, heading);
-        if (candidate) {
-            const auto candidateView =
-                std::dynamic_pointer_cast<UIView>(candidate);
-            return candidateView && candidateView.get() != this
-                    && candidateView->isDescendantOf(scrollView)
-                ? candidateView
-                : nullptr;
-        }
-        cursor = parent;
-    }
-    return nullptr;
+    return std::dynamic_pointer_cast<UIView>(getNextFocusItem(current, heading));
 }
 
 NXRect UIScrollView::focusRectInContent(
@@ -514,18 +501,22 @@ void UIScrollView::didUpdateFocusIn(
     );
     if (containsFocusView(previous) && !containsFocusView(next)) {
         stopNaturalFocusScroll();
+        if (_focusScrollAnimation) cancelDecelerationAnimations();
         return;
     }
-    if (!next || next.get() == this || !containsFocusView(next)
+    const bool directional = isDirectionalFocusHeading(context.focusHeading());
+    if (!next || (next == previous && directional) || next.get() == this || !containsFocusView(next)
         || _focusTrackingMode == UIScrollViewFocusTrackingMode::natural) {
         return;
     }
 
     const auto target = focusTrackingTargetOffset(next, _focusTrackingMode);
     const auto weakSelf = weak_from_base<UIScrollView>();
-    const auto updateOffset = [weakSelf, target]() {
+    const auto updateOffset = [weakSelf, target, directional]() {
         if (const auto self = weakSelf.lock()) {
-            self->setContentOffset(target, false);
+            if (directional) self->animateFocusScroll(target);
+            else if (target != self->contentOffset() || self->_focusScrollAnimation)
+                self->setContentOffset(target, false);
         }
     };
     if (coordinator) {
@@ -533,6 +524,30 @@ void UIScrollView::didUpdateFocusIn(
     } else {
         updateOffset();
     }
+}
+
+void UIScrollView::animateFocusScroll(NXPoint target) {
+    if (!_isScrollEnabled || _isTracking || _isDragging) return;
+    const auto start = contentOffset();
+    if (_focusScrollAnimation || target != start) cancelDecelerationAnimations();
+    if (target == start) return;
+
+    // Sample the scroll offset itself so layout, virtualization and scroll
+    // delegates all see the same viewport throughout the move.
+    constexpr double duration = .24;
+    const auto generation = _scrollAnimationGeneration;
+    const auto weak = weak_from_base<UIScrollView>();
+    _focusScrollAnimation = std::make_shared<TimerAnimation>(duration, [weak, generation, start, target](float t, double) {
+        const auto self = weak.lock();
+        if (!self || self->_scrollAnimationGeneration != generation) return;
+        const auto rest = 1.f - t;
+        const auto destination = self->getBoundsCheckedContentOffset(target);
+        const auto position = t >= 1 ? destination : start + (destination - start) * (1.f - rest * rest * rest);
+        self->applyContentOffset(self->getBoundsCheckedContentOffset(position));
+        if (t >= 1 && self->_scrollAnimationGeneration == generation)
+            self->_focusScrollAnimation.reset();
+    });
+    CALayer::requestFramerate(120);
 }
 
 bool UIScrollView::isFocusHeadingPressed(UIFocusHeading heading) {
@@ -572,6 +587,11 @@ void UIScrollView::startNaturalFocusScrollIfNeeded(UIFocusHeading heading) {
         false
     );
     _naturalFocusHeading = heading;
+    _naturalFocusOrigin.reset();
+    if (focusedView && !scrollViewItselfIsFocused) {
+        const auto item = focusRectInContent(focusedView);
+        _naturalFocusOrigin = NXPoint{item.midX(), item.midY()};
+    }
     _naturalFocusScrollActive = true;
     showScrollIndicators();
     _lastNaturalFocusScrollTimestamp = Timer();
@@ -589,6 +609,7 @@ void UIScrollView::stopNaturalFocusScroll() {
     _naturalFocusHeading = UIFocusHeading::none;
     _naturalFocusScrollRequested = false;
     _naturalPendingFocusView.reset();
+    _naturalFocusOrigin.reset();
     if (wasActive) {
         hideScrollIndicators();
     }
@@ -646,12 +667,15 @@ void UIScrollView::advanceNaturalFocusScroll(double elapsedSeconds) {
         remaining -= step;
     }
 
+    // Virtualized descendants can enter the viewport after the original
+    // focused item has scrolled out and focus has moved to the scroll view.
+    if (_naturalFocusScrollActive && _naturalPendingFocusView.expired()) handOffNaturalFocusIfPossible(true);
     if (!canScrollForFocusHeading(_naturalFocusHeading)) {
         stopNaturalFocusScroll();
     }
 }
 
-void UIScrollView::handOffNaturalFocusIfPossible() {
+void UIScrollView::handOffNaturalFocusIfPossible(bool findNewlyVisible) {
     const auto containingWindow = window();
     if (!containingWindow || !containingWindow->focusSystem()) {
         stopNaturalFocusScroll();
@@ -666,19 +690,33 @@ void UIScrollView::handOffNaturalFocusIfPossible() {
     }
 
     auto pending = _naturalPendingFocusView.lock();
+    if (pending && (!containsFocusView(pending) || !pending->canBecomeFocused() || !Internal::isFocusVisible(*pending))) {
+        _naturalPendingFocusView.reset();
+        pending.reset();
+    }
     if (!pending && current.get() != this) {
         pending = nextFocusableDescendant(current, _naturalFocusHeading);
         _naturalPendingFocusView = pending;
+    } else if (!pending && findNewlyVisible) {
+        pending = findFocusableDescendant(true, [this](const auto& candidate) {
+            if (!_naturalFocusOrigin) return true;
+            const auto rect = focusRectInContent(candidate);
+            switch (_naturalFocusHeading) {
+                case UIFocusHeading::up: return rect.midY() < _naturalFocusOrigin->y;
+                case UIFocusHeading::down: return rect.midY() > _naturalFocusOrigin->y;
+                case UIFocusHeading::left: return rect.midX() < _naturalFocusOrigin->x;
+                case UIFocusHeading::right: return rect.midX() > _naturalFocusOrigin->x;
+                default: return false;
+            }
+        });
     }
     if (pending && isFullyVisibleForFocus(pending)) {
         _naturalPendingFocusView.reset();
-        containingWindow->focusSystem()->requestFocusUpdate(pending);
-        current = pending;
+        if (containingWindow->focusSystem()->requestFocusUpdate(pending)) stopNaturalFocusScroll();
     } else if (current.get() != this && !isFullyVisibleForFocus(current)) {
         containingWindow->focusSystem()->requestExactFocusUpdate(
             shared_from_base<UIScrollView>()
         );
-        current = shared_from_base<UIScrollView>();
     }
 
 }
@@ -701,6 +739,7 @@ void UIScrollView::setFocusTrackingMode(
     }
 
     stopNaturalFocusScroll();
+    if (_focusScrollAnimation) cancelDecelerationAnimations();
     _focusTrackingMode = mode;
     if (mode == UIScrollViewFocusTrackingMode::natural) {
         return;
@@ -1304,6 +1343,9 @@ void UIScrollView::onPanGestureStateChanged() {
     }
     case UIGestureRecognizerState::cancelled:
     case UIGestureRecognizerState::failed: {
+        // A routed button release can fail a pan recognizer that never
+        // tracked a touch. It has no scroll interaction to end.
+        if (!_isTracking && !_isDragging) break;
         stopDragSmoothing();
         const bool wasDragging=_isDragging;_isDragging=false;_isTracking=false;weightedAverageVelocity={};
         if (const auto owner = _presentationPan.owner.lock(); owner && _presentationPan.end) {
@@ -1605,12 +1647,15 @@ void UIScrollView::startScrollMotion(NXPoint velocity,bool predictInitialFrame,s
 }
 void UIScrollView::bounceWithVelocity(NXPoint velocity) {startScrollMotion(velocity);}
 void UIScrollView::cancelDeceleratingIfNeccessary() {
+    if (_focusScrollAnimation) cancelDecelerationAnimations();
     if(!_isDecelerating)return;
     const auto point=visibleContentOffset();cancelDecelerationAnimations();applyContentOffset(point);
 }
 void UIScrollView::cancelDecelerationAnimations() {
     ++_scrollAnimationGeneration;
     if(_timerAnimation)_timerAnimation->invalidate();
+    if (_focusScrollAnimation) _focusScrollAnimation->invalidate();
+    _focusScrollAnimation.reset();
     _timerAnimation.reset();_scrollMotion.reset();_isDecelerating=false;
     layer()->removeAnimation("bounds");
 }
@@ -1717,7 +1762,9 @@ void UIScrollView::layoutSubviews() {
     layoutScrollIndicatorsIfNeeded();
     notifyContainers();
 
-    if (_focusTrackingMode == UIScrollViewFocusTrackingMode::natural) {
+    // Applying a focus-animation sample can trigger collection layout.
+    // The animation owns the offset until its final sample.
+    if (_focusScrollAnimation || _focusTrackingMode == UIScrollViewFocusTrackingMode::natural) {
         return;
     }
     const auto containingWindow = window();

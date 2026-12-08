@@ -126,6 +126,8 @@ public:
     void setImage(const std::shared_ptr<UIImage>&);
     void applyStyle(UIButtonStyle);
 protected:
+    virtual bool usesDefaultTVFocusAppearance() const { return true; }
+    NXFloat focusedRenderScaleForTV() const override;
     bool hasPrimaryActionForPress() const override {return true;}
     void performPrimaryActionFromPress() override;
     void controlStateDidChange() override;

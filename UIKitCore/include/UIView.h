@@ -214,6 +214,11 @@ public:
 
     virtual bool applyXMLAttribute(const std::string& name, const std::string& value);
 protected:
+    virtual std::shared_ptr<UIFocusEnvironment> preferredFocusDestination(UIFocusHeading) { return nullptr; }
+    virtual NXFloat focusedRenderScaleForTV() const { return 1; }
+    // A group can choose a target on entry. Once inside, directional
+    // navigation still uses its individual controls.
+    virtual std::shared_ptr<UIView> preferredFocusForEntry(const UIView&, UIFocusHeading) { return nullptr; }
     std::shared_ptr<UIResponder> responderSharedOwner() override {return shared_from_this();}
     // Internal lifecycle hook for tracking cancellation, including when an
     // ancestor becomes unavailable. Implementations must call the base.
@@ -227,6 +232,9 @@ private:
     friend class Internal::PresentationViewAccess;
     friend class UIViewController;
     friend class UIFocusSystem;
+    void setFocusOutlineVisible(bool visible);
+    void updateFocusOutline();
+    std::shared_ptr<CALayer> _focusOutline;
     friend class UIScrollView;
     friend class UIScrollViewIndicatorTestHarness;
     friend class UIWindow;

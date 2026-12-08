@@ -1,10 +1,14 @@
 #include "RenderPerformance.hpp"
+#include "FocusGeometry.hpp"
+#include <UIScrollView.h>
+#include <tuple>
 #include <UIView.h>
 #include <UIViewController.h>
 #include "ViewControllerContentScrollAccess.hpp"
 #include <UIWindow.h>
 #include <DispatchQueue.h>
 #include <CASpringAnimationPrototype.h>
+#include <CATransaction.h>
 #include <UIGestureRecognizer.h>
 #include <UINib.h>
 #include <tools/IBTools.h>
@@ -129,6 +133,7 @@ void UIView::setFrame(NXRect frame) {
     }
     const auto previousFrame=this->frame();
     _layer->setFrame(frame);
+    updateFocusOutline();
     if(previousFrame!=frame&&_preservesSuperviewLayoutMargins)setNeedsUpdateLayoutMargins();
     updateCornerConfigurationTree();
     setNeedsUpdateSafeAreaInsets();
@@ -143,6 +148,7 @@ void UIView::setBounds(NXRect bounds) {
     }
     const auto changedOrigin=this->bounds().origin!=bounds.origin;
     _layer->setBounds(bounds);
+    updateFocusOutline();
     if (changedOrigin) {
         updateSafeAreaInsetsInChilds();
         for (const auto& child : _subviews)
@@ -660,6 +666,31 @@ bool UIView::point(NXPoint insidePoint, UIEvent* withEvent) {
 }
 
 // MARK: - Focus
+void UIView::setFocusOutlineVisible(bool visible) {
+    if (visible == bool(_focusOutline)) return;
+    CATransaction::begin();
+    CATransaction::setDisableActions(true);
+    if (visible) {
+        _focusOutline = new_shared<CALayer>();
+        _focusOutline->setZPosition(1000);
+        _focusOutline->setBorderWidth(2);
+        _focusOutline->setBorderColor(tintColor());
+        layer()->addSublayer(_focusOutline);
+        updateFocusOutline();
+    } else {
+        _focusOutline->removeFromSuperlayer();
+        _focusOutline.reset();
+    }
+    CATransaction::commit();
+}
+
+void UIView::updateFocusOutline() {
+    if (!_focusOutline) return;
+    _focusOutline->setFrame(bounds());
+    _focusOutline->setCornerRadius(layer()->cornerRadius());
+    _focusOutline->setCornerCurve(layer()->cornerCurve());
+}
+
 std::shared_ptr<UIFocusEnvironment> UIView::parentFocusEnvironment() {
     return std::dynamic_pointer_cast<UIFocusEnvironment>(next());
 }
@@ -678,83 +709,94 @@ bool UIView::isFocused() {
 }
 
 std::shared_ptr<UIFocusItem> UIView::searchForFocus() {
-    if (canBecomeFocused()) { return shared_from_this(); }
-
-    if (!preferredFocusEnvironments().empty()) {
-        auto res = std::dynamic_pointer_cast<UIFocusItem>(preferredFocusEnvironments().front());
-        auto view = std::dynamic_pointer_cast<UIView>(res);
-        if (view) return view->searchForFocus();
+    if (!Internal::isFocusVisible(*this)) return nullptr;
+    for (const auto& preferred : preferredFocusEnvironments()) {
+        const auto view = std::dynamic_pointer_cast<UIView>(preferred);
+        if (view && view.get() != this && view->isDescendantOf(shared_from_this())) {
+            if (auto result = view->searchForFocus()) return result;
+        }
     }
+    if (canBecomeFocused() && Internal::hasFocusArea(bounds())) return shared_from_this();
 
-    for (auto& child: subviews()) {
-        auto res = child->searchForFocus();
-        if (res) return res;
+    auto children = subviews();
+    std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) {
+        const auto first = a->frame(), second = b->frame();
+        return std::pair{first.minY(), first.minX()} < std::pair{second.minY(), second.minX()};
+    });
+    for (const auto& child : children) {
+        if (auto result = child->searchForFocus()) return result;
     }
-
     return nullptr;
 }
 
-std::shared_ptr<UIFocusItem> UIView::getNextFocusItem(std::shared_ptr<UIView> current, UIFocusHeading focusHeading) {
-    auto itr = std::find(subviews().cbegin(), subviews().cend(), current);
-
-    if (itr == subviews().cend()) {
-        if (superview().expired()) return nullptr;
-        return superview().lock()->getNextFocusItem(shared_from_this(), focusHeading);
-    }
-
-    auto index = itr - subviews().cbegin();
-
-    // UIFocusHeading - previous
-    if (focusHeading == UIFocusHeading::previous) {
-        while (--index >= 0) {
-            auto focus = subviews()[index]->searchForFocus();
-            if (focus) { return focus; }
+std::shared_ptr<UIFocusItem> UIView::getNextFocusItem(std::shared_ptr<UIView> current, UIFocusHeading heading) {
+    if (!current) return nullptr;
+    if (heading == UIFocusHeading::next || heading == UIFocusHeading::previous) {
+        auto item = std::find(subviews().cbegin(), subviews().cend(), current);
+        if (item == subviews().cend()) return nullptr;
+        if (heading == UIFocusHeading::next) {
+            for (++item; item != subviews().cend(); ++item)
+                if (auto result = (*item)->searchForFocus()) return result;
+        } else {
+            while (item != subviews().cbegin())
+                if (auto result = (*--item)->searchForFocus()) return result;
         }
+        return nullptr;
     }
 
-    // UIFocusHeading - next
-    if (focusHeading == UIFocusHeading::next) {
-        while (++index < subviews().size()) {
-            auto focus = subviews()[index]->searchForFocus();
-            if (focus) { return focus; }
+    const bool horizontal = heading == UIFocusHeading::left || heading == UIFocusHeading::right;
+    if (!horizontal && heading != UIFocusHeading::up && heading != UIFocusHeading::down) return nullptr;
+    const bool forward = heading == UIFocusHeading::down || heading == UIFocusHeading::right;
+    const auto scope = shared_from_this();
+    const auto origin = Internal::focusRect(*current, scope);
+    if (!Internal::hasFocusArea(origin)) return nullptr;
+    const bool revealInScope = dynamic_cast<UIScrollView*>(this) != nullptr && current != scope;
+    const auto primaryStart = [horizontal, forward](NXRect rect) {
+        if (horizontal) return forward ? rect.minX() : -rect.maxX();
+        return forward ? rect.minY() : -rect.maxY();
+    };
+    const auto primarySize = [horizontal](NXRect rect) { return horizontal ? rect.width() : rect.height(); };
+    const auto crossStart = [horizontal](NXRect rect) { return horizontal ? rect.minY() : rect.minX(); };
+    const auto crossSize = [horizontal](NXRect rect) { return horizontal ? rect.height() : rect.width(); };
+    const auto originCenter = primaryStart(origin) + primarySize(origin) / 2;
+    const auto originCrossCenter = crossStart(origin) + crossSize(origin) / 2;
+    std::optional<std::tuple<NXFloat, NXFloat, NXFloat>> bestScore;
+    std::shared_ptr<UIView> best;
+    const auto consider = [&](const std::shared_ptr<UIView>& destination, bool groupEntry) {
+        const auto rect = Internal::clippedFocusRect(*destination, scope, revealInScope);
+        if (!Internal::hasFocusArea(rect)) return;
+        const auto distance = primaryStart(rect) + primarySize(rect) / 2 - originCenter;
+        const auto gap = std::max({crossStart(rect) - crossStart(origin) - crossSize(origin),
+                                  crossStart(origin) - crossStart(rect) - crossSize(rect), 0.f});
+        // A bar accepts entry across the viewport. Ordinary controls still
+        // need to overlap the source's projected footprint.
+        if (distance <= .5f || (!groupEntry && gap > .5f)) return;
+        const auto crossDistance = groupEntry ? 0.f : std::abs(crossStart(rect) + crossSize(rect) / 2 - originCrossCenter);
+        const auto edgeDistance = std::max(0.f, primaryStart(rect) - primaryStart(origin) - primarySize(origin));
+        const auto score = std::tuple{std::hypot(edgeDistance, crossDistance), distance, crossDistance};
+        if (!bestScore || score < *bestScore) {
+            bestScore = score;
+            best = destination;
         }
-    }
-
-    // UIFocusHeading - up / down
-    if (_yoga->flexDirection() == YGFlexDirectionColumn) {
-        if (focusHeading == UIFocusHeading::up) {
-            while (--index >= 0) {
-                auto focus = subviews()[index]->searchForFocus();
-                if (focus) { return focus; }
+    };
+    const auto visit = [&](auto&& recurse, const std::shared_ptr<UIView>& view) -> void {
+        if (view->isHidden() || view->alpha() < .01f || !view->isUserInteractionEnabled()) return;
+        const bool entering = view != current && !current->isDescendantOf(view);
+        if (entering) {
+            if (const auto destination = view->preferredFocusForEntry(*current, heading);
+                destination && destination->isDescendantOf(view) && destination->canBecomeFocused()
+                && Internal::isFocusVisible(*destination)) {
+                consider(destination, !horizontal);
+                return;
             }
         }
-
-        if (focusHeading == UIFocusHeading::down) {
-            while (++index < subviews().size()) {
-                auto focus = subviews()[index]->searchForFocus();
-                if (focus) { return focus; }
-            }
-        }
-    }
-
-    // UIFocusHeading - left / right
-    if (_yoga->flexDirection() == YGFlexDirectionRow) {
-        if (focusHeading == UIFocusHeading::left) {
-            while (--index >= 0) {
-                auto focus = subviews()[index]->searchForFocus();
-                if (focus) { return focus; }
-            }
-        }
-
-        if (focusHeading == UIFocusHeading::right) {
-            while (++index < subviews().size()) {
-                auto focus = subviews()[index]->searchForFocus();
-                if (focus) { return focus; }
-            }
-        }
-    }
-
-    return nullptr;
+        const auto scroll = std::dynamic_pointer_cast<UIScrollView>(view);
+        const bool representsContent = scroll && view->searchForFocus() != scroll;
+        if (entering && !representsContent && view->canBecomeFocused()) consider(view, false);
+        for (const auto& child : view->subviews()) recurse(recurse, child);
+    };
+    for (const auto& child : subviews()) visit(visit, child);
+    return best;
 }
 
 // MARK: - Animations

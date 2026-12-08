@@ -287,13 +287,17 @@ private:
     Timer _lastNaturalFocusScrollTimestamp;
     UIFocusHeading _naturalFocusHeading = UIFocusHeading::none;
     std::weak_ptr<UIView> _naturalPendingFocusView;
+    std::optional<NXPoint> _naturalFocusOrigin;
     bool _naturalFocusScrollRequested = false;
     bool _naturalFocusScrollActive = false;
+    std::shared_ptr<TimerAnimation> _focusScrollAnimation;
+    void animateFocusScroll(NXPoint target);
 
     UIEdgeInsets effectiveContentInsets(std::optional<UIEdgeInsets> safeArea = {});
 
     std::shared_ptr<UIFocusItem> searchForFocus() override;
-    std::shared_ptr<UIView> findFocusableDescendant(bool visibleOnly);
+    std::shared_ptr<UIView> findFocusableDescendant(
+        bool visibleOnly, const std::function<bool(const std::shared_ptr<UIView>&)>& filter = {});
     std::shared_ptr<UIView> nextFocusableDescendant(
         const std::shared_ptr<UIView>& current,
         UIFocusHeading heading
@@ -312,7 +316,7 @@ private:
     void stopNaturalFocusScroll();
     void naturalFocusScrollTick();
     void advanceNaturalFocusScroll(double elapsedSeconds);
-    void handOffNaturalFocusIfPossible();
+    void handOffNaturalFocusIfPossible(bool findNewlyVisible = false);
     void onPan();
     void onPanGestureStateChanged();
 

@@ -57,6 +57,7 @@ private:
     bool _hasBeenCancelledByAGestureRecognizer = false;
     bool _isHandled = false;
     bool _isRepeat = false;
+    bool _usesFocusResponder = false;
     bool _hasDeliveredRepeat = false;
     Timer _lastRepeatTimestamp;
     std::optional<UIKey> _key;

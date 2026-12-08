@@ -98,9 +98,12 @@ CALayer::CALayer(CALayer* layer) {
     _presentationSourceUses = layer->_presentationSourceUses;
     _anchorPoint = layer->_anchorPoint;
     _opacity = layer->_opacity;
+    _zPosition = layer->_zPosition;
+    _focusRenderScale = layer->_focusRenderScale;
     _backgroundColor = layer->_backgroundColor;
     _isHidden = layer->_isHidden;
     _groupsLiveBlur = layer->_groupsLiveBlur;
+    _drawsAboveSiblingsForFocus = layer->_drawsAboveSiblingsForFocus;
     _cornerRadius = layer->_cornerRadius;
     _configuredCornerRadii = layer->_configuredCornerRadii;
     _cornerCurve = layer->_cornerCurve;
@@ -242,6 +245,33 @@ void CALayer::setZPosition(NXKit::NXFloat zPosition) {
     if (_zPosition == zPosition) return;
     onWillSet("zPosition");
     _zPosition = zPosition;
+}
+
+void CALayer::setDrawsAboveSiblingsForFocus(bool elevated) {
+    if (_drawsAboveSiblingsForFocus == elevated) return;
+    _drawsAboveSiblingsForFocus = elevated;
+    if (_presentation) _presentation->_drawsAboveSiblingsForFocus = elevated;
+    setLayerTreeDirtyIfNeeded();
+}
+
+void CALayer::setFocusRenderScale(NXFloat scale) {
+    if (_focusRenderScale == scale) return;
+    onWillSet("focusRenderScale");
+    _focusRenderScale = scale;
+}
+
+NXAffineTransform CALayer::localRenderingTransform() const {
+    const auto transform = renderingTransform();
+    if (_focusRenderScale == 1) return transform;
+    const auto scale = _focusRenderScale;
+    const auto offset = (1 - scale) * .5f;
+    return NXAffineTransform{scale, 0, 0, scale, _bounds.width() * offset, _bounds.height() * offset} * transform;
+}
+
+bool CALayer::rendersBefore(const CALayer& sibling) const {
+    if (_drawsAboveSiblingsForFocus != sibling._drawsAboveSiblingsForFocus)
+        return !_drawsAboveSiblingsForFocus;
+    return _zPosition < sibling._zPosition;
 }
 
 namespace {
@@ -429,7 +459,7 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
     if (!snapshotRoot)
         canvas->concat(CATransform3DMakeTranslation(-_bounds.width() * _anchorPoint.x, -_bounds.height() * _anchorPoint.y, 0).toSkM44());
 
-    canvas->concat(NXTransform3DMakeAffineTransform(renderingTransform()).toSkM44());
+    canvas->concat(NXTransform3DMakeAffineTransform(localRenderingTransform()).toSkM44());
 
     // Isolate masked content before drawing it. Initializing from the previous
     // canvas contents is required for backdrop effects such as CABlurLayer to
@@ -620,7 +650,7 @@ SkM44 Internal::LayerForegroundPortal::localTransform(const CALayer& layer) {
     auto matrix = CATransform3DMakeTranslation(layer._position.x, layer._position.y + layer._presentationOffsetY, layer._zPosition)
         .concat(layer.presentationTransform()).toSkM44();
     matrix.preTranslate(-layer._bounds.width() * layer._anchorPoint.x, -layer._bounds.height() * layer._anchorPoint.y);
-    matrix.preConcat(NXTransform3DMakeAffineTransform(layer.renderingTransform()).toSkM44());
+    matrix.preConcat(NXTransform3DMakeAffineTransform(layer.localRenderingTransform()).toSkM44());
     return matrix;
 }
 
@@ -642,8 +672,8 @@ bool Internal::LayerForegroundPortal::resolve(LayerPath& sourcePath, SkM44& from
     const auto sourceBranch = sourcePath.back()->presentationOrSelf();
     const auto destinationBranch = destinationPath.back()->presentationOrSelf();
     const auto& siblings = common->_sublayers;
-    if (sourceBranch->_zPosition > destinationBranch->_zPosition ||
-        (sourceBranch->_zPosition == destinationBranch->_zPosition &&
+    if (destinationBranch->rendersBefore(*sourceBranch) ||
+        (!sourceBranch->rendersBefore(*destinationBranch) &&
          std::ranges::find(siblings, sourcePath.back()) >= std::ranges::find(siblings, destinationPath.back()))) return false;
 
     // An explicit ancestor mask composites the whole subtree as a group.
@@ -704,15 +734,15 @@ void CALayer::renderSublayers(SkCanvas* canvas) {
     for(const auto& weak:_contentMasks)
         if(const auto mask=weak.lock();mask&&!mask->affectsSubtree()&&mask->active(*this))masks.push_back(mask);
     const auto viewport=SkRect::MakeWH(_bounds.width(),_bounds.height());
-    const auto sortByZPos=[](const auto& a,const auto& b){return a->_zPosition<b->_zPosition;};
+    const auto sortsBefore=[](const auto& a,const auto& b){return a->rendersBefore(*b);};
     auto* metrics=Internal::RenderPerformance::current;
     const auto sortedSublayers=[&] {
         Internal::RenderPerformanceScope timer(metrics?&metrics->sortMs:nullptr);
         // Retain the snapshot across custom drawing callbacks.
         auto children=_sublayers;
-        if(!std::is_sorted(children.begin(),children.end(),sortByZPos)) {
+        if(!std::is_sorted(children.begin(),children.end(),sortsBefore)) {
             if(metrics)++metrics->sorts;
-            std::stable_sort(children.begin(),children.end(),sortByZPos);
+            std::stable_sort(children.begin(),children.end(),sortsBefore);
         }
         return children;
     }();
@@ -973,6 +1003,7 @@ std::optional<AnimatableProperty> CALayer::value(std::string forKeyPath) {
     if (forKeyPath == "anchorPoint") return _anchorPoint;
     if (forKeyPath == "contentsScale") return _contentsScale;
     if (forKeyPath == "scaleModifier") return _scaleModifier;
+    if (forKeyPath == "focusRenderScale") return _focusRenderScale;
     if (forKeyPath == "cornerRadius") return _cornerRadius;
     for (size_t i=0;i<4;++i) if (forKeyPath == configuredCornerKeys[i])
         return _configuredCornerRadii ? (*_configuredCornerRadii)[i] : _cornerRadius;
@@ -1013,6 +1044,12 @@ void CALayer::update(std::shared_ptr<CALayer> presentation, std::shared_ptr<CABa
 
     auto keyPath = animation->keyPath.value();
     auto fromValue = animation->fromValue.value();
+
+    if (keyPath == "focusRenderScale") {
+        if (const auto start = std::any_cast<NXFloat>(&fromValue))
+            presentation->_focusRenderScale = std::lerp(*start, _focusRenderScale, progress);
+        return;
+    }
 
     if (keyPath == "backgroundColor") {
         auto start = any_optional_cast<std::optional<UIColor>>(fromValue);

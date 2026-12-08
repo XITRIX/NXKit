@@ -1,4 +1,5 @@
 #include <UITabBarController.h>
+#include <UIPress.h>
 #include <UIWindow.h>
 #include "UITabBarViewInternal.hpp"
 #include "ViewControllerContainerAccess.hpp"
@@ -9,6 +10,38 @@
 #include <utility>
 
 using namespace NXKit;
+
+UITabBarController::UITabBarController() {
+    const auto weak = weak_from_base<UITabBarController>();
+    for (const int step : {-1, 1}) {
+        const auto button = step < 0 ? UIGamepadInputType::leftShoulder : UIGamepadInputType::rightShoulder;
+        const auto identifier = step < 0 ? "UIKit.tabBarController.previousTab" : "UIKit.tabBarController.nextTab";
+        registerAction(UIResponderAction {
+            .identifier = identifier,
+            .inputIdentifier = identifier,
+            .action = UIAction(step < 0 ? "Previous Tab" : "Next Tab", [weak, step] {
+                if (const auto controller = weak.lock()) controller->selectAdjacentTab(step);
+            }),
+            .matches = [button](const auto& press) {
+                return press && !press->isRepeat() && press->gamepadKey()
+                    && press->gamepadKey()->inputType() == button;
+            }
+        });
+    }
+}
+
+void UITabBarController::selectAdjacentTab(int step) {
+    if (!_selectedIndex) return;
+    const auto count = static_cast<std::ptrdiff_t>(_controllers.size());
+    for (auto index = static_cast<std::ptrdiff_t>(*_selectedIndex) + step;
+         index >= 0 && index < count; index += step) {
+        const auto item = _controllers[index]->tabBarItem();
+        if (item->isEnabled()) {
+            handleSelection(item, true, true);
+            return;
+        }
+    }
+}
 
 void UITabBarController::setMode(Mode mode) {
     if (mode != Mode::automatic && mode != Mode::tabBar)
@@ -38,8 +71,13 @@ void UITabBarController::runUpdate(std::function<void()> update) {
         while (!_pending.empty() && !_appearanceTransition) {
             auto next=std::move(_pending.front()); _pending.pop_front(); next();
         }
-    } catch (...) { _updating=false; _pending.clear(); throw; }
+    } catch (...) {
+        _updating=false; _pending.clear(); _refreshFocus=false; _focusWasInContent=false;
+        _focusContentAfterShoulderSelection=false;
+        throw;
+    }
     _updating=false;
+    updateSelectionFocus();
 }
 void UITabBarController::drainUpdates() {
     if (!_pending.empty() && !_appearanceTransition && !_updating) {
@@ -126,8 +164,24 @@ void UITabBarController::loadView() {
     const auto self=shared_from_base<UITabBarController>();
     bar.owner=self; bar.delegate=self;
     bar.managedSelection=[weak=weak_from_base<UITabBarController>()](const auto& item,bool user) {
-        if (const auto owner=weak.lock()) return owner->handleSelection(item,user);
-        return false;
+        const auto owner = weak.lock();
+        if (!owner) return false;
+        const auto traits = owner->traitCollection();
+        if (user && traits && traits->userInterfaceIdiom() == UIUserInterfaceIdiom::tv
+            && owner->_tabBar->selectedItem() == item) {
+            const auto window = owner->view()->window();
+            if (window && window->currentUserInputType() == UIWindowInputType::focus)
+                return window->focusSystem()->requestFocusUpdate(owner->_displayed);
+        }
+        return owner->handleSelection(item,user);
+    };
+    bar.focusedTabChanged = [weak=weak_from_base<UITabBarController>()](size_t index) {
+        if (const auto owner = weak.lock(); owner && index < owner->_controllers.size() && owner->_selectedIndex != index)
+            owner->handleSelection(owner->_controllers[index]->tabBarItem(), true);
+    };
+    bar.contentFocusDestination = [weak=weak_from_base<UITabBarController>()]() -> std::shared_ptr<UIFocusEnvironment> {
+        if (const auto owner = weak.lock()) return owner->_displayed;
+        return nullptr;
     };
     setView(root);
 }
@@ -143,7 +197,7 @@ void UITabBarController::synchronizeBar(bool animated) {
     Internal::TabBarViewAccess::select(*_tabBar,selected?selected->tabBarItem():nullptr);
     _tabBar->setHidden(_controllers.empty());
 }
-bool UITabBarController::handleSelection(const std::shared_ptr<UITabBarItem>& item, bool user) {
+bool UITabBarController::handleSelection(const std::shared_ptr<UITabBarItem>& item, bool user, bool fromShoulder) {
     const auto found=std::find_if(_controllers.begin(),_controllers.end(),[&](const auto& value) {
         return value->tabBarItem()==item;
     });
@@ -155,9 +209,10 @@ bool UITabBarController::handleSelection(const std::shared_ptr<UITabBarItem>& it
     if (user && target && !target->tabBarControllerShouldSelect(self,candidate)) return false;
     if (_revision!=revision || std::find(_controllers.begin(),_controllers.end(),candidate)==_controllers.end()
         || candidate->tabBarItem()!=item || (user && !item->isEnabled())) return false;
-    runUpdate([this,candidate,item,user,target] {
+    runUpdate([this,candidate,item,user,target,fromShoulder] {
         if (std::find(_controllers.begin(),_controllers.end(),candidate)==_controllers.end()
             || candidate->tabBarItem()!=item) return;
+        _focusContentAfterShoulderSelection |= fromShoulder;
         applySelection(candidate,user);
         if (user && target) target->tabBarControllerDidSelect(shared_from_base<UITabBarController>(),candidate);
     });
@@ -191,9 +246,27 @@ void UITabBarController::updateDisplayedController() {
     if (_visible && previous) previous->viewDidDisappear(false);
     if (_visible && next) next->viewDidAppear(false);
     if (window && _visible) {
-        if (focusWasInContent && next) window->focusSystem()->requestFocusUpdate(next);
-        else window->updateFocus();
+        _refreshFocus=true;
+        _focusWasInContent|=focusWasInContent;
     }
+}
+void UITabBarController::updateSelectionFocus() {
+    const bool shoulderSelection = std::exchange(_focusContentAfterShoulderSelection, false);
+    if (!std::exchange(_refreshFocus, false)) return;
+    const bool focusWasInContent = std::exchange(_focusWasInContent, false);
+    const auto window = view()->window();
+    if (!_visible || !window) return;
+    const auto focus = window->focusSystem();
+    if (const auto selected = _displayed; (shoulderSelection || focusWasInContent) && selected) {
+        selected->view()->layoutIfNeeded();
+        if (selected != _displayed || focus->requestFocusUpdate(selected)) return;
+    }
+    if (shoulderSelection) {
+        const auto focused = std::dynamic_pointer_cast<UIView>(focus->focusedItem().lock());
+        if (focused && (focused->window() != window || focused->isDescendantOf(_tabBar))) focus->clearFocus();
+        return;
+    }
+    window->updateFocus();
 }
 void UITabBarController::updateLayout() {
     if (!_tabBar || !_contentView) return;
@@ -224,6 +297,13 @@ void UITabBarController::viewWillAppear(bool animated) {
 void UITabBarController::viewDidAppear(bool animated) {
     if (_displayed) _displayed->viewDidAppear(animated);
     _visible=true; _appearanceTransition=false; drainUpdates();
+    const auto traits = traitCollection();
+    if (!std::exchange(_hasAppeared, true) && traits && traits->userInterfaceIdiom() == UIUserInterfaceIdiom::tv) {
+        if (const auto window = view()->window()) {
+            _tabBar->layoutIfNeeded();
+            window->focusSystem()->requestFocusUpdate(_tabBar);
+        }
+    }
 }
 void UITabBarController::viewWillDisappear(bool animated) {
     _appearanceTransition=true;
@@ -235,7 +315,10 @@ void UITabBarController::viewDidDisappear(bool animated) {
 }
 std::vector<std::shared_ptr<UIFocusEnvironment>> UITabBarController::preferredFocusEnvironments() {
     std::vector<std::shared_ptr<UIFocusEnvironment>> result;
+    const auto traits = traitCollection();
+    const bool tv = traits && traits->userInterfaceIdiom() == UIUserInterfaceIdiom::tv;
+    if (tv && _tabBar) result.push_back(_tabBar);
     if (const auto selected=selectedViewController()) result.push_back(selected);
-    if (_tabBar) result.push_back(_tabBar);
+    if (!tv && _tabBar) result.push_back(_tabBar);
     return result;
 }
