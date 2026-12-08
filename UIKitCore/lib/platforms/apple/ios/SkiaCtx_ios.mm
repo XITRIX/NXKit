@@ -10,6 +10,7 @@
 
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkString.h"
 #include <include/core/SkGraphics.h>
 #include "include/gpu/graphite/BackendTexture.h"
 #include "include/gpu/graphite/Context.h"
@@ -122,6 +123,22 @@ SkiaCtx_ios::SkiaCtx_ios(): SkiaCtx_sdlBase() {
     if (window) _watchesWindowGeometry = SDL_AddEventWatch(watchWindowGeometry, this);
 
     fontMgr = SkFontMgr_New_CoreText(nullptr);
+#if TARGET_OS_SIMULATOR
+    // Load the simulator's CJK fallback cascades before the first mixed-script
+    // label needs to resolve them in layout. CoreText still chooses each font.
+    const auto style = SkFontStyle::Normal();
+    SkString family;
+    if (const auto face = Internal::appleSystemTypeface(style, 17))
+        face->getFamilyName(&family);
+    const auto fonts = fontMgr;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        @autoreleasepool {
+            for (SkUnichar character : {U'漢', U'あ', U'한'})
+                fonts->matchFamilyStyleCharacter(family.isEmpty() ? nullptr : family.c_str(),
+                                                 style, nullptr, 0, character);
+        }
+    });
+#endif
 }
 
 SkiaCtx_ios::~SkiaCtx_ios() {

@@ -42,6 +42,20 @@ void UIAlertController::setPreferredAction(
   if (viewIsLoaded())
     rebuild();
 }
+void UIAlertController::addTextField(
+    std::function<void(const std::shared_ptr<UITextField> &)> configure) {
+  auto field = new_shared<UITextField>();
+  field->setFont(UIFont::systemFontOfSize(13));
+  field->setBackgroundColor(UIColor::tertiarySystemFill);
+  if (configure)
+    configure(field);
+  _textFields.push_back(field);
+  if (_panel) {
+    field->_inputAvoidanceView = _panel;
+    _panel->addSubview(field);
+    view()->setNeedsLayout();
+  }
+}
 void UIAlertController::viewDidLoad() {
   UIViewController::viewDidLoad();
   view()->setBackgroundColor(UIColor::black.withAlphaComponent(.4));
@@ -63,7 +77,21 @@ void UIAlertController::viewDidLoad() {
   _messageLabel->setText(_message);
   _panel->addSubview(_titleLabel);
   _panel->addSubview(_messageLabel);
+  for (const auto &field : _textFields) {
+    field->_inputAvoidanceView = _panel;
+    _panel->addSubview(field);
+  }
   rebuild();
+}
+void UIAlertController::viewDidAppear(bool animated) {
+  UIViewController::viewDidAppear(animated);
+  if (!_textFields.empty())
+    _textFields.front()->becomeFirstResponder();
+}
+void UIAlertController::viewWillDisappear(bool animated) {
+  for (const auto &field : _textFields)
+    field->resignFirstResponder();
+  UIViewController::viewWillDisappear(animated);
 }
 void UIAlertController::rebuild() {
   for (auto button : _buttons)
@@ -107,8 +135,10 @@ void UIAlertController::viewDidLayoutSubviews() {
   const auto inside = std::max(0.f, width - 32);
   const auto titleSize = _titleLabel->sizeThatFits({inside, 10000}),
              messageSize = _messageLabel->sizeThatFits({inside, 10000});
-  const auto textHeight =
+  const auto labelHeight =
       32 + titleSize.height + (_message.empty() ? 0 : 8 + messageSize.height);
+  constexpr NXFloat fieldHeight = 32, fieldSpacing = 1;
+  const auto textHeight = labelHeight + _textFields.size() * (fieldHeight + fieldSpacing);
   const bool horizontal = _actions.size() == 2;
   NXFloat actionHeight = 44;
   for (auto button : _buttons)
@@ -124,6 +154,9 @@ void UIAlertController::viewDidLayoutSubviews() {
   _titleLabel->setFrame({16, 16, inside, titleSize.height});
   _messageLabel->setFrame(
       {16, 24 + titleSize.height, inside, messageSize.height});
+  for (size_t i = 0; i < _textFields.size(); ++i)
+    _textFields[i]->setFrame({16, labelHeight - 8 + i * (fieldHeight + fieldSpacing),
+                             inside, fieldHeight});
   for (size_t i = 0; i < _buttons.size(); ++i)
     _buttons[i]->setFrame(
         {horizontal ? NXFloat(i) * width / 2 : 0,

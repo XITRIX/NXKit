@@ -2,6 +2,8 @@
 #include <CABlurLayer.h>
 #include <CALayer.h>
 #include "LayerCornerGeometry.hpp"
+#include "LiveBlurGroup.hpp"
+#include "RenderPerformance.hpp"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkSurface.h"
 #include <cmath>
@@ -121,6 +123,88 @@ void testAPI() {
     expect(Internal::layerCornerPath({100, 80}, 400, CALayerCornerCurve::continuous)
                == Internal::layerCornerPath({100, 80}, 40, CALayerCornerCurve::continuous),
            "oversized radii clamp to the shortest half dimension");
+}
+void testLiveBlur() {
+    const auto background = UIColor(19, 34, 58);
+    auto root = new_shared<CALayer>();
+    root->setFrame({0, 0, 180, 130});
+    root->setBackgroundColor(background);
+    auto moving = new_shared<CALayer>();
+    moving->setFrame({13, 30, 30, 70});
+    moving->setBackgroundColor(UIColor(236, 83, 21));
+    root->addSublayer(moving);
+    auto blur = new_shared<CABlurLayer>();
+    blur->setFrame({20, 38, 140, 50});
+    blur->setCornerRadius(15);
+    blur->setMasksToBounds(true);
+    root->addSublayer(blur);
+    auto foreground = new_shared<CALayer>();
+    foreground->setFrame({63, 23, 12, 4});
+    foreground->setBackgroundColor(UIColor::white);
+    blur->addSublayer(foreground);
+    auto secondBlur = new_shared<CABlurLayer>();
+    secondBlur->setFrame({120, 78, 53, 30});
+    root->addSublayer(secondBlur);
+    const auto snapshot = [&] {
+        auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(540, 390));
+        auto* canvas = surface->getCanvas();
+        canvas->scale(3, 3);
+        root->skiaRender(canvas);
+        SkBitmap pixels;
+        pixels.allocN32Pixels(surface->width(), surface->height());
+        expect(surface->readPixels(pixels, 0, 0), "live blur fixture has readable pixels");
+        return pixels;
+    };
+    const auto first = snapshot();
+    moving->setFrame({133, 30, 30, 70});
+    const auto second = snapshot();
+    constexpr int y = 62 * 3, left = 37 * 3, right = 144 * 3;
+    expect(SkColorGetR(first.getColor(left, y)) > SkColorGetR(second.getColor(left, y)) + 40 &&
+           SkColorGetR(second.getColor(right, y)) > SkColorGetR(first.getColor(right, y)) + 40,
+           "blur follows a separate moving layer behind it between frames");
+    const auto clean = first.getColor(85 * 3, y);
+    expect(clean == SK_ColorWHITE && second.getColor(85 * 3, y) == clean,
+           "live blur preserves sharp foreground content at display density");
+    expect(second.getColor(6 * 3, y) == background.raw() &&
+           first.getColor(6 * 3, y) == background.raw(),
+           "live blur output stays bounded to the view");
+
+    Internal::LiveBlurGroup::enable(*root);
+    Internal::RenderPerformance metrics;
+    const auto previous = Internal::RenderPerformance::current;
+    Internal::RenderPerformance::current = &metrics;
+    const auto groupedRight = snapshot();
+    moving->setFrame({13, 30, 30, 70});
+    const auto groupedLeft = snapshot();
+    Internal::RenderPerformance::current = previous;
+    expect(metrics.liveBlurGroups == 2 && metrics.groupedLiveBlurs == 4,
+           "overlapping blurs sample one lower-resolution backdrop in each frame");
+    const auto close = [](SkColor a, SkColor b) {
+        // The small sample can shift a high-contrast transition by part
+        // of a sample pixel. Keep the error bounded on every channel.
+        return std::abs(int(SkColorGetR(a)) - int(SkColorGetR(b))) <= 8
+            && std::abs(int(SkColorGetG(a)) - int(SkColorGetG(b))) <= 8
+            && std::abs(int(SkColorGetB(a)) - int(SkColorGetB(b))) <= 8;
+    };
+    expect(close(groupedRight.getColor(right, y), second.getColor(right, y))
+           && close(groupedLeft.getColor(left, y), first.getColor(left, y)),
+           "grouped blur follows moving views with the same color as the per-layer path");
+    expect(close(groupedRight.getColor(140 * 3, 83 * 3), second.getColor(140 * 3, 83 * 3)),
+           "a second blur samples the previously composited blur where they overlap");
+
+    secondBlur->setFrame(blur->getFrame());
+    secondBlur->setCornerRadius(15);
+    secondBlur->setMasksToBounds(true);
+    auto intervening = new_shared<CALayer>();
+    intervening->setFrame({75, 43, 40, 35});
+    intervening->setBackgroundColor(UIColor(0, 255, 0));
+    root->insertSublayerBelow(intervening, secondBlur);
+    secondBlur->setHidden(true);
+    const auto unfiltered = snapshot();
+    secondBlur->setHidden(false);
+    const auto refiltered = snapshot();
+    expect(SkColorGetG(refiltered.getColor(122 * 3, y)) > SkColorGetG(unfiltered.getColor(122 * 3, y)) + 20,
+           "blur requests with identical bounds read paint added between requests");
 }
 // Independent 50%-coverage contour coordinates from the retained UIKit
 // CALayer fixture (2x iPadOS 26.4.1, continuous column, 300pt width).
@@ -269,6 +353,7 @@ int main(int argc, char** argv) {
         expect(changed==0,"configured glass corners match the same scalar radius in material pixels");
     }
     testAPI();
+    testLiveBlur();
     testNativeCapsuleTransitions();
     testCoverage();
     testBorder();

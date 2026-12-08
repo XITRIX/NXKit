@@ -33,6 +33,7 @@ add_library(UIKitCore
         lib/CABasicAnimation.cpp
         lib/CABasicAnimationPrototype.cpp
         lib/CABlurLayer.cpp
+        lib/LiveBlurGroup.cpp
         lib/CASpringAnimation.cpp
         lib/CASpringAnimationPrototype.cpp
         lib/CAMediaTimingFunction.cpp
@@ -49,6 +50,7 @@ add_library(UIKitCore
         lib/BackdropPyramidLevel.cpp
         lib/BackdropShader.cpp
         lib/BackdropShader.hpp
+        lib/RuntimeEffectFactory.cpp
         lib/BackdropSampling.hpp
         lib/CABackdropLayer.cpp
         include/CABackdropLayer.h
@@ -205,12 +207,10 @@ elseif (ANDROID)
             lib/platforms/SkiaCtx_sdlBase.cpp
             lib/platforms/android/SkiaCtx_android.cpp
             lib/platforms/android/AndroidPipelineCache.cpp
-            lib/RuntimeEffectFactory.cpp
     )
     target_compile_definitions(UIKitCore PUBLIC PLATFORM_ANDROID)
 elseif (PLATFORM_SWITCH)
     target_sources(UIKitCore PRIVATE
-            lib/RuntimeEffectFactory.cpp
             lib/platforms/switch/SkiaCtx_switch.cpp
             lib/platforms/switch/SwitchPipelineCache.cpp
             lib/platforms/switch/SwitchPipelineCache.hpp
@@ -238,9 +238,7 @@ if (UIKITCORE_BUILD_TESTS)
     target_link_libraries(UIKitCoreLabelConfigurationTests PRIVATE Xitrix::UIKitCore)
     add_test(NAME UIKitCoreLabelConfigurationTests COMMAND UIKitCoreLabelConfigurationTests)
     enable_testing()
-    add_executable(NXKitRuntimeEffectFactoryTests tests/RuntimeEffectFactoryTests.cpp
-        lib/RuntimeEffectFactory.cpp)
-    target_compile_definitions(NXKitRuntimeEffectFactoryTests PRIVATE PLATFORM_ANDROID)
+    add_executable(NXKitRuntimeEffectFactoryTests tests/RuntimeEffectFactoryTests.cpp)
     target_include_directories(NXKitRuntimeEffectFactoryTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
     target_link_libraries(NXKitRuntimeEffectFactoryTests PRIVATE UIKitCore)
     add_test(NAME NXKitRuntimeEffectFactoryTests COMMAND NXKitRuntimeEffectFactoryTests)

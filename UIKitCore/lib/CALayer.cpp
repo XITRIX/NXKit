@@ -5,6 +5,7 @@
 #include "CALayer.h"
 #include "LayerContentMask.hpp"
 #include "LayerForegroundPortal.hpp"
+#include "LiveBlurGroup.hpp"
 #include "LayerUniformPrefix.hpp"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkPicture.h"
@@ -99,6 +100,7 @@ CALayer::CALayer(CALayer* layer) {
     _opacity = layer->_opacity;
     _backgroundColor = layer->_backgroundColor;
     _isHidden = layer->_isHidden;
+    _groupsLiveBlur = layer->_groupsLiveBlur;
     _cornerRadius = layer->_cornerRadius;
     _configuredCornerRadii = layer->_configuredCornerRadii;
     _cornerCurve = layer->_cornerCurve;
@@ -717,7 +719,13 @@ void CALayer::renderSublayers(SkCanvas* canvas) {
     const auto renderChildren=[&](SkCanvas* target) {
         target->save();
         target->concat(CATransform3DMakeTranslation(-_bounds.origin.x,-_bounds.origin.y,0).toSkM44());
-        for(const auto& sublayer:sortedSublayers)sublayer->presentationOrSelf()->skiaRender(target);
+        const auto providers = frame && frame->providers
+            ? std::span<const std::shared_ptr<Internal::LayerContentMask>>(*frame->providers)
+            : std::span<const std::shared_ptr<Internal::LayerContentMask>>{};
+        auto blurGroup = _groupsLiveBlur && masks.empty()
+            ? Internal::LiveBlurGroup::create(*this, target, providers) : nullptr;
+        auto* childCanvas = blurGroup ? blurGroup->canvas() : target;
+        for(const auto& sublayer:sortedSublayers)sublayer->presentationOrSelf()->skiaRender(childCanvas);
         target->restore();
     };
     if(!masks.empty()) {

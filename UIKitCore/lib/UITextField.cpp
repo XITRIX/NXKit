@@ -1,6 +1,7 @@
 #include <SDL3/SDL_keyboard.h>
 #include <DispatchQueue.h>
 #include <UITextField.h>
+#include <UIWindow.h>
 #include <algorithm>
 #include <tools/IBTools.h>
 namespace NXKit {
@@ -60,8 +61,25 @@ void UITextField::setText(std::string text) {
   _marked.clear();
   updateText();
 }
+void UITextField::setSecureTextEntry(bool secure) {
+  if (_secureTextEntry == secure)
+    return;
+  _secureTextEntry = secure;
+  if (_editing && _window) {
+    SDL_StopTextInput(_window);
+    startTextInput();
+  }
+  updateText();
+}
 void UITextField::updateText() {
-  const auto value = _text + _marked;
+  auto value = _text + _marked;
+  if (_secureTextEntry && !value.empty()) {
+    auto count = std::count_if(value.begin(), value.end(),
+        [](unsigned char byte) { return (byte & 0xc0) != 0x80; });
+    value.clear();
+    while (count-- > 0)
+      value += "•";
+  }
   if (value.empty() && _attributedPlaceholder)
     _label->setAttributedText(_attributedPlaceholder);
   else {
@@ -90,16 +108,34 @@ bool UITextField::startTextInput() {
   const auto properties = SDL_CreateProperties();
   if (!properties)
     return false;
-  bool configured = SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER, inputType(_keyboardType));
-  if (_autocapitalizationType)
+  const bool credentials = _secureTextEntry || _textContentType.has_value();
+  bool configured = SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
+      _secureTextEntry ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : inputType(_keyboardType));
+  if (_autocapitalizationType || credentials)
     configured = configured && SDL_SetNumberProperty(
-        properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, inputCapitalization(*_autocapitalizationType));
-  if (_autocorrectionType != UITextAutocorrectionType::default_)
+        properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, inputCapitalization(
+            _autocapitalizationType.value_or(UITextAutocapitalizationType::none)));
+  if (_autocorrectionType != UITextAutocorrectionType::default_ || credentials)
     configured = configured && SDL_SetBooleanProperty(
         properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, _autocorrectionType == UITextAutocorrectionType::yes);
+  updateTextInputArea();
   const bool started = configured && SDL_StartTextInputWithProperties(_window, properties);
   SDL_DestroyProperties(properties);
+  if (!started && !_inputAvoidanceView.expired())
+    SDL_SetTextInputArea(_window, nullptr, 0);
   return started;
+}
+void UITextField::updateTextInputArea() {
+  const auto container = _inputAvoidanceView.lock();
+  const auto owner = container ? container->window() : nullptr;
+  if (!_window || !owner)
+    return;
+  const auto bounds = container->bounds();
+  const auto origin = container->convertToView(bounds.origin, owner);
+  const auto end = container->convertToView({bounds.maxX(), bounds.maxY()}, owner);
+  const SDL_Rect area{int(origin.x), int(origin.y),
+      int(std::max(0.f, end.x - origin.x)), int(std::max(0.f, end.y - origin.y))};
+  SDL_SetTextInputArea(_window, &area, 0);
 }
 bool UITextField::becomeFirstResponder() {
   if (isFirstResponder())
@@ -124,8 +160,11 @@ bool UITextField::resignFirstResponder() {
     return true;
   if (!UIResponder::resignFirstResponder())
     return false;
-  if (_window)
+  if (_window) {
+    if (!_inputAvoidanceView.expired())
+      SDL_SetTextInputArea(_window, nullptr, 0);
     SDL_StopTextInput(_window);
+  }
   _window = nullptr;
   _editing = false;
   _marked.clear();
@@ -178,6 +217,8 @@ void UITextField::layoutSubviews() {
   const auto caretX = std::min(bounds().width() - caretWidth, hasInput ? inkWidth : 0.f);
   _caret->setFrame({std::max(0.f, caretX),
                     std::max(0.f, (bounds().height() - 22) / 2), caretWidth, 22});
+  if (_editing)
+    updateTextInputArea();
 }
 NXSize UITextField::sizeThatFits(NXSize size) {
   auto measured = _label->sizeThatFits(size);

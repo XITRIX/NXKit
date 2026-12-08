@@ -151,6 +151,32 @@ void collection() {
   expect(rejected, "snapshot rejects duplicate identifiers");
   expect(empty.itemIdentifiersInSection(0).empty(),
          "failed append does not partially mutate a snapshot");
+  empty.appendSections({1});
+  empty.appendItems({1, 2}, 0);
+  rejected = false;
+  try {
+    empty.appendItems({3, 2}, 1);
+  } catch (const std::invalid_argument &) {
+    rejected = true;
+  }
+  expect(rejected && empty.itemIdentifiersInSection(1).empty(),
+         "a duplicate in another section rolls back the entire append");
+
+  struct Identifier {
+    int value;
+    bool operator==(const Identifier &) const = default;
+  };
+  NSDiffableDataSourceSnapshot<int, Identifier> equalityOnly;
+  equalityOnly.appendSections({0});
+  equalityOnly.appendItems({{1}});
+  rejected = false;
+  try {
+    equalityOnly.appendItems({{2}, {1}});
+  } catch (const std::invalid_argument &) {
+    rejected = true;
+  }
+  expect(rejected && equalityOnly.itemIdentifiersInSection(0).size() == 1,
+         "equality-only identifiers retain transactional validation");
   bool fail = true;
   auto reentrant =
       std::make_shared<Source>(view, [&](auto view, auto path, const int &) {
@@ -173,6 +199,34 @@ void collection() {
   view->layoutIfNeeded();
   expect(view->cellForItemAtIndexPath({0, 0}) != nullptr,
          "provider exception does not poison layout guard");
+}
+void appendKeepsVisibleCells() {
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({100, 40});
+  auto view = new_shared<UICollectionView>(NXRect{0, 0, 105, 300}, flow);
+  view->registerClass([] { return new_shared<Cell>(); }, "Cell");
+  struct Source : UICollectionViewDiffableDataSource<int, int> {
+    using UICollectionViewDiffableDataSource::UICollectionViewDiffableDataSource;
+    using UICollectionViewDiffableDataSource::appendItemsToLastSection;
+  };
+  auto source = std::make_shared<Source>(view, [](auto view, auto path, const int &) {
+    return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+  });
+  view->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1, 2});
+  source->apply(std::move(snapshot), false);
+  view->layoutIfNeeded();
+  auto first = view->cellForItemAtIndexPath({0, 0});
+  view->selectItemAtIndexPath({0, 0});
+  const auto originalHeight = view->contentSize().height;
+  source->appendItemsToLastSection({3, 4});
+  view->layoutIfNeeded();
+  expect(first && view->cellForItemAtIndexPath({0, 0}) == first &&
+             first->isSelected() && view->contentSize().height > originalHeight &&
+             view->cellForItemAtIndexPath({3, 0}),
+         "appending flat snapshot items preserves mounted cells and selection");
 }
 void images() {
   auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(600, 900));
@@ -670,6 +724,7 @@ void input() {
 int main() {
   SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
   collection();
+  appendKeepsVisibleCells();
   images();
   routedSelection();
   collectionHighlighting();

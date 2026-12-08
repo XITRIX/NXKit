@@ -150,6 +150,7 @@ MetalPipelineCache::MetalPipelineCache(CFTypeRef native):state(std::make_shared<
 #if !TARGET_OS_SIMULATOR
     if(!s->writeArchive)s->writeArchive=[s->device newBinaryArchiveWithDescriptor:[MTLBinaryArchiveDescriptor new] error:nil];
 #endif
+#if !TARGET_OS_SIMULATOR
     // Prepare the native objects before the event loop starts. The catalog is
     // generic Metal state; Core never needs to instantiate a UIKit component.
     if(s->bundled) {
@@ -194,6 +195,7 @@ MetalPipelineCache::MetalPipelineCache(CFTypeRef native):state(std::make_shared<
         }catch(const std::exception& error){if(s->diagnostics)SkDebugf("Metal skipped incompatible catalog entry: %s\n",error.what());}
         if(s->diagnostics)SkDebugf("Metal prepared %zu native pipelines from %lu archives.\n",s->preparedPipelines.size(),(unsigned long)s->readArchives.count);
     }
+#endif
     // iOS may terminate a backgrounded process without running destructors.
     // Persist any launch-time recovery work independently of clean shutdown.
     dispatch_async(s->writer,^{@autoreleasepool{s->write();}});
@@ -246,7 +248,7 @@ sk_cfp<CFTypeRef> MetalPipelineCache::makeRenderPipeline(CFTypeRef native,CFType
             if(function){function.label=original.label;if(vertex)descriptor.vertexFunction=function;else descriptor.fragmentFunction=function;}
         }
     }
-    if(s->bundled)try {
+    if(!s->preparedPipelines.empty())try {
         NSDictionary* description=metalPipelineDescription(descriptor);
         NSData* encoded=[NSJSONSerialization dataWithJSONObject:description options:NSJSONWritingSortedKeys error:nil];
         std::lock_guard lock(s->pipelinesMutex);
@@ -279,8 +281,9 @@ sk_cfp<CFTypeRef> MetalPipelineCache::makeRenderPipeline(CFTypeRef native,CFType
         }
         if(s->writeArchive&&s->captured<4096&&[s->writeArchive addRenderPipelineFunctionsWithDescriptor:capture error:nil]) {
             ++s->captured;s->dirty=true;
-            if(!s->saveScheduled){s->saveScheduled=true;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),s->writer,^{@autoreleasepool{s->saveScheduled=false;s->write();}});}
         }
+        // Simulator exports portable source and pipeline descriptions without a binary archive.
+        if((s->harvest||s->dirty)&&!s->saveScheduled){s->saveScheduled=true;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),s->writer,^{@autoreleasepool{s->saveScheduled=false;s->write();}});}
     }});
     return sk_ret_cfp((__bridge CFTypeRef)pipeline);
 }

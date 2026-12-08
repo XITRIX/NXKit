@@ -1,9 +1,13 @@
 #include <CABlurLayer.h>
 #include <tools/Tools.hpp>
 #include "LayerCornerGeometry.hpp"
+#include "LiveBlurGroup.hpp"
 
-#include "include/core/SkRRect.h"
 #include "include/effects/SkImageFilters.h"
+#include "src/core/SkCanvasPriv.h"
+
+#include <algorithm>
+#include <cmath>
 
 using namespace NXKit;
 
@@ -19,26 +23,27 @@ std::shared_ptr<CALayer> CABlurLayer::copy() {
 }
 
 void CABlurLayer::draw(SkCanvas* context) {
-    SkPaint blurPaint;
-    blurPaint.setAntiAlias(true);
-
-    blurPaint.setStyle(SkPaint::kFill_Style);
-//    blurPaint.setStrokeWidth(10);
-    
-    sk_sp<SkImageFilter> newBlurFilter = SkImageFilters::Blur(_blurRadius, _blurRadius, SkTileMode::kClamp, nullptr);
-    blurPaint.setImageFilter(std::move(newBlurFilter));
-
-    context->save();
-
-    SkRect rect = SkRect::MakeXYWH(0, 0, bounds().width(), bounds().height());
-    if (!masksToBounds() && !hasCornerConfiguration()) context->clipPath(Internal::layerCornerPath(bounds().size, cornerRadius(), cornerCurve()), true);
-//    // Make a separate layer using the blur filter, clipped to the middle rectangle's bounds
-    SkCanvas::SaveLayerRec slr(&rect, &blurPaint, SkCanvas::kInitWithPrevious_SaveLayerFlag);
-    context->saveLayer(slr);
-    context->restore();
-    
+    const auto size = bounds().size;
+    const auto rect = SkRect::MakeWH(size.width, size.height);
+    if (context->quickReject(rect)) return;
+    SkAutoCanvasRestore restore(context, true);
+    if (!masksToBounds() && !hasCornerConfiguration())
+        context->clipPath(Internal::layerCornerPath(size, cornerRadius(), cornerCurve()), true);
+    if (!Internal::LiveBlurGroup::drawBlur(context, rect, _blurRadius)) {
+        const auto blur = SkImageFilters::Blur(_blurRadius, _blurRadius, SkTileMode::kClamp, nullptr);
+        const auto matrix = context->getTotalMatrix();
+        const auto sigma = _blurRadius * std::min(std::abs(matrix.getScaleX()), std::abs(matrix.getScaleY()));
+        // Keep at least four source samples per sigma. Filtering the
+        // backdrop downsampled saves work without rasterizing the view or
+        // its clip at that lower resolution.
+        const auto scale = matrix.isScaleTranslate() && std::isfinite(sigma) && sigma > 4
+            ? std::max(.125f, 4.f / sigma) : 1.f;
+        if (blur) {
+            context->saveLayer(SkCanvasPriv::ScaledBackdropLayer(&rect, nullptr, blur.get(), scale, 0));
+            context->restore();
+        }
+    }
     context->drawColor(_backgroundTintColor.raw());
-    context->restore();
 }
 
 void CABlurLayer::setBlurRadius(NXFloat blurRadius) {

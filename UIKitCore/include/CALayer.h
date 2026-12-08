@@ -20,7 +20,7 @@
 namespace NXKit {
 
 namespace Internal { class LensLayer; class PresentationViewAccess; }
-namespace Internal { class LayerContentMask; class LayerContentMaskAccess; class LayerForegroundPortal; }
+namespace Internal { class LayerContentMask; class LayerContentMaskAccess; class LayerForegroundPortal; class LiveBlurGroup; }
 
 class CALayerDelegate {
 public:
@@ -181,6 +181,7 @@ private:
     friend class Internal::LayerAnimationTimeline;
     friend class Internal::LayerContentMaskAccess;
     friend class Internal::LayerForegroundPortal;
+    friend class Internal::LiveBlurGroup;
     friend class Internal::PresentationViewAccess;
     friend class CAGlassContainerLayer;
     friend class Internal::LensLayer;
@@ -206,6 +207,7 @@ private:
     std::weak_ptr<Internal::LayerForegroundPortal> _foregroundPortal;
 
     bool _isHidden = false;
+    bool _groupsLiveBlur = false;
     bool _needsDisplay = true;
 
     bool _isContentsTemplate = false;

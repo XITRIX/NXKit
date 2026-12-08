@@ -3,6 +3,7 @@
 #include <UICollectionView.h>
 #include <algorithm>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace NXKit {
 template <class SectionIdentifier, class ItemIdentifier>
@@ -33,6 +34,23 @@ public:
       index = it - _sections.begin();
     }
     auto proposed = _items[index];
+    if constexpr (requires(const ItemIdentifier &item) { std::hash<ItemIdentifier>{}(item); }) {
+      // Validate large snapshots once across all sections. Keep the
+      // equality-only path for portable identifiers without std::hash.
+      std::unordered_set<ItemIdentifier> identifiers;
+      std::size_t itemCount = items.size();
+      for (const auto &sectionItems : _items)
+        itemCount += sectionItems.size();
+      identifiers.reserve(itemCount);
+      for (const auto &sectionItems : _items)
+        identifiers.insert(sectionItems.begin(), sectionItems.end());
+      for (const auto &item : items)
+        if (!identifiers.insert(item).second)
+          throw std::invalid_argument("Duplicate item identifier");
+      proposed.insert(proposed.end(), items.begin(), items.end());
+      _items[index] = std::move(proposed);
+      return;
+    }
     for (const auto &item : items) {
       if (std::find(proposed.begin(), proposed.end(), item) != proposed.end())
         throw std::invalid_argument("Duplicate item identifier");
@@ -196,5 +214,15 @@ private:
   CellProvider _provider;
   Snapshot _snapshot;
   std::vector<std::pair<SectionIdentifier, SectionSnapshot>> _sectionSnapshots;
+
+protected:
+  void appendItemsToLastSection(const std::vector<ItemIdentifier> &items) {
+    if (!_sectionSnapshots.empty())
+      throw std::logic_error("Append hierarchical items with a section snapshot");
+    _snapshot.appendItems(items);
+    // The existing index paths and cell models are still valid.
+    if (auto collection = _collection.lock())
+      collection->invalidateCollectionLayout();
+  }
 };
 } // namespace NXKit

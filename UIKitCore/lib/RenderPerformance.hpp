@@ -23,6 +23,8 @@ struct RenderPerformance {
     double acquireMs = 0, totalMs = 0;
     std::uint64_t collectionSizingCalls = 0;
     double collectionSizingMs = 0;
+    std::uint64_t liveBlurGroups = 0, groupedLiveBlurs = 0, uniformBlurPrefixes = 0, rasterBlurGroups = 0;
+    const char* liveBlurRejection = nullptr;
     std::uint64_t uniformMaskPrefixes = 0, directLensForegrounds = 0, immutableLensInputs = 0;
     std::uint64_t metalAllocatedBytes = 0, graphiteBudgetedBytes = 0, graphitePurgeableBytes = 0;
     double memorySampleTime = 0;

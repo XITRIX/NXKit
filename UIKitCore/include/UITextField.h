@@ -12,6 +12,7 @@ enum class UIKeyboardType {
 };
 enum class UITextAutocapitalizationType { none, words, sentences, allCharacters };
 enum class UITextAutocorrectionType { default_, no, yes };
+enum class UITextContentType { username, password };
 class UITextField;
 class UITextFieldDelegate {
 public:
@@ -24,7 +25,7 @@ public:
 };
 /** Initial SDL-backed single-line text field. Appending/deleting UTF-8,
     composition display, editing control events, focus and return work.
-    Selection, clipboard, secure entry and full UITextInput remain incomplete.
+    Selection, clipboard, credential autofill and full UITextInput remain incomplete.
  */
 class UITextField : public UIControl, public UIKeyInput {
 public:
@@ -55,6 +56,10 @@ public:
   }
   UIKeyboardType keyboardType() const { return _keyboardType; }
   void setKeyboardType(UIKeyboardType type) { _keyboardType = type; }
+  std::optional<UITextContentType> textContentType() const { return _textContentType; }
+  void setTextContentType(std::optional<UITextContentType> type) { _textContentType = type; }
+  bool isSecureTextEntry() const { return _secureTextEntry; }
+  void setSecureTextEntry(bool secure);
   UITextAutocapitalizationType autocapitalizationType() const {
     return _autocapitalizationType.value_or(UITextAutocapitalizationType::sentences);
   }
@@ -77,18 +82,23 @@ public:
   bool applyXMLAttribute(const std::string &, const std::string &) override;
 
 private:
+  friend class UIAlertController;
   std::shared_ptr<UILabel> _label;
   std::shared_ptr<UIView> _caret;
   std::string _text, _placeholder, _marked;
   std::optional<NSAttributedString> _attributedPlaceholder;
   UIColor _textColor = UIColor::label;
   UIKeyboardType _keyboardType = UIKeyboardType::default_;
+  std::optional<UITextContentType> _textContentType;
+  std::weak_ptr<UIView> _inputAvoidanceView;
+  bool _secureTextEntry = false;
   std::optional<UITextAutocapitalizationType> _autocapitalizationType;
   UITextAutocorrectionType _autocorrectionType = UITextAutocorrectionType::default_;
   SDL_Window *_window = nullptr;
   bool _editing = false;
   unsigned _caretBlinkGeneration = 0;
   bool startTextInput();
+  void updateTextInputArea();
   void updateText();
   void scheduleCaretBlink(unsigned generation);
 

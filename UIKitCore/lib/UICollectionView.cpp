@@ -1,4 +1,5 @@
 #include "RenderPerformance.hpp"
+#include "LiveBlurGroup.hpp"
 #include "ViewTraitAccess.hpp"
 #include <UICollectionView.h>
 #include <UICollectionViewFlowLayout.h>
@@ -185,9 +186,21 @@ void UICollectionViewCell::pressesCancelled(
     }
   UIView::pressesCancelled(std::move(presses), std::move(event));
 }
+namespace {
+class CollectionContentView final : public UIView {
+public:
+  std::shared_ptr<UIView> hitTest(NXPoint point, UIEvent *event) override {
+    auto hit = UIView::hitTest(point, event);
+    // Let background controls receive touches where no cell handles them.
+    return hit.get() == this ? nullptr : hit;
+  }
+};
+} // namespace
+
 UICollectionView::UICollectionView(
     NXRect frame, std::shared_ptr<UICollectionViewLayout> layout)
-    : UIScrollView(frame), _content(new_shared<UIView>()) {
+    : UIScrollView(frame), _content(new_shared<CollectionContentView>()) {
+  Internal::LiveBlurGroup::enable(*_content->layer());
   addSubview(_content);
   setClipsToBounds(true);
   setCollectionViewLayout(std::move(layout));
@@ -733,10 +746,12 @@ void UICollectionViewFlowLayout::prepareLayout() {
     y += reference.top + inset.top;
     NXFloat x = left, rowHeight = 0;
     std::vector<size_t> row;
-    const auto flush = [&] {
+    const auto flush = [&](bool finalRow) {
       if (row.empty())
         return;
-      if (row.size() > 1) {
+      // UIKit keeps the requested spacing in the last row of a
+      // delegate-sized section, even when there is room for another item.
+      if (row.size() > 1 && !(finalRow && observer)) {
         const auto remaining = std::max(0.f, right - (x - _itemSpacing));
         const auto extra = remaining / NXFloat(row.size() - 1);
         for (size_t i = 0; i < row.size(); ++i)
@@ -758,14 +773,14 @@ void UICollectionViewFlowLayout::prepareLayout() {
       if (horizontal)
         size = {size.height, size.width};
       if (x > left && x + size.width > right + .01f)
-        flush();
+        flush(false);
       row.push_back(_attributes.size());
       _attributes.push_back({path, {x, y, size.width, size.height}});
       x += size.width + _itemSpacing;
       rowHeight = std::max(rowHeight, size.height);
     }
     if (!row.empty()) {
-      flush();
+      flush(true);
       y -= _lineSpacing;
     }
     y += reference.bottom + inset.bottom;

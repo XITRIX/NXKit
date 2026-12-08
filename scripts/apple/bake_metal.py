@@ -66,11 +66,15 @@ def bake(harvest, output, sdk, target, family, abi=None, library_target=None):
     manifest, sources, script = inputs(harvest)
     if abi and manifest['abi'] != abi:
         raise ValueError('Metal shader catalog ABI differs from this build; regenerate the catalog with MetalNavigationBenchmark')
-    # Simulator Metal supports portable libraries, but has no architecture for
-    # MTLBinaryArchive. Prepare its pipeline objects at launch instead.
+    # Simulator Metal uses portable libraries and creates pipeline objects
+    # on demand because it has no MTLBinaryArchive architecture.
     binary_archive = sdk != 'iphonesimulator'
     tools = {name: tool(name, sdk) for name in
-             (('metal', 'metallib', 'metal-tt') if binary_archive else ('metal', 'metallib'))}
+             (('metallib', 'metal-tt') if binary_archive else ('metallib',))}
+    # Xcode can resolve metal to a launcher while metallib resolves inside
+    # the installed Metal toolchain. Use the compiler from the same toolchain.
+    compiler = Path(tools['metallib']).with_name('metal')
+    tools['metal'] = compiler if compiler.is_file() else tool('metal', sdk)
     output.mkdir(parents=True, exist_ok=True)
     libraries = output / 'libraries'
     libraries.mkdir(exist_ok=True)

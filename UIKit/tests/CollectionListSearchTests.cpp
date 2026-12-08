@@ -76,6 +76,31 @@ void alerts() {
   expect(rejected, "alert rejects a second cancel action");
   pay->setEnabled(false);
   expect(!pay->isEnabled(), "alert actions support live enabled state");
+
+  auto credentials = UIAlertController::alertControllerWithTitle("Sign in", "");
+  credentials->addTextField([](const auto &field) {
+    field->setTextContentType(UITextContentType::username);
+    field->setPlaceholder("Email");
+  });
+  credentials->view()->setFrame({0, 0, 402, 874});
+  credentials->addTextField([](const auto &field) {
+    field->setTextContentType(UITextContentType::password);
+    field->setSecureTextEntry(true);
+  });
+  credentials->addAction(std::make_shared<UIAlertAction>("Continue", UIAlertActionStyle::defaultStyle));
+  credentials->view()->layoutIfNeeded();
+  const auto &fields = credentials->textFields();
+  expect(fields.size() == 2 && fields[0]->frame().maxY() <= fields[1]->frame().minY() &&
+         fields[1]->bounds().height() > 0, "alert places fields in order even when added after loading");
+  auto password = fields[1];
+  auto label = std::dynamic_pointer_cast<UILabel>(password->subviews().front());
+  password->insertText("aé");
+  password->setMarkedText("字");
+  expect(password->text() == "aé" && label && label->text() == "•••",
+         "secure entry masks committed and composing Unicode without changing the submitted text");
+  password->deleteBackward();
+  expect(password->text() == "a" && label && label->text() == "•",
+         "secure delete removes a complete UTF-8 character");
 }
 void toolbar() {
   class TallTitle : public UIView {
@@ -467,6 +492,77 @@ void lists() {
   source->apply(reordered, false);
   expect(view->indexPathsForSelectedItems() == std::vector<IndexPath>{{1, 0}},
          "diffable selection follows a reordered identifier");
+}
+void collectionBackgroundControls() {
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({100, 40});
+  auto collection = new_shared<UICollectionView>(
+      NXKit::NXRect{0, 0, 100, 150}, flow);
+  collection->setContentInsetAdjustmentBehavior(
+      UIScrollViewContentInsetAdjustmentBehavior::never);
+  auto background = new_shared<UIView>();
+  auto control = new_shared<UIControl>();
+  control->setFrame({0, 0, 100, 150});
+  background->addSubview(control);
+  collection->setBackgroundView(background);
+  collection->registerClass([] { return new_shared<UICollectionViewCell>(); },
+                            "Cell");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(
+      collection, [](auto view, auto path, const int &) {
+        return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+      });
+  collection->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1, 2}, 0);
+  source->apply(snapshot, false);
+  collection->layoutIfNeeded();
+
+  const auto cell = collection->cellForItemAtIndexPath({0, 0});
+  const auto hit = collection->hitTest({25, 20}, nullptr);
+  expect(cell && hit && (hit == cell || hit->isDescendantOf(cell)),
+         "interactive collection cells stay in front of background controls");
+  if (cell)
+    cell->setUserInteractionEnabled(false);
+  expect(collection->hitTest({25, 20}, nullptr) == control &&
+             collection->hitTest({25, 45}, nullptr) == control,
+         "noninteractive cells and gaps pass hits to background controls");
+}
+void delegateSizedFlowSpacing() {
+  class Delegate : public UICollectionViewDelegateFlowLayout {
+    NXKit::NXSize collectionViewLayoutSizeForItemAtIndexPath(
+        const std::shared_ptr<UICollectionView> &,
+        const std::shared_ptr<UICollectionViewLayout> &, IndexPath path) override {
+      constexpr NXFloat widths[]{110, 95, 115, 100, 100};
+      return {widths[path.item()], 40};
+    }
+  };
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setMinimumInteritemSpacing(20);
+  flow->setSectionInset({0, 20, 0, 20});
+  auto collection = new_shared<UICollectionView>(
+      NXKit::NXRect{0, 0, 440, 150}, flow);
+  auto delegate = std::make_shared<Delegate>();
+  collection->delegate = delegate;
+  collection->registerClass([] { return new_shared<UICollectionViewCell>(); },
+                            "Cell");
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(
+      collection, [](auto view, auto path, const int &) {
+        return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+      });
+  collection->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1, 2, 3, 4, 5}, 0);
+  source->apply(snapshot, false);
+  collection->layoutIfNeeded();
+
+  const auto full = flow->layoutAttributesForItemAtIndexPath({1, 0});
+  const auto last = flow->layoutAttributesForItemAtIndexPath({4, 0});
+  expect(full && last && full->frame.minX() == 170 && last->frame.minX() == 140,
+         "delegate-sized flow layouts justify wrapping rows and keep minimum spacing in the last row");
 }
 void shortCollectionListBounces() {
   const UICollectionLayoutListConfiguration configuration(
@@ -864,6 +960,8 @@ int main() {
   listAccessoryGeometry();
   swipe();
   lists();
+  collectionBackgroundControls();
+  delegateSizedFlowSpacing();
   shortCollectionListBounces();
   shrinkingListKeepsHorizontalInsetsStable();
   tree();

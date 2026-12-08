@@ -1,6 +1,6 @@
 {
-  "abi" : "f483d9d813c1dffc2f3e17b38636fbcab5536609dd4e2c082d5051a673956426",
-  "device" : "Apple M1 Max",
-  "languageVersion" : "metal2.3",
-  "os" : "Version 27.0.1 (Build 26A434)"
+  "abi": "3cab93d40ef09832dc5c0a614d8905bf21d4a70a372d09d4f34ca68360bd5d2d",
+  "device": "Apple iOS simulator GPU",
+  "languageVersion": "metal2.3",
+  "os": "Version 27.3 (Build 24C5049d)"
 }

@@ -3,6 +3,10 @@
   "libraries": {
     "paths": [
       {
+        "label": "0267f919ce09942d97d13b751cce1358f1699734527b08f495c258c8ba55f320",
+        "path": "libraries/0267f919ce09942d97d13b751cce1358f1699734527b08f495c258c8ba55f320.metallib"
+      },
+      {
         "label": "02afedf3f9caa55f9ff1a22b021119f74d90e89f6fcbaa0b4f9dd9cd95509369",
         "path": "libraries/02afedf3f9caa55f9ff1a22b021119f74d90e89f6fcbaa0b4f9dd9cd95509369.metallib"
       },
@@ -17,6 +21,10 @@
       {
         "label": "0570c79f853b25150cdf95f0f59a717470a9966d86ca7c3893d8a5c3ab6db58b",
         "path": "libraries/0570c79f853b25150cdf95f0f59a717470a9966d86ca7c3893d8a5c3ab6db58b.metallib"
+      },
+      {
+        "label": "06d4c04c20c832315b31e4b18fe95322a1795213afcdd739ec9ec2855171e6d1",
+        "path": "libraries/06d4c04c20c832315b31e4b18fe95322a1795213afcdd739ec9ec2855171e6d1.metallib"
       },
       {
         "label": "087c885349b2f069e57983fac5c0d974bdc7485cab04bbe00dc04f39fd2774b9",
@@ -71,6 +79,10 @@
         "path": "libraries/12b0d94d48e1326a5f7287a0529a05f46364fbfd7f46d83fff16defb230c621e.metallib"
       },
       {
+        "label": "15116b6d4b35b077db0b70d7c64b0060416c6a22187d58a9948af35ad4dc858c",
+        "path": "libraries/15116b6d4b35b077db0b70d7c64b0060416c6a22187d58a9948af35ad4dc858c.metallib"
+      },
+      {
         "label": "156b3f3b4650abb5a1bea48111f150a21772dd7fde177bd01bbc495d3404c4e1",
         "path": "libraries/156b3f3b4650abb5a1bea48111f150a21772dd7fde177bd01bbc495d3404c4e1.metallib"
       },
@@ -123,8 +135,16 @@
         "path": "libraries/1e381db41d96d7b3c2e05dd2a99d8ec1faf2762761699e3f53ffd9adc37aa97a.metallib"
       },
       {
+        "label": "1ecfb7adb552bd38bcb31962b16696a0ff09369ebf5f150b39fc195b209d3300",
+        "path": "libraries/1ecfb7adb552bd38bcb31962b16696a0ff09369ebf5f150b39fc195b209d3300.metallib"
+      },
+      {
         "label": "1fd9acd29a4784a636436a5c3e9c2624240057bdc7dd8788ba9a272e22307447",
         "path": "libraries/1fd9acd29a4784a636436a5c3e9c2624240057bdc7dd8788ba9a272e22307447.metallib"
+      },
+      {
+        "label": "20b9ca6d3a59de0191b974286492f90aeb5d89b633680ff8b3002cdcf59c99fe",
+        "path": "libraries/20b9ca6d3a59de0191b974286492f90aeb5d89b633680ff8b3002cdcf59c99fe.metallib"
       },
       {
         "label": "20f01e10527207199df1680fa19951156f6c4d144000fec0a2b5a94a8f289a3f",
@@ -187,6 +207,10 @@
         "path": "libraries/2ad7a7d78687e115aee683bcf80dfeba4d493847696d81d40907cbbfa39a2764.metallib"
       },
       {
+        "label": "2be1a9d4b46d038736364cc6e31c7b76627a9adb904ed31f71675f3cc7310877",
+        "path": "libraries/2be1a9d4b46d038736364cc6e31c7b76627a9adb904ed31f71675f3cc7310877.metallib"
+      },
+      {
         "label": "2ca0e9f3814dc9cd527d58675fc13c881449ed267155b31f14e25be1690bcfe7",
         "path": "libraries/2ca0e9f3814dc9cd527d58675fc13c881449ed267155b31f14e25be1690bcfe7.metallib"
       },
@@ -199,6 +223,10 @@
         "path": "libraries/2ead72456bdcad75911eeb3fd62c18ee9015cb1679478ff1b85a0af991f363df.metallib"
       },
       {
+        "label": "2ed1522406cdf90317f38759ae6a18a367130dbe5f800fbb16cb230b02cc18c7",
+        "path": "libraries/2ed1522406cdf90317f38759ae6a18a367130dbe5f800fbb16cb230b02cc18c7.metallib"
+      },
+      {
         "label": "3034cdb95747306df5a44cca50debdcd32f71e578a2409d141f5243f2aa24563",
         "path": "libraries/3034cdb95747306df5a44cca50debdcd32f71e578a2409d141f5243f2aa24563.metallib"
       },
@@ -207,8 +235,16 @@
         "path": "libraries/306e5b14a9400d5359ee6dbe58a71127476dd1a81b4ff0062cb4830a1d79dd68.metallib"
       },
       {
+        "label": "3132ede8d73f7e88f9068464e6bb38465c59b1c14fbd493a969290a909e8f3c0",
+        "path": "libraries/3132ede8d73f7e88f9068464e6bb38465c59b1c14fbd493a969290a909e8f3c0.metallib"
+      },
+      {
         "label": "31f0962d244f1f9e53e5d243254b79c71dc7f9211e06aaa6b5457e0df7e5230e",
         "path": "libraries/31f0962d244f1f9e53e5d243254b79c71dc7f9211e06aaa6b5457e0df7e5230e.metallib"
+      },
+      {
+        "label": "34f6d0877db949fcb75ea0babbcd9bf629c97efe5dad3db67593b3158e9d151d",
+        "path": "libraries/34f6d0877db949fcb75ea0babbcd9bf629c97efe5dad3db67593b3158e9d151d.metallib"
       },
       {
         "label": "3550b964c084c489f6e89b13bb1d5d7243efe22ab9d5f4f3f9ed8b18a3222588",
@@ -355,6 +391,10 @@
         "path": "libraries/4bd905dba191ea47fdafddfaa98c10017019098b2987342a513922fe48e489cd.metallib"
       },
       {
+        "label": "4bd97ef3da3b450e717cc77d11fe8fb570c005bd6fc78223ccd3a0709ccc4b8a",
+        "path": "libraries/4bd97ef3da3b450e717cc77d11fe8fb570c005bd6fc78223ccd3a0709ccc4b8a.metallib"
+      },
+      {
         "label": "4cd4a6d52212f964ed702a9fa650af2a225f28fde10144d84a82e60de71afd07",
         "path": "libraries/4cd4a6d52212f964ed702a9fa650af2a225f28fde10144d84a82e60de71afd07.metallib"
       },
@@ -431,6 +471,14 @@
         "path": "libraries/618dd871b60a9baa18961ddc3e9b2371230e9d9330dcd4557405062307994f00.metallib"
       },
       {
+        "label": "628061704d26763282db29d499455817908442f8d1850d5dfdeeb2c897c04231",
+        "path": "libraries/628061704d26763282db29d499455817908442f8d1850d5dfdeeb2c897c04231.metallib"
+      },
+      {
+        "label": "63f677323b9266770ce3360a27a094b2e998d41c753fcad32582395136330930",
+        "path": "libraries/63f677323b9266770ce3360a27a094b2e998d41c753fcad32582395136330930.metallib"
+      },
+      {
         "label": "65cb5e34662d4c00e32b05761ba7fdc88ed431662544bc905aa7af826878384c",
         "path": "libraries/65cb5e34662d4c00e32b05761ba7fdc88ed431662544bc905aa7af826878384c.metallib"
       },
@@ -441,6 +489,10 @@
       {
         "label": "669b28378b52865bd9d1bce520331866c99799360258a0df2857ffed8c3f1a94",
         "path": "libraries/669b28378b52865bd9d1bce520331866c99799360258a0df2857ffed8c3f1a94.metallib"
+      },
+      {
+        "label": "675978657e2b3ab04a34e58eaecc6c94f1bfc02a6c14433198c6f61519a6bd4e",
+        "path": "libraries/675978657e2b3ab04a34e58eaecc6c94f1bfc02a6c14433198c6f61519a6bd4e.metallib"
       },
       {
         "label": "688f4a8338c90fb617fc824152ec944d13fad652bed3f6482877da509580093a",
@@ -483,6 +535,10 @@
         "path": "libraries/6f16347c5009657dfced62677f50b979c0e4a571ff1b5daeae0106df4213d73e.metallib"
       },
       {
+        "label": "6f5520d16cccd24e8680a11a23ddc99b1a9a7678c50c662b2483ce02cd86c131",
+        "path": "libraries/6f5520d16cccd24e8680a11a23ddc99b1a9a7678c50c662b2483ce02cd86c131.metallib"
+      },
+      {
         "label": "6ffa10590b293387f43f1370626d9fb7002ed5dbee8db1bae835232b07b23879",
         "path": "libraries/6ffa10590b293387f43f1370626d9fb7002ed5dbee8db1bae835232b07b23879.metallib"
       },
@@ -499,12 +555,20 @@
         "path": "libraries/738fcf9b265ca1bcab3d543247bcf0723df1627bb41f83de211cc450d4c5b66d.metallib"
       },
       {
+        "label": "744bcd6907aa9204b2764f9f303462a645d6834f138160aafe6f6c05b1da335f",
+        "path": "libraries/744bcd6907aa9204b2764f9f303462a645d6834f138160aafe6f6c05b1da335f.metallib"
+      },
+      {
         "label": "74ee2148a736d3ac13cc4d4dbfe14e360e8772d6092efd7b0d2531000165500e",
         "path": "libraries/74ee2148a736d3ac13cc4d4dbfe14e360e8772d6092efd7b0d2531000165500e.metallib"
       },
       {
         "label": "764ac69ddb3e9f5e400ed5a5e44502e139bb79aad7011db757b3af23fd683c05",
         "path": "libraries/764ac69ddb3e9f5e400ed5a5e44502e139bb79aad7011db757b3af23fd683c05.metallib"
+      },
+      {
+        "label": "790bc22ff4214af1392fc9ab54c4cf583a728020b5ed2a2efa91c7c930d0baa5",
+        "path": "libraries/790bc22ff4214af1392fc9ab54c4cf583a728020b5ed2a2efa91c7c930d0baa5.metallib"
       },
       {
         "label": "791a69af35ae444fdfb74cf50a271ab5dc52682cb2226f5223253df97b1bfd68",
@@ -527,6 +591,10 @@
         "path": "libraries/7e257043df80a4f1133b3df224f850e73a4b1fca6d330ca82f9b5607366ad442.metallib"
       },
       {
+        "label": "7fa69e69ccf7f20892b5802c8f8ba08fcaff354b0f2e2f9b57afb9b5460608c5",
+        "path": "libraries/7fa69e69ccf7f20892b5802c8f8ba08fcaff354b0f2e2f9b57afb9b5460608c5.metallib"
+      },
+      {
         "label": "81ec012b7d9cca19a8c131ac06a30085ce3c4877f43fa3ef84339c61928db8f9",
         "path": "libraries/81ec012b7d9cca19a8c131ac06a30085ce3c4877f43fa3ef84339c61928db8f9.metallib"
       },
@@ -541,6 +609,14 @@
       {
         "label": "838bd50cd3b3f2a4316fbd8dfb988d54293d90cf41f14aecf14aee6ee1ad9076",
         "path": "libraries/838bd50cd3b3f2a4316fbd8dfb988d54293d90cf41f14aecf14aee6ee1ad9076.metallib"
+      },
+      {
+        "label": "84585757fe679163c0eb86df9e780a4e1b0746a9b3d801a998ec0529876d4e76",
+        "path": "libraries/84585757fe679163c0eb86df9e780a4e1b0746a9b3d801a998ec0529876d4e76.metallib"
+      },
+      {
+        "label": "84832c9104b9fd5dfc2c6f34cc60edeadc362b814ed28e1a3a8c76ecbbf974ec",
+        "path": "libraries/84832c9104b9fd5dfc2c6f34cc60edeadc362b814ed28e1a3a8c76ecbbf974ec.metallib"
       },
       {
         "label": "855cbbae63797bd34736c154e5575946e3ac702fa02d4c8855253c9424b636d8",
@@ -599,6 +675,10 @@
         "path": "libraries/910786ee8c07ccb38e3ff8255c3dfb4f4b72a49ab83924edc58eb438898bbe10.metallib"
       },
       {
+        "label": "9120f58ffb099bf6e103bf826edb3b10ce9153a86fe7984d68d84c8b58b744f5",
+        "path": "libraries/9120f58ffb099bf6e103bf826edb3b10ce9153a86fe7984d68d84c8b58b744f5.metallib"
+      },
+      {
         "label": "91f28da184a8b939d67f051056580497a65548c4c8f80b8860e64e8e774cc866",
         "path": "libraries/91f28da184a8b939d67f051056580497a65548c4c8f80b8860e64e8e774cc866.metallib"
       },
@@ -623,12 +703,32 @@
         "path": "libraries/98372892aa9d4bfce167ce048cc653b46956dedea52142dd9eaf1b722786ecbf.metallib"
       },
       {
+        "label": "9adf551e04e5d5e4b077de86e5b1da750782f95f8d6f38bba025186e927f50e1",
+        "path": "libraries/9adf551e04e5d5e4b077de86e5b1da750782f95f8d6f38bba025186e927f50e1.metallib"
+      },
+      {
         "label": "9b72541bc388d8cf4b5b9fe0207bf0b0e5a3b0bf14a16dd7111cc1be6af048c2",
         "path": "libraries/9b72541bc388d8cf4b5b9fe0207bf0b0e5a3b0bf14a16dd7111cc1be6af048c2.metallib"
       },
       {
+        "label": "9c3f317a42c7130cc85b5bea86fa5ac516673acd962422df7c52f4f677a8d81e",
+        "path": "libraries/9c3f317a42c7130cc85b5bea86fa5ac516673acd962422df7c52f4f677a8d81e.metallib"
+      },
+      {
         "label": "9d11f8b707672ad6c97d87b1e0d338ba2187761f4abe0845ac182990b0cedfef",
         "path": "libraries/9d11f8b707672ad6c97d87b1e0d338ba2187761f4abe0845ac182990b0cedfef.metallib"
+      },
+      {
+        "label": "9e323fe0dc9fe6a2cff8face5760a8fc320c470f6b4f1a14b9e0dee8ccd13e71",
+        "path": "libraries/9e323fe0dc9fe6a2cff8face5760a8fc320c470f6b4f1a14b9e0dee8ccd13e71.metallib"
+      },
+      {
+        "label": "9f5d19e693b4b07ac14f2f1d860593394e5f98b9cdced08d4e030afde539422d",
+        "path": "libraries/9f5d19e693b4b07ac14f2f1d860593394e5f98b9cdced08d4e030afde539422d.metallib"
+      },
+      {
+        "label": "9f82e33694c2eca353e91c9d0f25175bb29803c0c0b4d111c0aa8baef1df0b55",
+        "path": "libraries/9f82e33694c2eca353e91c9d0f25175bb29803c0c0b4d111c0aa8baef1df0b55.metallib"
       },
       {
         "label": "a03b3ffca990f0164068cfb4e82e209835a63335c13c3e2fe669befc41dc909e",
@@ -699,6 +799,10 @@
         "path": "libraries/b0580d3a08653dc02d829d375f9449ef66329a935863d2d6995791ea3186e2c1.metallib"
       },
       {
+        "label": "b0a19977156d05447f6adcaf61d1b46f45145629971e9e49d502a6a9607612d4",
+        "path": "libraries/b0a19977156d05447f6adcaf61d1b46f45145629971e9e49d502a6a9607612d4.metallib"
+      },
+      {
         "label": "b1a9216cd6e5ade6265874fc726b59bc685bf42efaa00e18d9a376ec4105d3ef",
         "path": "libraries/b1a9216cd6e5ade6265874fc726b59bc685bf42efaa00e18d9a376ec4105d3ef.metallib"
       },
@@ -729,6 +833,10 @@
       {
         "label": "b8bff6f0700e3da733033a49a575d6cf78a99ba9d31556b7d79aafbb9d3833d7",
         "path": "libraries/b8bff6f0700e3da733033a49a575d6cf78a99ba9d31556b7d79aafbb9d3833d7.metallib"
+      },
+      {
+        "label": "b8c215735e50c8983c1659a19f495e29dc2c316f11b4db3a9b6d0fb1fae69e44",
+        "path": "libraries/b8c215735e50c8983c1659a19f495e29dc2c316f11b4db3a9b6d0fb1fae69e44.metallib"
       },
       {
         "label": "b97e2b0cde0277f85438a5d0068bf9d42e9abd436ed6ded4c18610c0bbafc34d",
@@ -791,6 +899,10 @@
         "path": "libraries/caac34d44bfc61ce80fcc84a8b0daef716f34c4ff5ea20bd569b9446cbe2f1d6.metallib"
       },
       {
+        "label": "caf401d15e5fd75ef011f867d646c1d2f2372c207f7871408adbebf4b59e10e9",
+        "path": "libraries/caf401d15e5fd75ef011f867d646c1d2f2372c207f7871408adbebf4b59e10e9.metallib"
+      },
+      {
         "label": "cb95f79d62ee40d467a7b23e49f4f821bcfe761d8f7c2148041d019df92c705b",
         "path": "libraries/cb95f79d62ee40d467a7b23e49f4f821bcfe761d8f7c2148041d019df92c705b.metallib"
       },
@@ -817,6 +929,10 @@
       {
         "label": "d28e7438562581eb337a62e61832984624ee34ead83e3f3497fa0cbaa60ff667",
         "path": "libraries/d28e7438562581eb337a62e61832984624ee34ead83e3f3497fa0cbaa60ff667.metallib"
+      },
+      {
+        "label": "d39624460ddcfa49fa448fec68721ec4db190cf4ff67f33b7e203211894f9ed4",
+        "path": "libraries/d39624460ddcfa49fa448fec68721ec4db190cf4ff67f33b7e203211894f9ed4.metallib"
       },
       {
         "label": "d68b41764b04656bf0aed4541802b04018032880d3c45532d5705dcfd2d02afb",
@@ -895,8 +1011,16 @@
         "path": "libraries/e294b9c2f81653887c52756223a3aeccf8de07b0f51e9538ec1a905bf8a4ba5c.metallib"
       },
       {
+        "label": "e3ad4f088f9ca0fdb8e96974a09b15fd73b779e5ec4860cdda9e979ebf53a9ea",
+        "path": "libraries/e3ad4f088f9ca0fdb8e96974a09b15fd73b779e5ec4860cdda9e979ebf53a9ea.metallib"
+      },
+      {
         "label": "e3ba573d896d16e71e5025c0d9ce5fa2874dab84fdea3fcad5f230aa85b2fd7a",
         "path": "libraries/e3ba573d896d16e71e5025c0d9ce5fa2874dab84fdea3fcad5f230aa85b2fd7a.metallib"
+      },
+      {
+        "label": "e3bfcf6f3a186a63daacccd922c3cd4e2b0e9bd8b9cce16940a97ec3d06155b2",
+        "path": "libraries/e3bfcf6f3a186a63daacccd922c3cd4e2b0e9bd8b9cce16940a97ec3d06155b2.metallib"
       },
       {
         "label": "e4b7116bb19edbf74b9e2f393de5a2fd9b2f8b931317165aa694301dcd898f12",
@@ -943,6 +1067,10 @@
         "path": "libraries/ea4ac732e3bde4e06167711e732e3a74d8c7bfb55c9c0eed20aa76604735506e.metallib"
       },
       {
+        "label": "eabc8424d2046d4e488cedfe2e00d3a876a474ad05bd7fcddcf1af302e026f9f",
+        "path": "libraries/eabc8424d2046d4e488cedfe2e00d3a876a474ad05bd7fcddcf1af302e026f9f.metallib"
+      },
+      {
         "label": "eb2a1bf8f805bdd4f71ec21b4d083f66da39bffc5fc60d8127bbb9e840447711",
         "path": "libraries/eb2a1bf8f805bdd4f71ec21b4d083f66da39bffc5fc60d8127bbb9e840447711.metallib"
       },
@@ -987,6 +1115,10 @@
         "path": "libraries/f2e90765e877db5213ba01aac20c7e5ea350d247ac6942eef1a617584b185493.metallib"
       },
       {
+        "label": "f309b07048f8220d6b442ac6810735911e15833ee353247f547d7accc0df3d78",
+        "path": "libraries/f309b07048f8220d6b442ac6810735911e15833ee353247f547d7accc0df3d78.metallib"
+      },
+      {
         "label": "f351417892a162b85831c11e7fdf87a6a9f6bb6c26af38c876fda9b7911eb921",
         "path": "libraries/f351417892a162b85831c11e7fdf87a6a9f6bb6c26af38c876fda9b7911eb921.metallib"
       },
@@ -1019,12 +1151,20 @@
         "path": "libraries/f52791e16adee452c31d1dc1979efa6747f3d296e77764cc15e9376a3afb73eb.metallib"
       },
       {
+        "label": "f5bc13b0829601a5cb31de66fd89079570798a38e0e19da0f5c100f077de7fef",
+        "path": "libraries/f5bc13b0829601a5cb31de66fd89079570798a38e0e19da0f5c100f077de7fef.metallib"
+      },
+      {
         "label": "f70b096a1aa6b1522291135dfc96d80fe663ee4a58e0d615b61c6ea5f124a77e",
         "path": "libraries/f70b096a1aa6b1522291135dfc96d80fe663ee4a58e0d615b61c6ea5f124a77e.metallib"
       },
       {
         "label": "f7101eff173fe3c5ab60830e862d1913bb09cebcb1988d2533ce2453865f2439",
         "path": "libraries/f7101eff173fe3c5ab60830e862d1913bb09cebcb1988d2533ce2453865f2439.metallib"
+      },
+      {
+        "label": "f751c12013b249e5fee1032a7d37713eef1d656ce9f997fa3280e2f64fa43791",
+        "path": "libraries/f751c12013b249e5fee1032a7d37713eef1d656ce9f997fa3280e2f64fa43791.metallib"
       },
       {
         "label": "f7fcb26a12ae3b4460b4e889f8360590f34ea8212037770a5a0b3a89c40b2fcf",
@@ -19247,6 +19387,2260 @@
           ]
         },
         "vertex_function": "alias:d7e210253e35e8fb3631c8ee99679cd76352a922102d73db9fdf664611b5b8cb#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:63f677323b9266770ce3360a27a094b2e998d41c753fcad32582395136330930#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 12
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float",
+              "offset": 20
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 32
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 48
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 64
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 68
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 72
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 84
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 96
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 28
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 108
+            }
+          ]
+        },
+        "vertex_function": "alias:2ed1522406cdf90317f38759ae6a18a367130dbe5f800fbb16cb230b02cc18c7#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:84832c9104b9fd5dfc2c6f34cc60edeadc362b814ed28e1a3a8c76ecbbf974ec#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:f51deb9d280845eedbe4c29a5ebfaa7349140fb3fb52b6ddca3003be6bac8374#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:f309b07048f8220d6b442ac6810735911e15833ee353247f547d7accc0df3d78#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:8b3871476145123179ffe73b38180749ce61b06b8aa497c2d6193770278623bc#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:d39624460ddcfa49fa448fec68721ec4db190cf4ff67f33b7e203211894f9ed4#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:790bc22ff4214af1392fc9ab54c4cf583a728020b5ed2a2efa91c7c930d0baa5#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:628061704d26763282db29d499455817908442f8d1850d5dfdeeb2c897c04231#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:1a415457c799013b63772bc6bd4fb2f00234e95d6d3229fc811fad8289a4ebfa#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:675978657e2b3ab04a34e58eaecc6c94f1bfc02a6c14433198c6f61519a6bd4e#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:9120f58ffb099bf6e103bf826edb3b10ce9153a86fe7984d68d84c8b58b744f5#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:7fa69e69ccf7f20892b5802c8f8ba08fcaff354b0f2e2f9b57afb9b5460608c5#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:2be1a9d4b46d038736364cc6e31c7b76627a9adb904ed31f71675f3cc7310877#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:285655e1fe152522a486294cbb566b17b779f2fbc21419a87b8071a0e26de14a#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:0ebdbdbd5df160ab94e61166b8b02a4e68de62cde55f15b77083f1d76c7c2ddc#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:e3ad4f088f9ca0fdb8e96974a09b15fd73b779e5ec4860cdda9e979ebf53a9ea#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:3132ede8d73f7e88f9068464e6bb38465c59b1c14fbd493a969290a909e8f3c0#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:eabc8424d2046d4e488cedfe2e00d3a876a474ad05bd7fcddcf1af302e026f9f#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:0267f919ce09942d97d13b751cce1358f1699734527b08f495c258c8ba55f320#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:b0a19977156d05447f6adcaf61d1b46f45145629971e9e49d502a6a9607612d4#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:4bd905dba191ea47fdafddfaa98c10017019098b2987342a513922fe48e489cd#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSource1Alpha",
+            "destination_rgb_blend_factor": "OneMinusSource1Alpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:618dd871b60a9baa18961ddc3e9b2371230e9d9330dcd4557405062307994f00#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 12
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float",
+              "offset": 20
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 32
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 48
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 64
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 68
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 72
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 84
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 96
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 28
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 108
+            }
+          ]
+        },
+        "vertex_function": "alias:508d60bb50b2d76cd4efe1a849cbfba22090dfae567d643fb644cb8b3a2a2c80#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSource1Alpha",
+            "destination_rgb_blend_factor": "OneMinusSource1Alpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:9f82e33694c2eca353e91c9d0f25175bb29803c0c0b4d111c0aa8baef1df0b55#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "UChar4Normalized",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 40
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 44
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 56
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 68
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 12
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 80
+            }
+          ]
+        },
+        "vertex_function": "alias:34f6d0877db949fcb75ea0babbcd9bf629c97efe5dad3db67593b3158e9d151d#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "SourceAlpha",
+            "destination_rgb_blend_factor": "SourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "Zero",
+            "source_rgb_blend_factor": "Zero",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:91f28da184a8b939d67f051056580497a65548c4c8f80b8860e64e8e774cc866#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:4bd905dba191ea47fdafddfaa98c10017019098b2987342a513922fe48e489cd#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:f5bc13b0829601a5cb31de66fd89079570798a38e0e19da0f5c100f077de7fef#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:744bcd6907aa9204b2764f9f303462a645d6834f138160aafe6f6c05b1da335f#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:b8c215735e50c8983c1659a19f495e29dc2c316f11b4db3a9b6d0fb1fae69e44#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "UChar4Normalized",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 40
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 44
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 56
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 68
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 12
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 80
+            }
+          ]
+        },
+        "vertex_function": "alias:9f5d19e693b4b07ac14f2f1d860593394e5f98b9cdced08d4e030afde539422d#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:63f677323b9266770ce3360a27a094b2e998d41c753fcad32582395136330930#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 12
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float",
+              "offset": 20
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 32
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 48
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 64
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 68
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 72
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 84
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 96
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 28
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 108
+            }
+          ]
+        },
+        "vertex_function": "alias:2ed1522406cdf90317f38759ae6a18a367130dbe5f800fbb16cb230b02cc18c7#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:f751c12013b249e5fee1032a7d37713eef1d656ce9f997fa3280e2f64fa43791#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:15116b6d4b35b077db0b70d7c64b0060416c6a22187d58a9948af35ad4dc858c#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "RGBA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:20b9ca6d3a59de0191b974286492f90aeb5d89b633680ff8b3002cdcf59c99fe#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:5f369ebaae8c2bd495ff37b4f2a78b881d843e6884dd43931829df96d0377dc0#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSource1Alpha",
+            "destination_rgb_blend_factor": "OneMinusSource1Alpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:9c3f317a42c7130cc85b5bea86fa5ac516673acd962422df7c52f4f677a8d81e#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "UChar4Normalized",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 40
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 44
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 56
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 68
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 12
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 80
+            }
+          ]
+        },
+        "vertex_function": "alias:cf3654205b375ce42251fe627fa1954a63cdff1b0328dc69333b05e4839b92cb#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:1ecfb7adb552bd38bcb31962b16696a0ff09369ebf5f150b39fc195b209d3300#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "UInt",
+              "offset": 0
+            },
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "UChar4Normalized",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 4
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 40
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 44
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 56
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 68
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 12
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 80
+            }
+          ]
+        },
+        "vertex_function": "alias:06d4c04c20c832315b31e4b18fe95322a1795213afcdd739ec9ec2855171e6d1#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:4bd97ef3da3b450e717cc77d11fe8fb570c005bd6fc78223ccd3a0709ccc4b8a#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:f51deb9d280845eedbe4c29a5ebfaa7349140fb3fb52b6ddca3003be6bac8374#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:caf401d15e5fd75ef011f867d646c1d2f2372c207f7871408adbebf4b59e10e9#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:6f5520d16cccd24e8680a11a23ddc99b1a9a7678c50c662b2483ce02cd86c131#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:9b72541bc388d8cf4b5b9fe0207bf0b0e5a3b0bf14a16dd7111cc1be6af048c2#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float2",
+              "offset": 32
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 40
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 44
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 8
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 48
+            }
+          ]
+        },
+        "vertex_function": "alias:a717beb60ad52a0f900f674804643387cfeb881f9af075eb0bf03e165946d718#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": false,
+            "destination_alpha_blend_factor": "Zero",
+            "destination_rgb_blend_factor": "Zero",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth16Unorm",
+        "fragment_function": "alias:84585757fe679163c0eb86df9e780a4e1b0746a9b3d801a998ec0529876d4e76#fragmentMain",
+        "raster_sample_count": 1,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Invalid",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 20
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 24
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 36
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float3",
+              "offset": 48
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 60
+            }
+          ]
+        },
+        "vertex_function": "alias:9e323fe0dc9fe6a2cff8face5760a8fc320c470f6b4f1a14b9e0dee8ccd13e71#vertexMain"
+      },
+      {
+        "alpha_to_coverage_enabled": false,
+        "alpha_to_one_enabled": false,
+        "color_attachments": [
+          {
+            "alpha_blend_operation": "Add",
+            "blending_enabled": true,
+            "destination_alpha_blend_factor": "OneMinusSourceAlpha",
+            "destination_rgb_blend_factor": "OneMinusSourceAlpha",
+            "pixel_format": "BGRA8Unorm",
+            "rgb_blend_operation": "Add",
+            "source_alpha_blend_factor": "One",
+            "source_rgb_blend_factor": "One",
+            "write_mask": "All"
+          }
+        ],
+        "depth_attachment_pixel_format": "Depth32Float_Stencil8",
+        "fragment_function": "alias:9adf551e04e5d5e4b077de86e5b1da750782f95f8d6f38bba025186e927f50e1#fragmentMain",
+        "raster_sample_count": 4,
+        "rasterization_enabled": true,
+        "stencil_attachment_pixel_format": "Depth32Float_Stencil8",
+        "vertex_descriptor": {
+          "attributes": [
+            {
+              "buffer_index": 2,
+              "format": "Float2",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 0
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float4",
+              "offset": 16
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float2",
+              "offset": 32
+            },
+            {
+              "buffer_index": 3,
+              "format": "Float",
+              "offset": 40
+            },
+            {
+              "buffer_index": 3,
+              "format": "UInt",
+              "offset": 44
+            }
+          ],
+          "layouts": [
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 0
+            },
+            {
+              "step_function": "PerVertex",
+              "step_rate": 1,
+              "stride": 8
+            },
+            {
+              "step_function": "PerInstance",
+              "step_rate": 1,
+              "stride": 48
+            }
+          ]
+        },
+        "vertex_function": "alias:e3bfcf6f3a186a63daacccd922c3cd4e2b0e9bd8b9cce16940a97ec3d06155b2#vertexMain"
       }
     ]
   }

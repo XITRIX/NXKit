@@ -93,8 +93,14 @@ function(nxkit_target_metal_shaders target catalog)
     get_target_property(expectedABI UIKitCore NXKIT_METAL_SHADER_ABI)
     get_target_property(abiHeader UIKitCore NXKIT_METAL_SHADER_ABI_HEADER)
     get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
-    execute_process(COMMAND xcrun -sdk ${sdk} --find metal
-        OUTPUT_VARIABLE metalCompiler OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND xcrun -sdk ${sdk} --find metallib
+        OUTPUT_VARIABLE metalLibraryTool OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    get_filename_component(metalToolDirectory "${metalLibraryTool}" DIRECTORY)
+    set(metalCompiler "${metalToolDirectory}/metal")
+    if(NOT EXISTS "${metalCompiler}")
+        execute_process(COMMAND xcrun -sdk ${sdk} --find metal
+            OUTPUT_VARIABLE metalCompiler OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    endif()
     file(CONFIGURE OUTPUT "${output}-configuration.txt"
         CONTENT "${sdk}\n${air}\n${libraryAir}\n${NXKIT_METAL_GPU_FAMILY}\n${expectedABI}\n${metalCompiler}\n" @ONLY)
     add_custom_command(OUTPUT "${output}/manifest.json"
@@ -118,6 +124,9 @@ function(nxkit_target_metal_shaders target catalog)
             COMMAND /bin/sh "${root}/scripts/apple/embed_metal.sh" "${output}" "${bundleDestination}"
             COMMENT "Embedding precompiled Metal shaders" VERBATIM)
     else()
+        # A rebuilt bundle must also rerun the simulator's signing step when
+        # the shader inputs change without a C++ source change.
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${output}/manifest.json")
         add_custom_target(${target}.metal-shaders DEPENDS "${output}/manifest.json"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${output}" "${resources}"
             COMMENT "Embedding precompiled Metal shaders" VERBATIM)

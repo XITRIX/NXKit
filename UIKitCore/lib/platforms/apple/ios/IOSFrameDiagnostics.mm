@@ -82,6 +82,14 @@ struct FrameLog {
         if (r.collectionSizingCalls)
             fprintf(file, "# collection-sizing,%llu,%llu,%.5f\n", (unsigned long long)r.frame,
                     (unsigned long long)r.collectionSizingCalls, r.collectionSizingMs);
+        if (r.liveBlurGroups) {
+            fprintf(file, "# live-blur,%llu,%llu,%llu\n", (unsigned long long)r.frame,
+                    (unsigned long long)r.liveBlurGroups, (unsigned long long)r.groupedLiveBlurs);
+            fprintf(file, "# live-blur-prefix,%llu,%llu,%llu\n", (unsigned long long)r.frame,
+                    (unsigned long long)r.uniformBlurPrefixes, (unsigned long long)r.rasterBlurGroups);
+        } else if (r.liveBlurRejection)
+            fprintf(file, "# live-blur-rejected,%llu,%s\n", (unsigned long long)r.frame,
+                    r.liveBlurRejection);
         // Optional fallback for wireless devices whose file service cannot
         // transfer app files. Dump after the finite Demo replay has settled,
         // outside every measured motion phase; no debugger attachment needed.
