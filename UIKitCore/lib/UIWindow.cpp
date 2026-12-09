@@ -12,10 +12,66 @@
 #include <SkiaCtx.h>
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <iterator>
 
 using namespace NXKit;
+
+namespace {
+
+NXFloat finiteInset(NXFloat value) {
+    return std::isfinite(value) ? value : 0;
+}
+
+void accumulateOverlayInsets(const std::shared_ptr<UIViewController>& controller,
+                             const std::shared_ptr<UIView>& window, const NXRect& safeBounds,
+                             UIEdgeInsets& depth, UIEdgeInsets& adjustment) {
+    if (!controller || !controller->viewIsLoaded()) return;
+    const auto view = controller->view();
+    const auto bounds = view->bounds();
+    const NXRect frame{view->convertToView(bounds.origin, window), bounds.size};
+    const auto windowBounds = window->bounds();
+    if (!std::isfinite(frame.minX()) || !std::isfinite(frame.minY())
+        || !std::isfinite(frame.maxX()) || !std::isfinite(frame.maxY())
+        || frame.width() <= 0 || frame.height() <= 0
+        || frame.maxX() <= windowBounds.minX() || frame.minX() >= windowBounds.maxX()
+        || frame.maxY() <= windowBounds.minY() || frame.minY() >= windowBounds.maxY()) return;
+
+    // Containment can outlive the displayed view (for example, an unselected
+    // tab). Only controllers in this window's visible view hierarchy count.
+    for (auto ancestor = view; ancestor != window; ancestor = ancestor->superview().lock()) {
+        if (!ancestor || ancestor->isHidden() || ancestor->alpha() < 0.01f) return;
+    }
+
+    const auto safeArea = view->safeAreaInsets();
+    const auto avoidance = controller->avoidanceInsets();
+    const UIEdgeInsets insets{
+        std::max(finiteInset(safeArea.top), finiteInset(avoidance.top)),
+        std::max(finiteInset(safeArea.left), finiteInset(avoidance.left)),
+        std::max(finiteInset(safeArea.bottom), finiteInset(avoidance.bottom)),
+        std::max(finiteInset(safeArea.right), finiteInset(avoidance.right))
+    };
+    // An inset only extends a window edge when the controller reaches that
+    // edge of the safe area. Recessed content cannot reserve the gap to it.
+    if (frame.minY() <= safeBounds.minY() && frame.maxY() > safeBounds.minY())
+        depth.top = std::max(depth.top, frame.minY() + std::clamp(insets.top, 0.0f, frame.height()) - safeBounds.minY());
+    if (frame.minX() <= safeBounds.minX() && frame.maxX() > safeBounds.minX())
+        depth.left = std::max(depth.left, frame.minX() + std::clamp(insets.left, 0.0f, frame.width()) - safeBounds.minX());
+    if (frame.maxY() >= safeBounds.maxY() && frame.minY() < safeBounds.maxY())
+        depth.bottom = std::max(depth.bottom, safeBounds.maxY() - frame.maxY() + std::clamp(insets.bottom, 0.0f, frame.height()));
+    if (frame.maxX() >= safeBounds.maxX() && frame.minX() < safeBounds.maxX())
+        depth.right = std::max(depth.right, safeBounds.maxX() - frame.maxX() + std::clamp(insets.right, 0.0f, frame.width()));
+
+    const auto extra = controller->overlayInsetsAdjustment();
+    adjustment += {finiteInset(extra.top), finiteInset(extra.left),
+                   finiteInset(extra.bottom), finiteInset(extra.right)};
+
+    for (const auto& child : controller->children())
+        accumulateOverlayInsets(child, window, safeBounds, depth, adjustment);
+}
+
+}
 
 struct UIWindow::ResponderTouchDelivery {
     struct State {
@@ -279,6 +335,28 @@ UIWindow::~UIWindow() {
 
 std::shared_ptr<UIWindow> UIWindow::window() {
     return shared_from_base<UIWindow>();
+}
+
+UIEdgeInsets UIWindow::overlayInsets() {
+    if (isHidden() || alpha() < 0.01f) return {};
+    const auto safeArea = safeAreaInsets();
+    const auto safeBounds = bounds().insetBy({-safeArea.top, -safeArea.left, -safeArea.bottom, -safeArea.right});
+    if (!std::isfinite(safeBounds.width()) || !std::isfinite(safeBounds.height())
+        || safeBounds.width() <= 0 || safeBounds.height() <= 0) return {};
+
+    UIEdgeInsets depth, adjustment;
+    const auto self = shared_from_base<UIWindow>();
+    const auto root = _rootViewController;
+    const auto presented = _presentedViewControllers;
+    accumulateOverlayInsets(root, self, safeBounds, depth, adjustment);
+    for (const auto& controller : presented)
+        accumulateOverlayInsets(controller, self, safeBounds, depth, adjustment);
+
+    const auto combined = depth + adjustment;
+    return {std::clamp(finiteInset(combined.top), 0.0f, safeBounds.height()),
+            std::clamp(finiteInset(combined.left), 0.0f, safeBounds.width()),
+            std::clamp(finiteInset(combined.bottom), 0.0f, safeBounds.height()),
+            std::clamp(finiteInset(combined.right), 0.0f, safeBounds.width())};
 }
 
 void UIWindow::setRootViewController(std::shared_ptr<UIViewController> rootViewController) {

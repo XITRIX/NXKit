@@ -27,6 +27,7 @@ public:
     void swapBuffers() override;
 
     UIEdgeInsets deviceSafeAreaInsets() override;
+    void setOverlayInsets(const UIEdgeInsets& insets) override;
     std::array<NXFloat,4> windowCornerRadii() override;
 
     NXKit::UIUserInterfaceStyle getThemeMode() override;

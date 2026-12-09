@@ -87,6 +87,17 @@ public:
     UIEdgeInsets additionalSafeAreaInsets() { return _additionalSafeAreaInsets; }
     void setAdditionalSafeAreaInsets(UIEdgeInsets additionalSafeAreaInsets);
 
+    /// Depth of chrome to avoid measured inward from this controller's view bounds.
+    /// The base implementation reports the view's top and bottom safe area.
+    [[nodiscard]] virtual UIEdgeInsets avoidanceInsets();
+    /// Signed overlay adjustments in logical points. Override to reserve space
+    /// for custom chrome independently of content layout. Contributions from
+    /// visible controllers add together. The default is zero.
+    [[nodiscard]] virtual UIEdgeInsets overlayInsetsAdjustment() { return {}; }
+    /// Requests an overlay update after a change to an avoidance hook.
+    void setAvoidanceInsetsNeedsUpdate();
+
+
     UIEdgeInsets systemMinimumLayoutMargins() { return _systemMinimumLayoutMargins; }
 
     bool viewRespectsSystemMinimumLayoutMargins() const { return _viewRespectsSystemMinimumLayoutMargins; }

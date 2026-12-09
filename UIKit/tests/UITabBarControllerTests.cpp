@@ -218,7 +218,11 @@ void controllerCases(const std::shared_ptr<Context>& ctx) {
     tabs->setMode(UITabBarControllerMode::automatic);
     expect(a->tabBarController()==tabs&&a->loads==0&&b->loads==0&&!tabs->viewIsLoaded(),
            "configuration establishes tab containment without loading views");
+    expect(tabs->avoidanceInsets()==UIEdgeInsets::zero&&!tabs->viewIsLoaded(),
+           "reading avoidance insets preserves lazy loading");
     auto window=windowFor(tabs);auto bar=tabs->tabBar();
+    expect(tabs->avoidanceInsets().bottom==83&&window->overlayInsets().bottom==49,
+           "floating tabs extend the bottom avoidance area beyond the device safe area");
     expect(tabs->selectedIndex()==0&&tabs->selectedViewController()==a&&a->loads==1&&b->loads==0,
            "the controller selects and loads only its first content view");
     expect(a->willAppear==1&&a->didAppear==1&&b->willAppear==0,
@@ -254,6 +258,8 @@ void controllerCases(const std::shared_ptr<Context>& ctx) {
         expect(bar->frame().maxY()==ctx->size.height-expected.gap
                &&a->view()->safeAreaInsets().bottom==expected.contentInset+7,
                "floating chrome and content reservations adapt without doubling the device inset");
+        expect(tabs->avoidanceInsets().bottom==expected.contentInset,
+               "the tab controller derives its avoidance inset from the live platter position");
     }
     ctx->safe.bottom=34;window->setNeedsLayout();frame();
     const auto barFrame=bar->frame();ctx->size={844,390};frame();
@@ -278,9 +284,19 @@ void controllerCases(const std::shared_ptr<Context>& ctx) {
            "replacing a removed selection uses the prior index and detaches removed content");
     c->value=42;tabs->setSelectedIndex(0);tabs->setSelectedIndex(1);
     expect(c->value==42&&c->loads==1,"switching tabs preserves controller identity and loaded content state");
+    auto navigation = new_shared<UINavigationController>(new_shared<UIViewController>());
+    tabs->setViewControllers({a,navigation});
+    tabs->setSelectedIndex(1);frame();
+    expect(window->overlayInsets().top==navigation->navigationBar()->frame().height()
+           &&window->overlayInsets().bottom==tabs->avoidanceInsets().bottom-window->safeAreaInsets().bottom,
+           "a selected navigation stack and its tab bar publish separate top and bottom insets");
+    tabs->setSelectedIndex(0);frame();
+    expect(window->overlayInsets().top==0,"a deselected navigation stack releases its overlay inset");
     tabs->setViewControllers({});frame();
     expect(!tabs->selectedIndex()&&!tabs->selectedViewController()&&bar->isHidden()&&tabs->children().empty(),
            "clearing controllers removes content, selection, containment and bar obstruction");
+    expect(tabs->avoidanceInsets().bottom==ctx->safe.bottom&&window->overlayInsets().bottom==0,
+           "empty tabs release the bottom overlay inset");
     expect(a->additionalSafeAreaInsets().bottom==7,"removal preserves application safe-area configuration");
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();
     std::weak_ptr<UITabBarController> weak=tabs;delegate->onDid=nullptr;delegate->onShould=nullptr;

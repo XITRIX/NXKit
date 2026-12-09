@@ -156,6 +156,21 @@ void UITabBarController::applySelection(const std::shared_ptr<UIViewController>&
     updateDisplayedController();
 }
 std::shared_ptr<UITabBar> UITabBarController::tabBar() { loadViewIfNeeded(); return _tabBar; }
+UIEdgeInsets UITabBarController::avoidanceInsets() {
+    auto insets = UIViewController::avoidanceInsets();
+    if (!viewIsLoaded() || !_tabBar || _tabBar->isHidden() || _tabBar->alpha() < .01f) return insets;
+    const auto root = view();
+    if (_tabBar->superview().lock() != root || !root->window()) return insets;
+
+    const auto bounds = root->bounds();
+    const auto barFrame = _tabBar->frame();
+    const auto top = std::max(barFrame.minY(), bounds.minY());
+    if (std::min(barFrame.maxY(), bounds.maxY()) > top
+        && std::min(barFrame.maxX(), bounds.maxX()) > std::max(barFrame.minX(), bounds.minX()))
+        insets.bottom = std::max(insets.bottom, bounds.maxY() - top);
+    return insets;
+}
+
 void UITabBarController::loadView() {
     auto root=new_shared<UIView>();
     _contentView=new_shared<UIView>(); root->addSubview(_contentView);

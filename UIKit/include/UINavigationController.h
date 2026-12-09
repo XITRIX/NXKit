@@ -30,6 +30,7 @@ public:
     [[nodiscard]] std::shared_ptr<UINavigationBar> navigationBar();
     [[nodiscard]] bool isNavigationBarHidden() const {return _barHidden;}
     void setNavigationBarHidden(bool hidden,bool animated=false);
+    [[nodiscard]] UIEdgeInsets avoidanceInsets() override;
     [[nodiscard]] std::shared_ptr<UINavigationControllerDelegate> delegate() const {return _delegate.lock();}
     void setDelegate(std::shared_ptr<UINavigationControllerDelegate> delegate) {_delegate=delegate;}
     void show(const std::shared_ptr<UIViewController>& controller,const std::shared_ptr<UIResponder>& sender=nullptr) override;

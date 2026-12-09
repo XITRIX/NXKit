@@ -120,6 +120,60 @@ void navigationMetadata() {
     expect(invalid&&item->leftBarButtonItems().empty(),"duplicate navigation buttons reject before mutation");
 }
 
+class OverlaySource final : public UIViewController {
+public:
+    UIEdgeInsets avoidanceInsets() override { return reserved; }
+    UIEdgeInsets overlayInsetsAdjustment() override { return adjustment; }
+
+    UIEdgeInsets reserved;
+    UIEdgeInsets adjustment;
+};
+
+void overlayInsets() {
+    const auto window = new_shared<UIWindow>();
+    const auto root = new_shared<OverlaySource>();
+    const auto child = new_shared<OverlaySource>();
+    const auto inactive = new_shared<OverlaySource>();
+    window->setFrame({0, 0, 320, 640});
+    window->setRootViewController(root);
+    window->addSubview(root->view());
+    root->view()->setFrame(window->bounds());
+    root->addChild(child);
+    root->view()->addSubview(child->view());
+    child->view()->setFrame({0, 0, 320, 320});
+    root->addChild(inactive);
+    inactive->reserved = {600, 0, 600, 0};
+
+    root->reserved = {18, 12, 26, 0};
+    child->reserved = {36, 0, 60, 0};
+    child->adjustment = {0, 0, 0, 9};
+    root->adjustment = {-4, 0, 5, 0};
+    root->setAvoidanceInsetsNeedsUpdate();
+    window->layoutIfNeeded();
+    expect(window->overlayInsets() == UIEdgeInsets{32, 12, 31, 9},
+           "edge depth takes the maximum of attached controllers and applies adjustments");
+    expect(root->view()->safeAreaInsets() == UIEdgeInsets{} && !inactive->viewIsLoaded(),
+           "overlay contributions leave safe areas independent and do not load inactive views");
+
+    child->view()->setFrame({40, 100, 240, 320});
+    child->adjustment = {};
+    expect(window->overlayInsets() == UIEdgeInsets{14, 12, 31, 0},
+           "a recessed child cannot add an automatic inset to the window edge");
+    child->view()->setFrame({0, 0, 320, 320});
+    child->view()->setHidden(true);
+    expect(window->overlayInsets().top == 14, "a hidden child clears its reservation");
+    child->view()->setHidden(false);
+    child->view()->removeFromSuperview();
+    expect(window->overlayInsets().top == 14, "detaching a view clears its reservation");
+    root->setAdditionalSafeAreaInsets({50, 0, 0, 0});
+    window->layoutIfNeeded();
+    expect(window->overlayInsets().top == 46, "controller safe area participates in overlay avoidance");
+    root->adjustment.top = std::numeric_limits<float>::quiet_NaN();
+    expect(window->overlayInsets().top == 50, "invalid adjustments cannot corrupt valid contributions");
+    window->setRootViewController(nullptr);
+    expect(window->overlayInsets() == UIEdgeInsets{}, "removing the root clears the overlay insets");
+}
+
 void genericBackdrop() {
     BackdropEffect effect(R"(
         uniform shader content;
@@ -219,6 +273,7 @@ int main() {
     neutralControl();
     tabMetadata();
     navigationMetadata();
+    overlayInsets();
     genericBackdrop();
     genericPostShaderBlur();
     if (!failures) std::cout << "Core module boundary tests passed\n";

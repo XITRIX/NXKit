@@ -152,6 +152,21 @@ std::shared_ptr<UIViewController> UINavigationController::visibleViewController(
     if(const auto presented=const_cast<UINavigationController*>(this)->presentedViewController())return presented;return _displayed?_displayed:topViewController();
 }
 std::shared_ptr<UINavigationBar> UINavigationController::navigationBar(){loadViewIfNeeded();return _bar;}
+UIEdgeInsets UINavigationController::avoidanceInsets() {
+    auto insets = UIViewController::avoidanceInsets();
+    if (!viewIsLoaded() || !_bar || _barHidden || _bar->isHidden() || _bar->alpha() < .01f) return insets;
+    const auto root = view();
+    if (_bar->superview().lock() != root || !root->window()) return insets;
+
+    const auto bounds = root->bounds();
+    const auto barFrame = _bar->frame();
+    const auto bottom = std::min(barFrame.maxY(), bounds.maxY());
+    if (bottom > std::max(barFrame.minY(), bounds.minY())
+        && std::min(barFrame.maxX(), bounds.maxX()) > std::max(barFrame.minX(), bounds.minX()))
+        insets.top = std::max(insets.top, bottom - bounds.minY());
+    return insets;
+}
+
 void UINavigationController::loadView() {
     auto root=new_shared<UIView>();root->setBackgroundColor(UIColor::systemBackground);
     _content=new_shared<UIView>();_content->setClipsToBounds(true);root->addSubview(_content);

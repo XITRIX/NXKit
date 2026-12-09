@@ -30,6 +30,9 @@ public:
     void setRootViewController(std::shared_ptr<UIViewController> controller);
     std::shared_ptr<UIViewController> rootViewController() { return _rootViewController; }
 
+    /// Space reserved for floating overlays beyond the window's safe area.
+    [[nodiscard]] UIEdgeInsets overlayInsets();
+
     void makeKeyAndVisible();
     void sendEvent(const std::shared_ptr<UIEvent>& event);
 
@@ -50,6 +53,8 @@ private:
     friend class SizeClassTestHarness;
     friend class SkiaCtx_switch;
     void updateTraitsFromPlatform();
+    bool _overlayInsetsNeedUpdate = true;
+    UIEdgeInsets _lastOverlayInsets;
 
     std::shared_ptr<UIViewController> _rootViewController;
     std::vector<std::shared_ptr<UIViewController>> _presentedViewControllers;

@@ -361,6 +361,13 @@ NXKit::UIEdgeInsets SkiaCtx_ios::deviceSafeAreaInsets() {
     return _frameGeometry ? NXKit::UIEdgeInsets{_frameGeometry->top, _frameGeometry->left, _frameGeometry->bottom, _frameGeometry->right} : NXKit::UIEdgeInsets{};
 }
 
+void SkiaCtx_ios::setOverlayInsets(const NXKit::UIEdgeInsets& insets) {
+    if (!_windowGeometry) return;
+    const auto scale = std::isfinite(_extraScaleFactor) && _extraScaleFactor > 0 ? _extraScaleFactor : 1;
+    _windowGeometry->setOverlayInsets({insets.top / scale, insets.left / scale,
+        insets.bottom / scale, insets.right / scale});
+}
+
 sk_sp<SkSurface> SkiaCtx_ios::getBackbufferSurface() {
     if (!context) {
         return nullptr;

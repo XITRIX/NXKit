@@ -1,4 +1,5 @@
 #include "IOSWindowGeometry.hpp"
+#include <UIEdgeInsets.h>
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
@@ -15,6 +16,44 @@
 @implementation NXIOSDisplayLinkTarget
 - (void)tick:(CADisplayLink*)link {
     callback(link.targetTimestamp);
+}
+@end
+
+@interface NXOverlayInsetsObserver : UIViewController {
+    UIEdgeInsets _nxOverlayInsets;
+}
+- (void)setNXOverlayInsets:(UIEdgeInsets)insets;
+@end
+
+@implementation NXOverlayInsetsObserver
+- (void)loadView {
+    UIView* probe = [[UIView alloc] initWithFrame:CGRectZero];
+    probe.userInteractionEnabled = NO;
+    probe.opaque = NO;
+    probe.backgroundColor = UIColor.clearColor;
+    self.view = probe;
+}
+- (UIEdgeInsets)_overlayInsetsAdjustment {
+    // UIKit adds this contribution to the window's overlay insets without
+    // changing the safe area of the SDL view.
+    return _nxOverlayInsets;
+}
+- (void)invalidateNXOverlayInsets {
+    const auto selector = NSSelectorFromString(@"_setAvoidanceInsetsNeedsUpdate");
+    if ([self respondsToSelector:selector]) {
+        reinterpret_cast<void(*)(id, SEL)>(objc_msgSend)(self, selector);
+    }
+}
+- (void)setNXOverlayInsets:(UIEdgeInsets)insets {
+    if (UIEdgeInsetsEqualToEdgeInsets(_nxOverlayInsets, insets)) return;
+    _nxOverlayInsets = insets;
+    [self invalidateNXOverlayInsets];
+}
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!UIEdgeInsetsEqualToEdgeInsets(_nxOverlayInsets, UIEdgeInsetsZero)) {
+        [self invalidateNXOverlayInsets];
+    }
 }
 @end
 
@@ -94,6 +133,7 @@ std::array<float, 4> timingForTransition(id<UIViewControllerTransitionCoordinato
 
 struct IOSWindowGeometry::Impl {
     __weak UIWindow* window;
+    NXOverlayInsetsObserver* overlayObserver;
     CADisplayLink* displayLink;
     id resizeObserver;
     std::shared_ptr<ResizeState> resize = std::make_shared<ResizeState>();
@@ -159,9 +199,33 @@ IOSWindowGeometry::IOSWindowGeometry(void* nativeWindow, std::function<void()> t
 }
 
 IOSWindowGeometry::~IOSWindowGeometry() {
+    if (auto observer = _impl->overlayObserver) {
+        [observer setNXOverlayInsets:UIEdgeInsetsZero];
+        [observer willMoveToParentViewController:nil];
+        [observer.view removeFromSuperview];
+        [observer removeFromParentViewController];
+    }
     [_impl->displayLink invalidate];
     if (_impl->resizeObserver)
         [NSNotificationCenter.defaultCenter removeObserver:_impl->resizeObserver];
+}
+
+void IOSWindowGeometry::setOverlayInsets(const UIEdgeInsets& insets) {
+    if (![UIViewController instancesRespondToSelector:@selector(_overlayInsetsAdjustment)]) return;
+    auto window = _impl->window;
+    auto root = window.rootViewController;
+    if (!root) return;
+    if (!_impl->overlayObserver && insets != UIEdgeInsets{}) {
+        auto observer = [[NXOverlayInsetsObserver alloc] init];
+        [root addChildViewController:observer];
+        const BOOL rootIsVisible = root.view.window == window && !window.hidden;
+        if (rootIsVisible) [observer beginAppearanceTransition:YES animated:NO];
+        [root.view addSubview:observer.view];
+        [observer didMoveToParentViewController:root];
+        if (rootIsVisible) [observer endAppearanceTransition];
+        _impl->overlayObserver = observer;
+    }
+    [_impl->overlayObserver setNXOverlayInsets:UIEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right)];
 }
 
 IOSWindowFrame IOSWindowGeometry::sample(double targetTimestamp) {

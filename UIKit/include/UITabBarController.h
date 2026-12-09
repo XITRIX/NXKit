@@ -34,6 +34,7 @@ public:
     [[nodiscard]] std::shared_ptr<UIViewController> selectedViewController() const override;
     bool setSelectedViewController(const std::shared_ptr<UIViewController>& controller) override;
     [[nodiscard]] std::shared_ptr<UITabBar> tabBar();
+    [[nodiscard]] UIEdgeInsets avoidanceInsets() override;
     [[nodiscard]] std::shared_ptr<UITabBarControllerDelegate> delegate() const { return _delegate.lock(); }
     void setDelegate(const std::shared_ptr<UITabBarControllerDelegate>& delegate) { _delegate = delegate; }
     void loadView() override;

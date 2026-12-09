@@ -46,6 +46,7 @@ public:
     virtual void setTargetFrameRate(int frameRate) { targetFrameRate = frameRate; }
 
     virtual UIEdgeInsets deviceSafeAreaInsets() { return {}; }
+    virtual void setOverlayInsets(const UIEdgeInsets&) {}
 
     /// Platform window corners in NXKit logical points: TL, TR, BL, BR.
     virtual std::array<NXFloat,4> windowCornerRadii() { return {}; }

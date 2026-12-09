@@ -1001,8 +1001,14 @@ void largeTitles(const std::shared_ptr<UIWindow>& window) {
     inherited->navigationItem()->setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::always);frame();
     expect(bar->frame().height()>54,"always overrides a previous never request");
     nav->popToRootViewController(false);frame();expect(bar->frame().height()==54,"pop restores the root's collapsed scroll state");
+    expect(nav->avoidanceInsets().top==bar->frame().maxY()&&window->overlayInsets().top==bar->frame().height(),
+           "collapsed chrome publishes its current edge insets");
     root->scroll->setContentOffset({0,-expanded},false);frame();expect(bar->frame().height()>54,"scrolling back restores the expanded title");
+    expect(nav->avoidanceInsets().top==bar->frame().maxY()&&window->overlayInsets().top==bar->frame().height(),
+           "the large title expands the window's top overlay inset");
     nav->setNavigationBarHidden(true);frame();expect(root->view()->safeAreaInsets().top==62,"hidden bar releases all accessory safe-area reservation");
+    expect(nav->avoidanceInsets().top==window->safeAreaInsets().top&&window->overlayInsets().top==0,
+           "hiding the bar releases its overlay inset");
     nav->setNavigationBarHidden(false);frame();expect(bar->frame().height()>54,"showing the bar restores its accessory");
     class LoadedPolicyScreen final:public LargeTitleScreen {
     public:
@@ -1261,11 +1267,14 @@ int main(int argc,char**argv){
     a->navigationItem()->setRightBarButtonItems({std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::add),more});b->navigationItem()->setRightBarButtonItems({more});c->navigationItem()->setRightBarButtonItem(std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::done));
     auto nav=new_shared<UINavigationController>(a);auto delegate=std::make_shared<Delegate>();nav->setDelegate(delegate);
     expect(a->navigationController()==nav&&!a->viewIsLoaded()&&!nav->viewIsLoaded(),"navigation containment precedes loading");
+    expect(nav->avoidanceInsets()==UIEdgeInsets::zero&&!nav->viewIsLoaded(),"reading avoidance insets preserves lazy loading");
     auto window=new_shared<UIWindow>();UIApplication::shared->delegate->window=window;window->setRootViewController(nav);window->makeKeyAndVisible();frame();
     auto bar=nav->navigationBar();auto& state=Internal::NavigationBarAccess::state(*bar);
     expect(bar->delegate()==nav&&bar->items().size()==1,"controller owns and synchronizes bar delegate/items");
     expect(rejects([&]{bar->setItems({});})&&rejects([&]{bar->setDelegate(nullptr);}),"managed bar mutations route through the controller");
     expect(a->view()->safeAreaInsets().top==116,"inline bar reservation matches native portrait UIKit");
+    expect(nav->avoidanceInsets().top==116&&window->overlayInsets().top==54,
+           "the inline navigation bar extends the top avoidance area beyond the device safe area");
     expect(state.right.buttons[0]->control->frame().minX()>state.right.buttons[1]->control->frame().minX(),"right bar button array is rightmost first");
     state.right.buttons[1]->control->performPrimaryAction();expect(invoked==1,"bar action invokes the latest closure");
     more->setEnabled(false);state.right.buttons[1]->control->performPrimaryAction();expect(invoked==1&&!state.right.buttons[1]->control->canBecomeFocused(),"disabled bar buttons neither activate nor focus");more->setEnabled(true);

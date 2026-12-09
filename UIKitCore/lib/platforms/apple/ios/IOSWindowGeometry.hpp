@@ -87,6 +87,8 @@ public:
                       std::function<void(const IOSWindowTransition&)> transitionTimed = {});
     ~IOSWindowGeometry();
 
+    void setOverlayInsets(const UIEdgeInsets& insets);
+
     IOSWindowFrame sample(double targetTimestamp = 0);
     bool hasTransition() const;
     void cancelTransition();

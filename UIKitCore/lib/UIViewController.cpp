@@ -653,6 +653,18 @@ void UIViewController::setAdditionalSafeAreaInsets(UIEdgeInsets additionalSafeAr
     view()->setNeedsUpdateSafeAreaInsets();
 }
 
+UIEdgeInsets UIViewController::avoidanceInsets() {
+    if (!_view) return {};
+    const auto safeArea = _view->safeAreaInsets();
+    return {safeArea.top, 0, safeArea.bottom, 0};
+}
+
+void UIViewController::setAvoidanceInsetsNeedsUpdate() {
+    if (_view) {
+        if (const auto window = _view->window()) window->_overlayInsetsNeedUpdate = true;
+    }
+}
+
 void UIViewController::setViewRespectsSystemMinimumLayoutMargins(bool viewRespectsSystemMinimumLayoutMargins) {
     if (_viewRespectsSystemMinimumLayoutMargins == viewRespectsSystemMinimumLayoutMargins) return;
     _viewRespectsSystemMinimumLayoutMargins = viewRespectsSystemMinimumLayoutMargins;

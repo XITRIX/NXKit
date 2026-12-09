@@ -2,8 +2,60 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-08** (TV focus elevation and control appearance)
-- NXKit revision **working tree after `2e08584`**
+- Last audited **2026-12-09** (overlay avoidance)
+- NXKit revision **working tree after `8f74d18`**
+
+Picture in Picture overlay avoidance (2026-12-09): **Partial**.
+`UIViewController::avoidanceInsets()`, `overlayInsetsAdjustment()`, and
+`setAvoidanceInsetsNeedsUpdate()` expose the UIKit selector stems as public C++
+hooks. `UIWindow::overlayInsets()` returns the space beyond the safe area after
+layout. It takes the largest occupied depth at each edge and adds the signed
+adjustments from visible controllers. UIKit navigation and tab containers
+contribute their live bar geometry. A custom controller can override
+`overlayInsetsAdjustment()` and invalidate when its contribution changes.
+
+Static inspection of UIKitCore from an iPhone 15 Pro Max on iOS 27.3 build
+`24C5058a` shows that `UIWindow._overlayInsets` is a computed getter. REA
+identified the arm64e image (evidence
+`ev_3b1e9a35b5b5cd9899c31fcf14c890b19dfd7d8b86076e0a9f0eb70081b47f34`).
+Hopper's disassembly of simulator build `24A5370g` independently shows the
+invalidation call to `UIWindow._noteOverlayInsetsDidChange`. The window's
+controller traversal combines safe areas and `_overlayInsetsAdjustment`.
+`UITabBarController._cumulativeOverlayInsetsIncludingChildren` incorporates
+the tab presentation's safe-area contribution. The older
+`UINavigationController._avoidanceInsets` adds its top palette to the base
+controller result. `_setAvoidanceInsetsNeedsUpdate` asks the window to
+recompute and publish `primaryWindowOverlayInsets` in the scene's client
+settings. NXKit supplies the aggregate through a contained native observer's
+`_overlayInsetsAdjustment` so UIKit performs that publication.
+In SpringBoard on the same device profile running iOS 27.2 build `24B5084k`,
+`SBWindowOverlayInsetsHostComponent` reads that setting when scene client
+settings change and forwards it to
+`SBWindowScenePIPManager.applyPictureInPictureInsets:forSource:`.
+`SBSceneLayoutWorkspaceTransaction` supplies the same setting during scene
+transitions. The PiP controller uses the resulting window margins for container
+content padding.
+
+The Core, navigation, and tab controller regressions cover custom adjustments,
+edge eligibility, nested bars, safe-area changes, visibility and removal. The
+macOS Demo builds. The iOS device Demo builds with
+`NXKIT_BUILD_METAL_SHADERS=OFF` because the default offline catalog has an
+ABI mismatch in this working tree. A native iPhone Duo simulator fixture on
+iOS 27.1 build `24A94401` confirms that the observer updates both
+`_overlayInsets` and `primaryWindowOverlayInsets` and restores the original
+overlay value when cleared or removed. On the iPhone 15 Pro Max running
+`24C5058a`, a live bottom-docked PiP moved up 125 points after the bridge
+added 125 points of bottom avoidance. Clearing the contribution restored
+the exact original position. On the same device, showing the native tab bar
+raised the published bottom inset from 34 to 83 points and moved PiP up 49
+points. Hiding the bar restored both values. Remaining device coverage
+includes top docking and advanced container and presentation styles.
+
+On upstream `8f74d18`, ReManga's iOS backend installs the overlay observer
+when the first nonzero contribution arrives and keeps its existing resize
+and display-link handling. The Core, navigation, and tab controller raster
+suites passed on this revision. The ReManga arm64 app installed and launched
+on the iPhone 15 Pro Max running `24C5058a`.
 
 `UIScrollView` rubber-bands on overflowing axes by default during both a
 drag and an inertial edge impact. The combined `bounces` switch and the
@@ -938,6 +990,7 @@ These are not silently “complete.” They must remain documented until a delib
 | Container capabilities and modules | `navigationController()`/`tabBarController()` return Core interfaces rather than Apple concrete classes so custom and Nintendo containers participate. Discovery follows actual parent containment (including compact NX reparenting), not logical membership in a tab model. `selectedIndex()` uses `std::optional<size_t>` and setters return success. The portable `UITabBarView` name has a `UITabBar` alias. Automatic tab presentation is kit-specific (UIKit bottom bar, NX sidebar/compact flow), rather than Apple platform policy. Concrete Apple APIs belong to UIKit; existing non-Apple effect hosts remain explicitly documented rendering extensions. |
 | Language/API shape | C++ setters/getters, callbacks, smart pointers, and value types replace Objective-C/Swift properties, selectors, ARC, and protocols. The portable menu hierarchy folds UIKit's leaf contract into `UIAction`, including `repeatBehavior`. Arbitrary button content providers, typed UTF-8 attributed strings and host-rendered pointer previews are documented C++ extensions. |
 | Control selectors and slider configuration | Control selectors are strings with weak responder targets; action handlers receive a value copy carrying a weak sender. The legacy optional primaryAction remains an adapter. Leading/trailing alignment is LTR until a layout-direction trait exists. Slider defaultStyle avoids C++’s reserved default keyword; track configurations are copied values. Keyboard/accessibility adjustment uses a portable 1% step. Private flex/timing, full tick visuals and OS accessibility/haptics remain incomplete; see `docs/controls/README.md`. |
+| Overlay avoidance | NXKit exposes UIKit's private selector stems as public C++ hooks. Avoidance uses controller layout bounds and the window safe area. Native scene publication uses private UIKit on iOS when the selectors are available. |
 | Geometry names | NXKit currently uses `NXPoint`, `NXSize`, `NXRect`, `NXAffineTransform`, and `NXTransform3D` rather than Core Graphics names. |
 | Layout | Yoga flex layout replaces Auto Layout constraints and anchors. |
 | Interface files | NXKit's TinyXML2 format is a custom declarative layout dialect, not an Apple nib/storyboard parser. |

@@ -17,7 +17,12 @@ void renderApplicationFrame() {
     static thread_local bool rendering = false;
     if (rendering || !UIApplication::shared || UIApplication::shared->isQuitRequested() || !SkiaCtx::_main) return;
     const auto keyWindow = UIApplication::shared->keyWindow.lock();
-    if (!keyWindow) return;
+    if (!keyWindow) {
+#if defined(PLATFORM_IOS)
+        SkiaCtx::_main->setOverlayInsets({});
+#endif
+        return;
+    }
     rendering = true;
     struct Restore { bool& value; ~Restore() { value = false; } } restore{rendering};
     Internal::RenderFrameMeasurement measurement;
@@ -41,7 +46,8 @@ void renderApplicationFrame() {
         };
         return enabled("NXKIT_CONTINUOUS_RENDERING") || enabled("NXKIT_UNCAPPED");
     }();
-    if (continuous || CALayer::layerTreeIsDirty || UIView::_viewTreeNeedsUpdate) {
+    const bool updateViewTree = continuous || CALayer::layerTreeIsDirty || UIView::_viewTreeNeedsUpdate;
+    if (updateViewTree) {
         // Clear before callbacks: a later/sibling invalidation during the walk
         // must remain scheduled for the following frame, including hidden views.
         UIView::_viewTreeNeedsUpdate = false;
@@ -53,6 +59,14 @@ void renderApplicationFrame() {
         UIView::animateIfNeeded(frameTime);
         keyWindow->displayTreeIfNeeded();
     }
+
+#if defined(PLATFORM_IOS)
+    if (updateViewTree || CALayer::layerTreeIsDirty || keyWindow->_overlayInsetsNeedUpdate) {
+        keyWindow->_overlayInsetsNeedUpdate = false;
+        keyWindow->_lastOverlayInsets = keyWindow->overlayInsets();
+    }
+    SkiaCtx::_main->setOverlayInsets(keyWindow->_lastOverlayInsets);
+#endif
 
     // Environment polling and animation delivery still run while idle. Avoid
     // acquiring a drawable or submitting GPU work when the retained tree is
