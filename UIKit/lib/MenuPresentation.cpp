@@ -1090,6 +1090,9 @@ void MenuPresentation::updateSourceAppearance(NXRect platter, const GlassPresent
     const auto size = foreground->bounds().size;
     const auto sx = size.width / platter.width();
     const auto sy = size.height / platter.height();
+    foreground->syncMorphTint(*std::static_pointer_cast<CABackdropEffectLayer>(_material->layer()),
+        ease(sample.progress), _standaloneSource
+            ? static_cast<CABackdropEffectLayer*>(_standaloneSource->layer().get()) : nullptr);
     updateGlassPresentationSource(*foreground, platter, sample, inkBlur);
 
     const auto anchor = _anchor.lock();
@@ -1110,6 +1113,7 @@ void MenuPresentation::updateSourceAppearance(NXRect platter, const GlassPresent
 void MenuPresentation::restoreSource() {
     if (!_buttonInk.expired()) std::static_pointer_cast<MenuGlassOverlayLayer>(_glassOverlay->layer())->setButtonInk(nullptr);
     if (const auto foreground = _sourceContent.lock()) {
+        foreground->clearMorphTint();
         foreground->setSurfaceTransition(std::nullopt);
         if (_standaloneSource) foreground->setBackdropOpacity(_sourceBackdropOpacity);
     }

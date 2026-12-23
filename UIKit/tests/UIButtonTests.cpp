@@ -20,6 +20,7 @@
 #include <chrono>
 #include <thread>
 #include "../lib/CABackdropEffectLayer.hpp"
+#include "../lib/MenuPresentation.hpp"
 #include "../lib/ForegroundBlurView.hpp"
 #include "RasterTestContext.hpp"
 #include <array>
@@ -70,7 +71,14 @@ class GlassMaterialTestHarness {
 public:static auto traits(bool dark) {auto traits=std::make_shared<UITraitCollection>();traits->_userInterfaceStyle=dark?UIUserInterfaceStyle::dark:UIUserInterfaceStyle::light;traits->_displayScale=3;return traits;}
 };
 class GlassInteractionTestHarness {
-public:static Internal::GlassInteraction snapshot(const std::shared_ptr<UIButton>& button){
+public:
+    static auto tint(const std::shared_ptr<UIView>& surface) {
+        const auto layer = std::static_pointer_cast<CABackdropEffectLayer>(surface->layer()->presentationOrSelf());
+        const auto material = layer->resolvedEffect({60, 44});
+        return material->uniform("nativeAccentEnabled")->front() > 0
+            ? *material->uniform("tint") : std::vector<NXFloat>{};
+    }
+    static Internal::GlassInteraction snapshot(const std::shared_ptr<UIButton>& button){
     return snapshot(button->subviews().front());
 }
 static Internal::GlassInteraction snapshot(const std::shared_ptr<UIView>& surface){
@@ -814,6 +822,68 @@ void menuValueSemantics() {
            item->menu()->selectedElements().front() != first, "navigation item owns an independent menu copy");
 }
 
+void glassTintEndpoints() {
+    ++cases;
+    UIGlassEffect red, blue;
+    red.setTintColor(UIColor(255, 0, 0));
+    blue.setTintColor(UIColor(0, 0, 255));
+    const auto source = new_shared<BackdropEffectView>(red);
+    const auto pane = new_shared<BackdropEffectView>(blue);
+    const auto a = std::static_pointer_cast<CABackdropEffectLayer>(source->layer());
+    const auto b = std::static_pointer_cast<CABackdropEffectLayer>(pane->layer());
+    const auto tint = GlassInteractionTestHarness::tint;
+    const auto end = tint(pane);
+    a->syncMorphTint(*b, .5f);
+    const auto mix = tint(source);
+    expect(mix.size() == 4 && mix == tint(pane) && std::abs(mix[0] - .5f) < .01f &&
+           std::abs(mix[2] - .5f) < .01f && mix[3] == 1, "two accent hues interpolate at full coverage");
+    a->syncMorphTint(*b, 1);
+    expect(tint(source) == end && tint(pane) == end && source->glassEffect()->tintColor() == red.tintColor(),
+           "both members reach the destination hue without overwriting the source effect");
+}
+
+void menuMorphTint(bool interrupt) {
+    using namespace std::chrono_literals;
+    ++cases;
+    TouchFixture fixture(false, false);
+    auto configuration = UIButtonConfiguration::prominentGlassButtonConfiguration();
+    configuration.setBaseBackgroundColor(UIColor(230, 60, 35));
+    fixture.button->setConfiguration(configuration);
+    fixture.button->setShowsMenuAsPrimaryAction(true);
+    fixture.button->setMenu(UIMenu::menuWithTitle("", {std::make_shared<UIAction>("Open")}));
+    fixture.window->drawAndLayoutTreeIfNeeded();
+    const auto source = fixture.button->subviews().front();
+    const auto tint = GlassInteractionTestHarness::tint;
+    const auto original = tint(source);
+    fixture.button->performPrimaryAction();
+    const auto overlay = std::dynamic_pointer_cast<Internal::MenuPresentation>(fixture.window->subviews().back());
+    if (!overlay) { expect(false, "glass menu opens"); return; }
+    const auto pane = menuMaterial(overlay);
+    const auto moving = pane ? pane->superview().lock()->subviews().front() : nullptr;
+    if (!pane) { expect(false, "glass menu exposes its pane"); return; }
+    expect(original.size() == 4 && tint(pane) == original, "the menu starts with the button tint");
+    std::this_thread::sleep_for(125ms);
+    DispatchQueueTestHarness::drain();
+    const auto mid = tint(pane);
+    expect(mid.size() == 4 && mid.back() > 0 && mid.back() < 1 && mid == tint(source) && mid == tint(moving),
+           "all glass members share one fading accent during expansion");
+    if (interrupt) {
+        overlay->close(true);
+        expect(tint(pane) == mid && tint(moving) == mid, "interrupted opening reverses from the visible tint");
+    } else {
+        waitForMenu(fixture.window);
+        expect(tint(pane).empty() && tint(moving).empty(), "both materials reach neutral menu glass");
+        overlay->close(true);
+        std::this_thread::sleep_for(125ms);
+        DispatchQueueTestHarness::drain();
+        const auto returning = tint(pane);
+        expect(returning.size() == 4 && returning.back() > 0 && returning.back() < 1 &&
+               returning == tint(moving) && returning == tint(source), "dismissal brings both accents back together");
+    }
+    waitForMenu(fixture.window);
+    expect(tint(source) == original, "dismissal restores the original material");
+}
+
 void menus() {
     ++cases;TouchFixture fixture(false,false);int primary=0,opened=0,choices=0;bool heldDuringAction=false;std::string titleDuringAction;
     fixture.button->setChangesSelectionAsPrimaryAction(true);fixture.button->setShowsMenuAsPrimaryAction(true);
@@ -1257,7 +1327,7 @@ void glassBackedControllerTransition() {
     using namespace std::chrono_literals;
     ++cases;
     TouchFixture fixture(false, false);
-    fixture.button->setConfiguration(UIButtonConfiguration::glassButtonConfiguration());
+    fixture.button->setConfiguration(UIButtonConfiguration::prominentGlassButtonConfiguration());
     const auto panel = new_shared<BackdropEffectView>(UIGlassEffect());
     panel->setFrame({105, 235, 230, 265});
     panel->layer()->setCornerRadius(28);
@@ -1280,10 +1350,16 @@ void glassBackedControllerTransition() {
                "the transition composites both temporary materials together and suppresses both original backdrops");
         if (group && group->contentView()->subviews().size() == 2) {
             const auto glass = group->contentView()->subviews();
+            const auto tint = GlassInteractionTestHarness::tint;
+            expect(tint(glass.front()) == tint(glass.back()) && tint(glass.back()).empty() == !presenting,
+                   "both zoom materials begin with the visible endpoint tint");
             const auto initialSource = glass.front()->frame();
             const auto initialPanel = glass.back()->frame();
             std::this_thread::sleep_for(125ms);
             DispatchQueueTestHarness::drain();
+            const auto blended = tint(glass.front());
+            expect(blended.size() == 4 && blended.back() > 0 && blended.back() < 1 && blended == tint(glass.back()),
+                   "both zoom materials share the intermediate tint in either direction");
             expect(presenting ? glass.front()->frame().width() < initialSource.width() &&
                                 glass.back()->frame().height() > initialPanel.height()
                               : glass.front()->frame().width() > initialSource.width() &&
@@ -1413,4 +1489,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuValueSemantics();menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

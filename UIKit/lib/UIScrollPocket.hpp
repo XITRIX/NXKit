@@ -13,5 +13,6 @@ struct ScrollPocketSnapshot {
 };
 ScrollPocketSnapshot scrollPocketSnapshot(UIViewController&,const std::shared_ptr<UIView>& host,int edge);
 std::shared_ptr<UIView> makeScrollPocketHost(const std::shared_ptr<UIViewController>&);
+void setNavigationCardMoving(const std::shared_ptr<UIView>& host, bool enabled);
 void updateScrollPocketHost(const std::shared_ptr<UIView>&);
 }

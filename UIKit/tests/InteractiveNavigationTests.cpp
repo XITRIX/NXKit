@@ -74,6 +74,49 @@ struct Fixture {
     Fixture(){nav->setViewControllers({root,target,source},false);UIApplication::shared->delegate->window=window;window->setRootViewController(nav);window->makeKeyAndVisible();window->drawAndLayoutTreeIfNeeded();events.clear();}
     ~Fixture(){settle();window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();UIApplication::shared->keyWindow.reset();}
 };
+static void livePagesDuringPop() {
+    Fixture f;
+    const auto size = f.window->bounds().size;
+    const auto addPage = [&](const auto& screen, UIColor color) {
+        auto root = screen->view();
+        root->setBackgroundColor(UIColor::white);
+        auto grid = new_shared<UICollectionView>(NXRect{{}, size}, std::make_shared<UICollectionViewFlowLayout>());
+        grid->setBackgroundColor(color);
+        root->addSubview(grid);
+        return grid;
+    };
+    auto previous = addPage(f.target, UIColor(255, 0, 0));
+    auto current = addPage(f.source, UIColor(0, 0, 255));
+    UIGestureRecognizerTestHarness input(f.window);
+    input.send(UITouchPhase::moved, {14, 300}, 50);
+    input.send(UITouchPhase::moved, {214, 300}, 250);
+    f.window->drawAndLayoutTreeIfNeeded();
+    const auto render = [&] {
+        auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(size.width*3, size.height*3));
+        surface->getCanvas()->scale(3, 3);
+        f.window->layer()->skiaRender(surface->getCanvas());
+        SkBitmap pixels;
+        pixels.allocN32Pixels(surface->width(), 1);
+        surface->readPixels(pixels, 0, surface->height()/2);
+        return std::pair{pixels.getColor(surface->width()/4, 0),
+                         pixels.getColor(3*surface->width()/4, 0)};
+    };
+    const auto before = render();
+    UIView::performWithoutAnimation([&] {
+        previous->setBackgroundColor(UIColor(0, 255, 0));
+        current->setBackgroundColor(UIColor(255, 0, 0));
+    });
+    const auto after = render();
+    expect(SkColorGetR(before.first) > 235 && SkColorGetR(before.first) < 250,
+           "the underlying page keeps the partial dimming at half progress");
+    expect(SkColorGetR(before.first) > 200 && SkColorGetB(before.second) > 200 &&
+           SkColorGetG(after.first) > 200 && SkColorGetR(after.second) > 200,
+           "both collection pages show new content while the finger stays still");
+    input.send(UITouchPhase::cancelled, {214, 300}, 500);
+    settle();
+    expect(f.nav->topViewController() == f.source && SkColorGetR(render().first) > 200,
+           "cancelling keeps the updated source visible");
+}
 void tracking(bool commit,bool cancellation=false) {
     Fixture f;f.source->onAppear=[&]{expect(f.nav->topViewController()==f.source&&f.nav->viewControllers().size()==3,"cancelled appearance callbacks observe the restored logical stack");};auto recognizer=f.nav->interactivePopGestureRecognizer();expect(recognizer&&recognizer->isEnabled()&&recognizer->view().lock()==f.nav->view(),"UIKit installs an enabled gesture on its container");
     expect(f.source->navigationController()->interactivePopGestureRecognizer()==recognizer,"shared navigation discovery exposes the same gesture");
@@ -370,7 +413,7 @@ void interruptions() {
 }
 }
 int main(){auto ctx=std::make_shared<Context>();SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
-    tracking(false);tracking(true);tracking(false,true);titleSettlement(ctx);admission();preview();independentApplicationAnimation();rootBoundary();interruptions();largeTitleTransitions();searchTracking();successiveLargeTitlePops(ctx);
+    livePagesDuringPop();tracking(false);tracking(true);tracking(false,true);titleSettlement(ctx);admission();preview();independentApplicationAnimation();rootBoundary();interruptions();largeTitleTransitions();searchTracking();successiveLargeTitlePops(ctx);
     UIApplication::shared->keyWindow.reset();UIApplication::shared->delegate->window.reset();UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Interactive navigation tests passed\n";return failures?1:0;
 }

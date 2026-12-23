@@ -41,6 +41,11 @@ public:
 
     void setGlassInteraction(const Internal::GlassInteraction& interaction);
 
+    // Resolve both visible materials from the original endpoints on each frame.
+    void syncMorphTint(CABackdropEffectLayer& pane, NXFloat progress,
+                       CABackdropEffectLayer* movingSource = nullptr);
+    void clearMorphTint();
+
     struct SurfaceTransition {
         std::optional<NXRect> materialFrame;
         NXFloat blur = 0;
@@ -101,6 +106,15 @@ private:
     std::shared_ptr<Internal::GlassInteraction> _interaction;
     std::optional<SurfaceTransition> _surfaceTransition;
     std::shared_ptr<AppearanceObservation> _appearanceObservation;
+    struct GlassTint {
+        std::optional<UIColor> color;
+        std::optional<NXFloat> opacity;
+        bool operator==(const GlassTint&) const = default;
+    };
+    GlassTint modelTint() const;
+    bool hasRenderedTint() const;
+    void setMorphTint(std::optional<GlassTint> tint);
+    std::optional<GlassTint> _morphTint;
     std::optional<UIGlassEffect> _glassMaterial;
     std::shared_ptr<UITraitCollection> _glassTraits;
 };

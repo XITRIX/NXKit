@@ -100,6 +100,7 @@ CABackdropEffectLayer::CABackdropEffectLayer(CABackdropEffectLayer* layer):
     _interaction(layer->_interaction),
     _surfaceTransition(layer->_surfaceTransition),
     _appearanceObservation(layer->_appearanceObservation),
+    _morphTint(layer->_morphTint),
     _glassMaterial(layer->_glassMaterial),
     _glassTraits(layer->_glassTraits)
 {}
@@ -314,8 +315,13 @@ std::shared_ptr<const BackdropEffect> CABackdropEffectLayer::resolvedEffect(NXSi
     if (!_glassMaterial) return _effect;
     for (const auto& material : _resolvedMaterials)
         if (material && material->size == size) return {material, &material->effect};
+    auto glass = *_glassMaterial;
+    if (_morphTint) {
+        glass.setTintColor(_morphTint->color);
+        glass.setTintOpacity(_morphTint->opacity);
+    }
     auto material = std::make_shared<const ResolvedMaterial>(ResolvedMaterial{
-        size, _glassMaterial->_backdropEffect(size, _glassTraits)});
+        size, glass._backdropEffect(size, _glassTraits)});
     _resolvedMaterials[1] = std::move(_resolvedMaterials[0]);
     _resolvedMaterials[0] = std::move(material);
     // The alias retains the immutable description's owning cache entry even
@@ -400,6 +406,63 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
     _cachedInteractionLocation = localInteraction;
     _hasCachedFilterState = true;
     return _cachedImageFilter;
+}
+
+CABackdropEffectLayer::GlassTint CABackdropEffectLayer::modelTint() const {
+    if (!_glassMaterial) return {};
+    auto color = _glassMaterial->tintColor();
+    if (color) color = color->resolvedColorWithTraitCollection(_glassTraits);
+    return {color, _glassMaterial->tintOpacity()};
+}
+
+bool CABackdropEffectLayer::hasRenderedTint() const {
+    return _morphTint ? _morphTint->color.has_value() : _glassMaterial && _glassMaterial->tintColor().has_value();
+}
+
+void CABackdropEffectLayer::setMorphTint(std::optional<GlassTint> tint) {
+    if (_morphTint == tint) return;
+    _morphTint = tint;
+    invalidateImageFilterCache();
+    if (const auto active = std::static_pointer_cast<CABackdropEffectLayer>(presentation())) {
+        active->_morphTint = tint;
+        active->invalidateImageFilterCache();
+    }
+    setNeedsDisplay();
+}
+
+void CABackdropEffectLayer::clearMorphTint() {
+    setMorphTint(std::nullopt);
+}
+
+void CABackdropEffectLayer::syncMorphTint(CABackdropEffectLayer& pane, NXFloat progress,
+                                          CABackdropEffectLayer* movingSource) {
+    const auto from = modelTint();
+    const auto to = pane.modelTint();
+    std::optional<GlassTint> tint;
+    if (from != to) {
+        const auto t = std::clamp(progress, 0.f, 1.f);
+        tint = t < 1 ? from : to;
+        if (t > 0 && t < 1) {
+            // Neutral glass fades through zero coverage of the other hue.
+            // Keep the native accent path unless an explicit opacity is in use.
+            if (from.color || to.color) {
+                auto a = from.color ? *from.color : *to.color;
+                auto b = to.color ? *to.color : a;
+                if (!from.color) a = a.withAlphaComponent(0);
+                if (!to.color) b = b.withAlphaComponent(0);
+                tint->color = a.interpolationTo(b, t);
+            }
+            if (from.opacity || to.opacity)
+                tint->opacity = std::lerp(from.opacity.value_or(1.f), to.opacity.value_or(1.f), t);
+        }
+    }
+    setMorphTint(tint);
+    pane.setMorphTint(tint);
+    if (movingSource) {
+        // The proxy was created at opening. Its button may have changed since.
+        if (!tint && movingSource->modelTint() != from) tint = from;
+        movingSource->setMorphTint(tint);
+    }
 }
 
 void CABackdropEffectLayer::setSurfaceTransition(std::optional<SurfaceTransition> transition) {

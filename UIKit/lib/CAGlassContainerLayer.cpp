@@ -532,14 +532,14 @@ void CAGlassContainerLayer::drawGroup(SkCanvas* canvas, std::vector<Item>& items
     NXFloat sharedMaterialSize = 0;
     for (const auto& item : items) {
         const auto& effect = *item.layer->_glassMaterial;
-        if (effect.style() == UIGlassEffect::Style::regular && !effect.tintColor()) {
+        if (effect.style() == UIGlassEffect::Style::regular && !item.layer->hasRenderedTint()) {
             const auto size = item.frame.size;
             sharedMaterialSize = std::max(sharedMaterialSize,std::min(size.width,size.height));
         }
     }
     for (auto& item : items) {
         const auto& effect = *item.layer->_glassMaterial;
-        if (effect.style() == UIGlassEffect::Style::regular && !effect.tintColor())
+        if (effect.style() == UIGlassEffect::Style::regular && !item.layer->hasRenderedTint())
             item.material = item.layer->resolvedEffect({sharedMaterialSize,sharedMaterialSize});
     }
     if (!_runtime || _runtimeCount != items.size()) {

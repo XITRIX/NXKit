@@ -2,8 +2,26 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-23** (collection blur rendering)
-- NXKit revision **working tree after `3fa40ac`**
+- Last audited **2026-12-23** (glass morph tint and live navigation rendering)
+- NXKit revision **working tree after `18dcaf2`**
+
+Glass morph tint (2026-12-23) **Partial**.
+Menus and glass zoom transitions share the source tint at the compact end
+and the pane tint at the expanded end. A temporary layer override follows
+the transition clock in both directions. The original effect stays available
+to the application. ButtonTests checks the shader inputs for two accent
+colors, a neutral menu, interruption and restoration. Exact native color
+timing and pixel parity remain unverified.
+
+Live navigation rendering (2026-12-23) **Partial**.
+During push, pop and interactive pop, opaque full-size roots with a direct
+collection view child redraw at 1.5 pixels per point on canvases above 2×.
+Each frame uses current sublayers. Navigation chrome and the outer card clip
+retain native resolution. Completion and cancellation end the override.
+`InteractiveNavigationTests::livePagesDuringPop` checks both pages for updates
+during a held swipe, partial dimming and the visible page after cancellation.
+Moving text may soften. ReManga device traces still show missed 120 Hz frames,
+and the existing glass extent check fails even on the baseline.
 
 Collection cell live blur (2026-12-23): **Partial**.
 The focus-lift backing layer now participates in the existing grouped blur

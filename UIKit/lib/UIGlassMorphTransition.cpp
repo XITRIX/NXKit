@@ -382,6 +382,8 @@ bool animateGlassController(const std::shared_ptr<UIView>& source, const std::sh
                 pane->layer()->setCornerRadius(sample.cornerRadius *
                     std::min(paneFrame.width() / sample.frame.width(), paneFrame.height() / sample.frame.height()));
                 pane->layer()->setOpacity(materialOpacity * sample.materialOpacity);
+                sourceLayer->syncMorphTint(*std::static_pointer_cast<CABackdropEffectLayer>(pane->layer()),
+                                           ease(sample.progress));
                 sourceLayer->setOpacity(sourceOpacity * sample.presenterOpacity);
                 updateGlassPresentationSource(*sourceLayer, live, sample, 4.f * (1 - sample.presenterContentOpacity));
                 overlayLayer->setPanel(sample, parent->bounds().origin);
@@ -392,6 +394,7 @@ bool animateGlassController(const std::shared_ptr<UIView>& source, const std::sh
                 material->clearIsolatedMaterialPair(pane->layer());
                 pane->removeFromSuperview();
                 overlay->removeFromSuperview();
+                sourceLayer->clearMorphTint();
                 sourceLayer->setSurfaceTransition(std::nullopt);
                 sourceLayer->setOpacity(sourceOpacity);
                 if (destinationLayer) destinationLayer->setBackdropOpacity(materialOpacity);
@@ -555,6 +558,8 @@ bool UIGlassMorphTransition::animate(const std::shared_ptr<UIView>& source,
             UIView::performWithoutAnimation([&] {
                 if (scrim) scrim->layer()->setOpacity(.09f * std::max(0.f,
                     std::sin(std::numbers::pi_v<NXFloat> * shape.progress)));
+                std::static_pointer_cast<CABackdropEffectLayer>(presenter->layer())->syncMorphTint(
+                    *std::static_pointer_cast<CABackdropEffectLayer>(pane->layer()), Internal::ease(shape.progress));
                 presenter->layer()->setFrame(presenterFrame);
                 presenter->layer()->setOpacity(sourceOpacity * sourceBackdropOpacity * shape.presenterOpacity);
                 pane->layer()->setFrame(paneFrame);

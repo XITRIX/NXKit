@@ -63,9 +63,15 @@ protected:
     void didChangeState() override {action(shared_from_this());}
     void reset() override {UIPanGestureRecognizer::reset();admitted=false;}
 };
+// Fade the black fill directly to avoid a full-page opacity group.
+std::optional<UIColor> dimColor(bool dimmed) {
+    return UIColor::black.withAlphaComponent(dimmed ? .1f : 0.f);
+}
+
 // Resolve the stationary host before translating it. The entire controller
 // travels as a card with the window's corners, including during a reversal.
 void beginNavigationCard(const std::shared_ptr<UIView>& host) {
+    Internal::setNavigationCardMoving(host, true);
     UIView::performWithoutAnimation([&]{
         host->setCornerConfiguration(UICornerConfiguration::corners(UICornerRadius::containerConcentric()));
         const auto fixed=[&](UIRectCorner corner){return UICornerRadius::fixed(host->effectiveRadius(corner));};
@@ -76,6 +82,7 @@ void beginNavigationCard(const std::shared_ptr<UIView>& host) {
 }
 void endNavigationCard(const std::shared_ptr<UIView>& host) {
     if (!host) return;
+    Internal::setNavigationCardMoving(host, false);
     Internal::ViewCornerAccess::clearConfiguration(*host);
     host->setClipsToBounds(false);
 }
@@ -228,7 +235,14 @@ void UINavigationController::mount(int direction,bool animated,std::vector<std::
     }
     if (oldView && oldView != nextView) oldView->setUserInteractionEnabled(false);
     std::shared_ptr<UIView> dimming;
-    if(animate) {beginNavigationCard(oldView);beginNavigationCard(nextView);dimming=new_shared<UIView>();dimming->setUserInteractionEnabled(false);dimming->setBackgroundColor(UIColor::black);dimming->setFrame(bounds);(direction<0?nextView:oldView)->addSubview(dimming);dimming->setAlpha(direction<0?0:.1f);}
+    if (animate) {
+        beginNavigationCard(oldView);
+        beginNavigationCard(nextView);
+        dimming = new_shared<UIView>(bounds);
+        dimming->setUserInteractionEnabled(false);
+        dimming->setBackgroundColor(dimColor(direction >= 0));
+        (direction < 0 ? nextView : oldView)->addSubview(dimming);
+    }
     if(animate&&previousBarFrame.height()!=_bar->frame().height()) {
         auto resize=Internal::navigationAnimation("bounds");resize->duration=Internal::navigationContentDuration;
         resize->fromValue=NXRect{{},previousBarFrame.size};resize->toValue=_bar->bounds();
@@ -276,7 +290,14 @@ void UINavigationController::mount(int direction,bool animated,std::vector<std::
     const auto to=NXAffineTransform::translationBy(direction<0?width:-width*.3f,0);
     UIView::performWithoutAnimation([&]{nextView->setTransform(NXAffineTransform::identity);oldView->setTransform(to);});
     auto group=new_shared<UIViewAnimationGroup>(UIViewAnimationOptions(preferredFramesPerSecond120),std::move(completion));
-    auto dim=Internal::navigationAnimation("opacity");dim->duration=Internal::navigationContentDuration;dim->animationGroup=group;dim->fromValue=direction<0?.1f:0.f;dim->toValue=direction<0?0.f:.1f;dim->timingFunction=new_shared<CAMediaTimingFunction>([](double fraction){return fraction>=1?1.:Internal::navigationContentProgress(fraction*Internal::navigationContentDuration);});dimming->layer()->add(dim,"opacity");dimming->layer()->animateAt(Timer());
+    auto dim=Internal::navigationAnimation("backgroundColor");
+    dim->duration=Internal::navigationContentDuration;
+    dim->animationGroup=group;
+    dim->fromValue=dimColor(direction < 0);
+    dim->toValue=dimColor(direction >= 0);
+    dim->timingFunction=new_shared<CAMediaTimingFunction>([](double fraction){return fraction>=1?1.:Internal::navigationContentProgress(fraction*Internal::navigationContentDuration);});
+    dimming->layer()->add(dim,"backgroundColor");
+    dimming->layer()->animateAt(Timer());
     for(const auto& host:{nextView,oldView}) {
         auto slide=Internal::navigationAnimation("transform");slide->duration=Internal::navigationContentDuration;slide->animationGroup=group;
         slide->fromValue=NXTransform3DMakeAffineTransform(host==nextView?from:NXAffineTransform::identity);
@@ -482,7 +503,7 @@ void UINavigationController::beginInteractivePop() {
     state.targetHost=Internal::makeScrollPocketHost(state.target);state.targetHost->setFrame(_content->bounds());_displayedHost=state.targetHost;
     _content->insertSubviewBelow(state.targetHost,state.sourceHost);state.targetHost->addSubview(state.target->view());state.target->view()->setFrame(_content->bounds());
     Internal::updateScrollPocketHost(state.targetHost);
-    state.dimming=new_shared<UIView>(_content->bounds());state.dimming->setUserInteractionEnabled(false);state.dimming->setBackgroundColor(UIColor::black);state.targetHost->addSubview(state.dimming);
+    state.dimming=new_shared<UIView>(_content->bounds());state.dimming->setUserInteractionEnabled(false);state.dimming->setBackgroundColor(dimColor(false));state.targetHost->addSubview(state.dimming);
     beginNavigationCard(state.sourceHost);beginNavigationCard(state.targetHost);
     // Loading/mounting application content can start its own animations. Take
     // the baseline afterwards so those never inherit our reversible clock.
@@ -501,14 +522,19 @@ void UINavigationController::beginInteractivePop() {
         else {resize->fromValue=NXPoint{oldBarFrame.midX(),oldBarFrame.midY()};resize->toValue=_bar->layer()->position();}
         _bar->layer()->add(resize,key);
     }
-    UIView::performWithoutAnimation([&]{state.sourceHost->setTransform(NXAffineTransform::translationBy(state.width,0));state.targetHost->setTransform(NXAffineTransform::identity);state.dimming->setAlpha(0);});
+    UIView::performWithoutAnimation([&]{state.sourceHost->setTransform(NXAffineTransform::translationBy(state.width,0));state.targetHost->setTransform(NXAffineTransform::identity);});
     const auto linear=new_shared<CAMediaTimingFunction>([](double f){return f;});
     for(const auto& host:{state.sourceHost,state.targetHost}) {
         auto slide=Internal::navigationAnimation("transform");slide->duration=interactiveSpan;slide->timingFunction=linear;
         slide->fromValue=NXTransform3DMakeAffineTransform(host==state.sourceHost?NXAffineTransform::identity:NXAffineTransform::translationBy(-state.width*.3f,0));
         slide->toValue=NXTransform3DMakeAffineTransform(host==state.sourceHost?NXAffineTransform::translationBy(state.width,0):NXAffineTransform::identity);host->layer()->add(slide,"transform");
     }
-    auto dim=Internal::navigationAnimation("opacity");dim->duration=interactiveSpan;dim->timingFunction=linear;dim->fromValue=.1f;dim->toValue=0.f;state.dimming->layer()->add(dim,"opacity");
+    auto dim=Internal::navigationAnimation("backgroundColor");
+    dim->duration=interactiveSpan;
+    dim->timingFunction=linear;
+    dim->fromValue=dimColor(true);
+    dim->toValue=dimColor(false);
+    state.dimming->layer()->add(dim,"backgroundColor");
     state.timeline->capture(view()->layer());state.timeline->seek(0);
     state.source->willMoveToParent(nullptr);if(_interactive!=transition)return;
     state.source->viewWillDisappear(true);if(_interactive!=transition)return;
