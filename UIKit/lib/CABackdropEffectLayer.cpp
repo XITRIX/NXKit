@@ -474,6 +474,15 @@ void CABackdropEffectLayer::setSurfaceTransition(std::optional<SurfaceTransition
     setNeedsDisplay();
 }
 
+SkPath CABackdropEffectLayer::glassOutline() const {
+    if (!_glassMaterial || backdropOpacity() <= 0) return {};
+    const auto frame = materialFrame();
+    if (frame.width() <= 0 || frame.height() <= 0) return {};
+    const auto path = Internal::layerCornerPath(frame.size, renderingCornerRadius(), cornerCurve());
+    return path.makeOffset(frame.minX(), frame.minY()).makeTransform(
+        NXTransform3DMakeAffineTransform(renderingTransform()).toSkM44().asM33());
+}
+
 NXRect CABackdropEffectLayer::materialFrame() const {
     return _surfaceTransition && _surfaceTransition->materialFrame
         ? *_surfaceTransition->materialFrame : NXRect{{}, bounds().size};

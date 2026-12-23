@@ -2,8 +2,16 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-23** (glass morph tint and live navigation rendering)
-- NXKit revision **working tree after `18dcaf2`**
+- Last audited **2026-12-23** (navigation glass and scroll pockets)
+- NXKit revision **working tree after `0303e67`**
+
+Navigation glass and scroll pockets (2026-12-23) **Partial**.
+The top pocket excludes visible leading and trailing navigation glass from
+its backdrop pass using the current material outline and presentation
+transforms. The separate content fade remains unchanged.
+`ScrollEdgeEffectsTests` checks stripe contrast beneath the glass, beyond
+its curved edge and after hiding or moving the item. Native pixel parity
+and transitions involving perspective transforms remain unverified.
 
 Glass morph tint (2026-12-23) **Partial**.
 Menus and glass zoom transitions share the source tint at the compact end

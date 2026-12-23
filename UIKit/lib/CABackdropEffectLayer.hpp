@@ -45,6 +45,7 @@ public:
     void syncMorphTint(CABackdropEffectLayer& pane, NXFloat progress,
                        CABackdropEffectLayer* movingSource = nullptr);
     void clearMorphTint();
+    SkPath glassOutline() const;
 
     struct SurfaceTransition {
         std::optional<NXRect> materialFrame;

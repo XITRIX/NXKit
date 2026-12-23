@@ -5,6 +5,7 @@
 #include <limits>
 #include <cstdlib>
 #include "ProgressiveBlur.hpp"
+#include "UINavigationBarInternal.hpp"
 #include "include/effects/SkGradient.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/core/SkShader.h"
@@ -17,6 +18,52 @@ namespace {
 int failures=0,checks=0;
 void expect(bool condition,const std::string& message){++checks;if(!condition){++failures;std::cerr<<"FAIL: "<<message<<'\n';}}
 Internal::ScrollPocketSnapshot edge(Scene& scene,int index){return Internal::scrollPocketSnapshot(*scene.screen,scene.screen->view()->superview().lock(),index);}
+void navigationGlassMask() {
+    Scene scene;
+    const auto item = std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::add);
+    scene.screen->navigationItem()->setRightBarButtonItems({item});
+    scene.screen->scroll->setContentOffset({120,180}, false);
+    settle(scene.window);
+    const auto host = scene.screen->view()->superview().lock();
+    const auto overlay = host->subviews().back()->layer();
+    const auto& side = Internal::NavigationBarAccess::state(*scene.navigation->navigationBar()).right;
+    expect(!side.backgrounds.empty(), "the test item has navigation glass");
+    if (side.backgrounds.empty()) return;
+    const auto glass = side.backgrounds.front();
+    const auto frame = glass->bounds();
+    const auto center = glass->convertToView({frame.midX(),frame.midY()}, host);
+    const auto corner = glass->convertToView({1,1}, host);
+    const auto scale = overlay->contentsScale();
+    const auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(
+        host->bounds().width()*scale, host->bounds().height()*scale));
+    const auto draw = [&] {
+        auto canvas = surface->getCanvas();
+        canvas->clear(SK_ColorWHITE);
+        SkPaint black;
+        for (int x=0; x<surface->width(); x+=2)
+            canvas->drawRect(SkRect::MakeXYWH(x,0,1,surface->height()), black);
+        SkAutoCanvasRestore restore(canvas,true);
+        canvas->scale(scale,scale);
+        overlay->draw(canvas);
+    };
+    const auto contrast = [&](NXKit::NXPoint point) {
+        SkBitmap pair;
+        pair.allocN32Pixels(2,1);
+        if (!surface->readPixels(pair, int(point.x*scale), int(point.y*scale))) return -1;
+        return std::abs(int(SkColorGetR(pair.getColor(0,0))) - int(SkColorGetR(pair.getColor(1,0))));
+    };
+    draw();
+    expect(contrast(center)==255, "navigation glass samples unblurred stripes");
+    expect(contrast(corner)>=0 && contrast(corner)<200, "blur remains outside the rounded glass outline");
+    glass->setHidden(true);
+    draw();
+    expect(contrast(center)<200, "hidden glass leaves no hole in the pocket");
+    glass->setHidden(false);
+    glass->setTransform(NXAffineTransform::translationBy(-frame.width()*1.5f,0));
+    draw();
+    expect(contrast(center)<200 && contrast({center.x-frame.width()*1.5f,center.y})==255,
+           "the exclusion follows the transformed glass");
+}
 void states() {
     Scene scene;const auto scroll=scene.screen->scroll;const auto safe=scroll->safeAreaInsets();
     expect(safe==UIEdgeInsets(116,32,83,32),"native fixture safe insets include bars and the screen's custom side insets");
@@ -558,7 +605,7 @@ void traits(const std::shared_ptr<Context>& context) {
 }
 int main(){
     auto context=std::make_shared<Context>();SkiaCtx::_main=context;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
-    states();noneDisablesRendering(context);liveGeometry(context);associatedContainerGeometry();selection();screenOwnership();runtimeSelectionMatchesInitialSelection();runtimeHierarchyMatchesInitialDiscovery();variableBlur();sparseContentHasNoInnerBoundaryMatte();contentCallbacksRunOncePerFrame();constantPocketMask(context);mountedMaskTracksSafeArea();strongerPocketBlur();pocketKernelNarrowsWithGradient();pocketFadeHasSoftTail(context);titleBandBlur(context);activeSearchExcludesSoftPocket();progressiveKernelProfile();kernelReferenceImages();adaptiveGlassKeepsLiveBackdropObservation();traits(context);
+    navigationGlassMask();states();noneDisablesRendering(context);liveGeometry(context);associatedContainerGeometry();selection();screenOwnership();runtimeSelectionMatchesInitialSelection();runtimeHierarchyMatchesInitialDiscovery();variableBlur();sparseContentHasNoInnerBoundaryMatte();contentCallbacksRunOncePerFrame();constantPocketMask(context);mountedMaskTracksSafeArea();strongerPocketBlur();pocketKernelNarrowsWithGradient();pocketFadeHasSoftTail(context);titleBandBlur(context);activeSearchExcludesSoftPocket();progressiveKernelProfile();kernelReferenceImages();adaptiveGlassKeepsLiveBackdropObservation();traits(context);
     UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Scroll edge effects: "<<checks<<" checks passed\n";return failures?1:0;
 }

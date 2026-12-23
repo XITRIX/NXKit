@@ -1,3 +1,4 @@
+#include "CABackdropEffectLayer.hpp"
 #include "UIScrollPocket.hpp"
 #include "include/core/SkSurface.h"
 #include <UICollectionView.h>
@@ -250,6 +251,47 @@ public:
         canvas->drawRect(SkRect::MakeWH(layer.bounds().width(),layer.bounds().height()),paint);
     }
 };
+// The bar and the scrolling page are siblings. Map both presentation
+// hierarchies into the navigation controller's coordinates during a slide.
+bool presentationMatrix(std::shared_ptr<UIView> view, const std::shared_ptr<UIView>& root, SkMatrix& matrix) {
+    matrix = SkMatrix::I();
+    while (view && view != root) {
+        const auto layer = view->layer()->presentationOrSelf();
+        if (layer->isHidden() || layer->opacity() < .001f) return false;
+        const auto bounds = layer->bounds();
+        const auto anchor = layer->anchorPoint();
+        auto local = layer->transform().toSkM44().asM33();
+        local.preTranslate(-bounds.width() * anchor.x, -bounds.height() * anchor.y);
+        local.postTranslate(layer->position().x, layer->position().y);
+        matrix.postConcat(local);
+        view = view->superview().lock();
+        if (view && view != root) {
+            const auto origin = view->layer()->presentationOrSelf()->bounds().origin;
+            matrix.postTranslate(-origin.x, -origin.y);
+        }
+    }
+    return view == root && matrix.isFinite() && !matrix.hasPerspective();
+}
+
+void excludeNavigationGlass(SkCanvas* canvas, UIViewController& controller, const std::shared_ptr<UIView>& host) {
+    const auto navigation = std::dynamic_pointer_cast<UINavigationController>(controller.parent().lock());
+    if (!navigation || !navigation->viewIsLoaded() || navigation->isNavigationBarHidden()) return;
+    const auto& bar = Internal::NavigationBarAccess::state(*navigation->navigationBar());
+    if (bar.left.backgrounds.empty() && bar.right.backgrounds.empty()) return;
+    const auto root = navigation->view();
+    SkMatrix page, inverse;
+    if (!presentationMatrix(host, root, page) || !page.invert(&inverse)) return;
+    for (const auto* side : {&bar.left, &bar.right}) {
+        for (const auto& background : side->backgrounds) {
+            SkMatrix item;
+            if (!presentationMatrix(background, root, item)) continue;
+            const auto layer = std::static_pointer_cast<CABackdropEffectLayer>(background->layer()->presentationOrSelf());
+            const auto outline = layer->glassOutline().makeTransform(SkMatrix::Concat(inverse, item));
+            if (!outline.isEmpty()) canvas->clipPath(outline, SkClipOp::kDifference, true);
+        }
+    }
+}
+
 class ScrollPocketBackdropLayer final:public CALayer {
     std::shared_ptr<ScrollPocketState> state;
 public:
@@ -264,7 +306,9 @@ public:
             const auto size=snapshot.viewport.size;
             const auto soft=isSoft(snapshot);const auto extent=snapshot.effectExtent;
             const auto rect=edgeRect(size,edge,extent);
-            canvas->save();canvas->translate(snapshot.viewport.minX(),snapshot.viewport.minY());canvas->clipRect(SkRect::MakeXYWH(rect.minX(),rect.minY(),rect.width(),rect.height()));
+            canvas->save();
+            if (edge == 0) excludeNavigationGlass(canvas, *controller, host);
+            canvas->translate(snapshot.viewport.minX(),snapshot.viewport.minY());canvas->clipRect(SkRect::MakeXYWH(rect.minX(),rect.minY(),rect.width(),rect.height()));
             canvas->scale(1/scale,1/scale);
             SkPaint paint;
             paint.setImageFilter(state->pockets[edge].blurFilter(snapshot,scale,soft));
