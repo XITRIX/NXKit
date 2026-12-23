@@ -4,6 +4,7 @@
 #include <UIKitCore.h>
 #include <UIBarMetrics.h>
 #include <BackdropEffectView.h>
+#include <UIVisualEffectView.h>
 #include <GlassContainerView.h>
 #include <LensView.h>
 #include <UIShadowProperties.h>

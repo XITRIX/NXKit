@@ -1,177 +1,476 @@
 #include <UIAlertController.h>
-#include <UICornerConfiguration.h>
+#include <UIVisualEffectView.h>
+#include <CABasicAnimation.h>
+#include <UIPress.h>
+#include <UIScrollView.h>
+#include "CABackdropEffectLayer.hpp"
+#include "LayerAnimationTimeline.hpp"
+#include "KeyboardOcclusion.hpp"
+#include "SpringLoading.hpp"
+#include <UIWindow.h>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
-using namespace NXKit;
+
+namespace NXKit {
+namespace {
+constexpr NXFloat actionInset = 16, actionGap = 8, labelInset = 30;
+constexpr NXFloat minimumActionHeight = 48;
+constexpr NXFloat panelRadius = 34;
+
+UIGlassEffect alertGlass() {
+  UIGlassEffect glass;
+  glass.setInteractive(true);
+  return glass;
+}
+
+UIColor actionFill() {
+  return UIColorThemed(UIColor(120, 120, 128, 70), UIColor(120, 120, 128, 80), "alertFill");
+}
+
+std::shared_ptr<UIScrollView> makeScroll() {
+  auto scroll = new_shared<UIScrollView>();
+  scroll->setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::never);
+  scroll->setShowsHorizontalScrollIndicator(false);
+  scroll->setScrollsToTop(false);
+  scroll->topEdgeEffect()->setHidden(true);
+  scroll->bottomEdgeEffect()->setHidden(true);
+  scroll->setClipsToBounds(true);
+  return scroll;
+}
+} // namespace
+
+// Custom presentation keeps the presenter live underneath the dimming view.
+class UIAlertController::Transition final : public UIViewControllerTransitioningDelegate {
+  class Animator final : public UIViewControllerAnimatedTransitioning {
+    bool entering;
+    std::shared_ptr<TimerAnimation> timer;
+
+  public:
+    explicit Animator(bool entering) : entering(entering) {}
+    double transitionDuration(const std::shared_ptr<UIViewControllerContextTransitioning> &context) const override {
+      return context->isAnimated() ? (entering ? .4 : .3) : 0;
+    }
+    void animateTransition(const std::shared_ptr<UIViewControllerContextTransitioning> &context) override {
+      auto alert = std::static_pointer_cast<UIAlertController>(context->viewControllerForKey(
+          entering ? UITransitionContextViewControllerKey::to : UITransitionContextViewControllerKey::from));
+      const auto duration = transitionDuration(context);
+      if (!duration) {
+        context->completeTransition(true);
+        return;
+      }
+      auto panel = alert->_panel;
+      auto layer = std::static_pointer_cast<CABackdropEffectLayer>(panel->layer());
+      if (entering) panel->setEffect(std::nullopt);
+      auto timeline = std::make_shared<Internal::LayerAnimationTimeline>(layer, duration);
+      UIView::animate(duration, 0, UIViewAnimationOptions::curveLinear, [panel, show = entering] {
+        panel->setEffect(show ? UIVisualEffectView::Effect(alertGlass()) : std::nullopt);
+      });
+      timeline->capture(layer);
+      auto dimmer = alert->_dimmer;
+      // The sampled entrance settles from above identity. The exit fades
+      // almost in place. Drive both layers from the same display-link time.
+      auto sample = [panel, layer, timeline, dimmer, show = entering](float fraction, double seconds) {
+        const auto t = NXFloat(seconds) * (show ? 25.f : 22.f);
+        const auto residual = fraction == 1 ? 0.f : (1 + t) * std::exp(-t);
+        const auto opacity = show ? 1 - residual : residual;
+        dimmer->setAlpha(opacity);
+        const auto glassTime = NXFloat(seconds) * (show ? 31.f : 22.f);
+        const auto progress = fraction == 1 ? 1.f : 1 - (1 + glassTime) * std::exp(-glassTime);
+        timeline->seek(progress);
+        panel->setTransform(NXAffineTransform::scale(1 + (show ? .16f : -.02f) * (1 - opacity)));
+        // Keep lettering sharp and fade only the content above the live backdrop.
+        layer->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{std::nullopt, 0, show ? progress : 1 - progress});
+      };
+      sample(0, 0);
+      timer = std::make_shared<TimerAnimation>(duration, sample, [context, panel, layer, timeline](bool finished) {
+        timeline->complete();
+        layer->setSurfaceTransition(std::nullopt);
+        if (!finished || context->transitionWasCancelled()) {
+          panel->setEffect(alertGlass());
+          panel->setTransform(NXAffineTransform::identity);
+        }
+        context->completeTransition(finished && !context->transitionWasCancelled());
+      });
+    }
+    void animationEnded(bool) override { timer.reset(); }
+  };
+public:
+  std::shared_ptr<UIViewControllerAnimatedTransitioning> animationControllerForPresented(
+      const std::shared_ptr<UIViewController> &, const std::shared_ptr<UIViewController> &,
+      const std::shared_ptr<UIViewController> &) override {
+    return std::make_shared<Animator>(true);
+  }
+  std::shared_ptr<UIViewControllerAnimatedTransitioning> animationControllerForDismissed(
+      const std::shared_ptr<UIViewController> &) override {
+    return std::make_shared<Animator>(false);
+  }
+};
+
+std::shared_ptr<UIAlertAction> UIAlertAction::copy() const {
+  auto result = actionWithTitle(_title, _style, _handler);
+  result->_enabled = _enabled;
+  return result;
+}
+void UIAlertAction::setEnabled(bool enabled) {
+  if (_enabled == enabled)
+    return;
+  _enabled = enabled;
+  if (auto owner = _owner.lock(); owner && owner->viewIsLoaded()) {
+    for (size_t i = 0; i < owner->_actions.size(); ++i)
+      if (owner->_actions[i].get() == this)
+        owner->updateButton(i);
+  }
+}
+
 std::shared_ptr<UIAlertController> UIAlertController::alertControllerWithTitle(
     std::string title, std::string message, UIAlertControllerStyle style) {
-  return new_shared<UIAlertController>(std::move(title), std::move(message),
-                                       style);
+  return new_shared<UIAlertController>(std::move(title), std::move(message), style);
 }
 UIAlertController::UIAlertController(std::string title, std::string message,
                                      UIAlertControllerStyle style)
-    : _message(std::move(message)) {
-  if (style != UIAlertControllerStyle::alert)
-    throw std::invalid_argument("Only alert-style presentation is implemented");
-  setTitle(title);
-  setModalPresentationStyle(UIModalPresentationStyle::overFullScreen);
+    : _transition(std::make_shared<Transition>()), _message(std::move(message)), _style(style) {
+  setTitle(std::move(title));
+  setModalPresentationStyle(UIModalPresentationStyle::custom);
+  setTransitioningDelegate(_transition);
+  auto weak = weak_from_base<UIAlertController>();
+  registerAction(UIResponderAction{
+      .identifier = "UIKit.alert.cancel", .inputIdentifier = UIResponderActionInputMenu,
+      .action = UIAction("Cancel", [weak] { if (auto alert = weak.lock()) alert->cancel(); }),
+      .matches = [](const auto &press) {
+        return press && (press->type() == UIPressType::menu ||
+               (press->key() && press->key()->keyCode() == UIKeyboardHIDUsage::keyboardEscape));
+      }});
+  registerAction(UIResponderAction{
+      .identifier = "UIKit.alert.submit",
+      .action = UIAction("Return", [weak] { if (auto alert = weak.lock()) alert->submit(); }),
+      .matches = [](const auto &press) {
+        return press && press->key() &&
+               press->key()->keyCode() == UIKeyboardHIDUsage::keyboardReturnOrEnter;
+      }});
+}
+void UIAlertController::setTitle(std::string value) {
+  UIViewController::setTitle(std::move(value));
+  updateLabels();
+}
+void UIAlertController::setMessage(std::string value) {
+  _message = std::move(value);
+  updateLabels();
 }
 void UIAlertController::addAction(std::shared_ptr<UIAlertAction> action) {
-  if (!action ||
-      std::find(_actions.begin(), _actions.end(), action) != _actions.end())
+  if (!action || !action->_owner.expired())
     throw std::invalid_argument("Alert actions must be non-null and distinct");
   if (action->style() == UIAlertActionStyle::cancel &&
-      std::any_of(_actions.begin(), _actions.end(), [](auto a) {
+      std::any_of(_actions.begin(), _actions.end(), [](const auto &a) {
         return a->style() == UIAlertActionStyle::cancel;
       }))
     throw std::invalid_argument("An alert has at most one cancel action");
-  action->_changed = [weak = weak_from_base<UIAlertController>()] {
-    if (auto self = weak.lock(); self && self->viewIsLoaded())
-      self->rebuild();
-  };
+  action->_owner = weak_from_base<UIAlertController>();
   _actions.push_back(std::move(action));
-  if (viewIsLoaded())
-    rebuild();
+  if (_rows) {
+    appendButton(_actions.size() - 1);
+    updateSpringTargets();
+  }
 }
-void UIAlertController::setPreferredAction(
-    std::shared_ptr<UIAlertAction> action) {
-  if (action &&
-      std::find(_actions.begin(), _actions.end(), action) == _actions.end())
+void UIAlertController::setSpringLoaded(bool enabled) {
+  if (_springLoaded == enabled) return;
+  _springLoaded = enabled;
+  updateSpringTargets();
+}
+void UIAlertController::updateSpringTargets() {
+  if (!_springTargets.empty())
+    for (const auto &button : _buttons) button->setHighlighted(false);
+  _springTargets.clear();
+  if (!_springLoaded || !_panel || !_panel->window()) return;
+  for (const auto &button : _buttons) {
+    auto weak = std::weak_ptr<UIButton>(button);
+    _springTargets.push_back(Internal::observeSpringLoading({
+        [weak](NXPoint point) {
+          auto button = weak.lock();
+          auto window = button ? button->window() : nullptr;
+          return window && button->isEnabled() && window->hitTest(point, nullptr) == button;
+        },
+        [weak](bool highlighted) {
+          if (auto button = weak.lock()) button->setHighlighted(highlighted);
+        },
+        [weak] {
+          if (auto button = weak.lock()) button->performPrimaryAction();
+        }}));
+  }
+}
+void UIAlertController::setPreferredAction(std::shared_ptr<UIAlertAction> action) {
+  if (action && action->_owner.lock().get() != this)
     throw std::invalid_argument("Preferred action must belong to the alert");
   _preferred = std::move(action);
-  if (viewIsLoaded())
-    rebuild();
+  for (size_t i = 0; i < _buttons.size(); ++i)
+    updateButton(i);
 }
-void UIAlertController::addTextField(
-    std::function<void(const std::shared_ptr<UITextField> &)> configure) {
+void UIAlertController::addTextFieldWithConfigurationHandler(TextFieldConfigurationHandler configure) {
+  if (_style != UIAlertControllerStyle::alert)
+    throw std::invalid_argument("Action sheets cannot contain text fields");
   auto field = new_shared<UITextField>();
-  field->setFont(UIFont::systemFontOfSize(13));
-  field->setBackgroundColor(UIColor::tertiarySystemFill);
+  field->setFont(UIFont::systemFontOfSize(17));
   if (configure)
     configure(field);
   _textFields.push_back(field);
-  if (_panel) {
-    field->_inputAvoidanceView = _panel;
-    _panel->addSubview(field);
-    view()->setNeedsLayout();
+  if (_header)
+    attachField(_textFields.size() - 1);
+}
+void UIAlertController::attachField(size_t i) {
+  auto field = _textFields[i];
+  if (!_keyboardObserver) field->_inputAvoidanceView = _panel;
+  field->addAction(UIAction("", [weak = weak_from_base<UIAlertController>()] {
+    if (auto self = weak.lock()) self->view()->setNeedsLayout();
+  }), UIControlEvent::editingDidBegin);
+  field->addAction(UIAction("", [weak = weak_from_base<UIAlertController>(), i] {
+    if (auto self = weak.lock()) {
+      if (i + 1 < self->_textFields.size())
+        self->_textFields[i + 1]->becomeFirstResponder();
+      else
+        self->submit();
+    }
+  }), UIControlEvent::editingDidEndOnExit);
+  if (!_fieldGroup) {
+    _fieldGroup = new_shared<UIView>();
+    _fieldGroup->setBackgroundColor(actionFill());
+    _fieldGroup->layer()->setCornerRadius(minimumActionHeight / 2);
+    _header->addSubview(_fieldGroup);
+  } else {
+    auto divider = new_shared<UIView>();
+    divider->setBackgroundColor(UIColor::separator);
+    _fieldGroup->addSubview(divider);
+    _separators.push_back(divider);
   }
+  _fieldGroup->addSubview(field);
+  view()->setNeedsLayout();
 }
 void UIAlertController::viewDidLoad() {
   UIViewController::viewDidLoad();
-  view()->setBackgroundColor(UIColor::black.withAlphaComponent(.4));
-  _panel = new_shared<UIView>();
-  _panel->setBackgroundColor(UIColor::secondarySystemBackground);
-  _panel->setCornerConfiguration(
-      UICornerConfiguration::corners(UICornerRadius::fixed(14)));
-  _panel->setClipsToBounds(true);
+  view()->setBackgroundColor(UIColor::clear);
+  auto dimmer = new_shared<UIControl>();
+  dimmer->setBackgroundColor(UIColor::black.withAlphaComponent(.2f));
+  if (_style == UIAlertControllerStyle::actionSheet)
+    dimmer->addAction(UIAction("", [weak = weak_from_base<UIAlertController>()] {
+      if (auto self = weak.lock()) self->cancel();
+    }), UIControlEvent::touchUpInside);
+  _dimmer = dimmer;
+  view()->addSubview(_dimmer);
+  _panel = new_shared<UIVisualEffectView>(alertGlass());
   view()->addSubview(_panel);
+  _header = makeScroll();
+  _rows = makeScroll();
+  _panel->contentView()->addSubview(_header);
+  _panel->contentView()->addSubview(_rows);
   _titleLabel = new_shared<UILabel>();
-  _titleLabel->setFont(UIFont::systemFontOfSize(17, UIFontWeightSemibold));
-  _titleLabel->setTextAlignment(NSTextAlignment::center);
-  _titleLabel->setNumberOfLines(0);
-  _titleLabel->setText(title());
   _messageLabel = new_shared<UILabel>();
-  _messageLabel->setFont(UIFont::systemFontOfSize(13));
-  _messageLabel->setTextAlignment(NSTextAlignment::center);
-  _messageLabel->setNumberOfLines(0);
+  for (auto label : {_titleLabel, _messageLabel}) {
+    label->setNumberOfLines(0);
+    label->setLineBreakMode(NSLineBreakMode::byWordWrapping);
+    _header->addSubview(label);
+  }
+  updateLabels();
+  for (size_t i = 0; i < _textFields.size(); ++i)
+    attachField(i);
+  for (size_t i = 0; i < _actions.size(); ++i)
+    appendButton(i);
+}
+void UIAlertController::updateLabels() {
+  if (!_titleLabel) return;
+  const bool pair = !title().empty() && !_message.empty();
+  _titleLabel->setText(title());
+  _titleLabel->setFont(UIFont::systemFontOfSize(17, pair ? UIFontWeightSemibold : UIFontWeightRegular));
   _messageLabel->setText(_message);
-  _panel->addSubview(_titleLabel);
-  _panel->addSubview(_messageLabel);
-  for (const auto &field : _textFields) {
-    field->_inputAvoidanceView = _panel;
-    _panel->addSubview(field);
-  }
-  rebuild();
+  _messageLabel->setFont(UIFont::systemFontOfSize(pair ? 15 : 17));
+  _messageLabel->setTextColor(pair ? UIColor::secondaryLabel : UIColor::label);
+  for (auto label : {_titleLabel, _messageLabel})
+    label->setTextAlignment(pair ? NSTextAlignment::left : NSTextAlignment::center);
+  view()->setNeedsLayout();
 }
-void UIAlertController::viewDidAppear(bool animated) {
-  UIViewController::viewDidAppear(animated);
-  if (!_textFields.empty())
-    _textFields.front()->becomeFirstResponder();
+void UIAlertController::appendButton(size_t i) {
+  auto button = UIButton::buttonWithConfiguration(
+      UIButtonConfiguration::filledButtonConfiguration(),
+      UIAction("", [weak = weak_from_base<UIAlertController>(), i] {
+        if (auto self = weak.lock()) self->select(i);
+      }));
+  _buttons.push_back(button);
+  _rows->addSubview(button);
+  updateButton(i);
 }
-void UIAlertController::viewWillDisappear(bool animated) {
-  for (const auto &field : _textFields)
-    field->resignFirstResponder();
-  UIViewController::viewWillDisappear(animated);
-}
-void UIAlertController::rebuild() {
-  for (auto button : _buttons)
-    button->removeFromSuperview();
-  _buttons.clear();
-  for (size_t i = 0; i < _actions.size(); ++i) {
-    auto action = _actions[i];
-    auto c = UIButtonConfiguration::plainButtonConfiguration();
-    c.setTitle(action->title());
-    c.setBaseForegroundColor(action->style() == UIAlertActionStyle::destructive
-                                 ? UIColor::systemRed
-                                 : UIColor::tint);
-    const bool preferred =
-        action == _preferred || action->style() == UIAlertActionStyle::cancel;
-    c.setTitleTextAttributesTransformer([preferred](auto a) {
-      a.fontSize = 17;
-      a.fontWeight = preferred ? 600 : 400;
-      return a;
-    });
-    auto button = UIButton::buttonWithConfiguration(
-        c, UIAction("", [weak = weak_from_base<UIAlertController>(), i] {
-          if (auto self = weak.lock())
-            self->select(i);
-        }));
-    button->setEnabled(action->isEnabled());
-    _panel->addSubview(button);
-    _buttons.push_back(button);
-  }
+void UIAlertController::updateButton(size_t i) {
+  auto action = _actions[i];
+  const bool preferred = action == _preferred;
+  const bool tinted = preferred && action->style() == UIAlertActionStyle::defaultStyle;
+  auto c = UIButtonConfiguration::filledButtonConfiguration();
+  c.setTitle(action->title());
+  c.setCornerStyle(UIButtonConfigurationCornerStyle::capsule);
+  c.setTitleLineBreakMode(NSLineBreakMode::byWordWrapping);
+  c.setTitleAlignment(UIButtonConfigurationTitleAlignment::center);
+  c.setContentInsets({8, 16, 8, 16});
+  c.setBaseBackgroundColor(tinted ? UIColor::tint : actionFill());
+  c.setBaseForegroundColor(tinted ? UIColor::white :
+      action->style() == UIAlertActionStyle::destructive ? UIColor::systemRed : UIColor::label);
+  if (!action->isEnabled())
+    c.background().setBackgroundColor(actionFill());
+  c.setTitleTextAttributesTransformer([preferred, enabled = action->isEnabled()](auto attributes) {
+    if (!enabled) attributes.foregroundColor = UIColor::secondaryLabel;
+    attributes.fontSize = 17;
+    attributes.fontWeight = preferred ? UIFontWeightSemibold : UIFontWeightMedium;
+    return attributes;
+  });
+  _buttons[i]->setConfiguration(c);
+  _buttons[i]->setEnabled(action->isEnabled());
   view()->setNeedsLayout();
 }
 void UIAlertController::viewDidLayoutSubviews() {
   UIViewController::viewDidLayoutSubviews();
   const auto b = view()->bounds();
   const auto safe = view()->safeAreaInsets();
-  auto measure = new_shared<UILabel>();
-  measure->setFont(UIFont::systemFontOfSize(17));
-  measure->setText("abcdefghijklmnopqrstuvwxyz");
-  const auto preferred = measure->sizeThatFits({10000, 1000}).width / 26 * 34;
-  const auto width = std::min(
-      std::max(0.f, b.width() - safe.left - safe.right) * .85f, preferred);
-  const auto inside = std::max(0.f, width - 32);
-  const auto titleSize = _titleLabel->sizeThatFits({inside, 10000}),
-             messageSize = _messageLabel->sizeThatFits({inside, 10000});
-  const auto labelHeight =
-      32 + titleSize.height + (_message.empty() ? 0 : 8 + messageSize.height);
-  constexpr NXFloat fieldHeight = 32, fieldSpacing = 1;
-  const auto textHeight = labelHeight + _textFields.size() * (fieldHeight + fieldSpacing);
-  const bool horizontal = _actions.size() == 2;
-  NXFloat actionHeight = 44;
-  for (auto button : _buttons)
-    actionHeight = std::max(
-        actionHeight,
-        button->sizeThatFits({horizontal ? width / 2 : width, 10000}).height);
-  const auto total =
-      textHeight + actionHeight * (horizontal ? 1 : _actions.size());
-  _panel->setFrame(
-      {b.minX() + safe.left + (b.width() - safe.left - safe.right - width) / 2,
-       b.minY() + safe.top + (b.height() - safe.top - safe.bottom - total) / 2,
-       width, total});
-  _titleLabel->setFrame({16, 16, inside, titleSize.height});
-  _messageLabel->setFrame(
-      {16, 24 + titleSize.height, inside, messageSize.height});
-  for (size_t i = 0; i < _textFields.size(); ++i)
-    _textFields[i]->setFrame({16, labelHeight - 8 + i * (fieldHeight + fieldSpacing),
-                             inside, fieldHeight});
-  for (size_t i = 0; i < _buttons.size(); ++i)
-    _buttons[i]->setFrame(
-        {horizontal ? NXFloat(i) * width / 2 : 0,
-         textHeight + (horizontal ? 0 : NXFloat(i) * actionHeight),
-         horizontal ? width / 2 : width, actionHeight});
+  _dimmer->setFrame(b);
+  const auto availableWidth = std::max(0.f, b.width() - safe.left - safe.right);
+  const auto availableHeight = std::max(0.f, b.height() - safe.top - std::max(safe.bottom, _keyboardOverlap));
+  const auto width = std::min(320.f, std::max(0.f, availableWidth - 2 * actionInset));
+  const auto textWidth = std::max(0.f, width - 2 * labelInset);
+  const auto rowWidth = std::max(0.f, width - 2 * actionInset);
+  const bool pair = !title().empty() && !_message.empty();
+  NXFloat headerHeight = 0;
+  auto layoutLabel = [&](const std::shared_ptr<UILabel> &label, bool visible) {
+    label->setHidden(!visible);
+    if (!visible) return;
+    const auto height = std::max(label->fontSize() * 1.2f,
+                                 label->sizeThatFits({textWidth, 100000}).height);
+    headerHeight += headerHeight ? 7.333333f : 22.f;
+    label->setFrame({labelInset, headerHeight, textWidth, height});
+    headerHeight += height;
+  };
+  layoutLabel(_titleLabel, !title().empty());
+  layoutLabel(_messageLabel, !_message.empty());
+  if (headerHeight)
+    headerHeight = std::round(headerHeight + (pair ? 4.333333f : 4.f));
+  if (_fieldGroup) {
+    const auto groupHeight = minimumActionHeight * _textFields.size();
+    headerHeight += headerHeight ? 12 : actionInset;
+    _fieldGroup->setFrame({labelInset / 2, headerHeight,
+                           std::max(0.f, width - labelInset), groupHeight});
+    for (size_t i = 0; i < _textFields.size(); ++i) {
+      auto y = minimumActionHeight * i;
+      _textFields[i]->setFrame({labelInset / 2, y + 7, textWidth, minimumActionHeight - 13});
+      if (i)
+        _separators[i - 1]->setFrame({labelInset / 2, y, textWidth, 1 / std::max(1.f, view()->traitCollection()->displayScale())});
+    }
+    headerHeight += groupHeight + 4;
+  }
+
+  const auto half = std::max(0.f, (rowWidth - actionGap) / 2);
+  const bool horizontal = _buttons.size() == 2 &&
+      std::all_of(_buttons.begin(), _buttons.end(), [half](const auto &button) {
+        return button->sizeThatFits({100000, 100000}).width <= half;
+      });
+
+  // Preserve public insertion order. Cancel leads a pair and trails a stack.
+  std::vector<size_t> order;
+  for (size_t i = 0; i < _actions.size(); ++i)
+    if (_actions[i]->style() != UIAlertActionStyle::cancel)
+      order.push_back(i);
+  for (size_t i = 0; i < _actions.size(); ++i)
+    if (_actions[i]->style() == UIAlertActionStyle::cancel)
+      order.insert(horizontal ? order.begin() : order.end(), i);
+  NXFloat rowHeight = actionInset;
+  for (size_t position = 0; position < order.size(); ++position) {
+    auto button = _buttons[order[position]];
+    const auto w = horizontal ? half : rowWidth;
+    const auto h = std::max(minimumActionHeight, button->sizeThatFits({w, 100000}).height);
+    const auto x = actionInset + (horizontal ? position * (half + actionGap) : 0);
+    button->setFrame({x, horizontal ? actionInset : rowHeight, w, h});
+    if (horizontal)
+      rowHeight = std::max(rowHeight, actionInset + h);
+    else
+      rowHeight += h + actionGap;
+  }
+  if (!_buttons.empty())
+    rowHeight += actionInset - (horizontal ? 0 : actionGap);
+  const auto height = std::min(headerHeight + rowHeight,
+                               std::max(0.f, availableHeight - 2 * actionInset));
+  const auto headerViewport = std::clamp(std::max(height - rowHeight,
+      std::min(height / 2, height - minimumActionHeight - actionInset)), 0.f, headerHeight);
+  _panel->setBounds({0, 0, width, height});
+  _panel->setCenter({b.minX() + safe.left + availableWidth / 2,
+                     b.minY() + safe.top + availableHeight / 2});
+  _panel->layer()->setCornerRadius(std::min({panelRadius, width / 2, height / 2}));
+  _header->setFrame({0, 0, width, headerViewport});
+  _header->setContentSize({width, headerHeight});
+  if (_fieldGroup && headerHeight > headerViewport) {
+    // Keep the active row reachable even with a long message or a short viewport.
+    for (const auto &field : _textFields) {
+      if (!field->isEditing()) continue;
+      const auto top = _fieldGroup->frame().minY() + field->frame().minY();
+      const auto bottom = top + field->frame().height();
+      const auto offset = _header->contentOffset().y;
+      if (top < offset || bottom > offset + headerViewport)
+        _header->setContentOffset({0, std::max(0.f, std::min(top, bottom - headerViewport))}, false);
+    }
+  }
+  _rows->setFrame({0, headerViewport, width, height - headerViewport});
+  _rows->setContentSize({width, rowHeight});
+}
+void UIAlertController::viewWillAppear(bool animated) {
+  UIViewController::viewWillAppear(animated);
+  _selecting = false;
+  _panel->setEffect(alertGlass());
+  _panel->setTransform(NXAffineTransform::identity);
+  _dimmer->setAlpha(1);
+}
+void UIAlertController::viewDidAppear(bool animated) {
+  UIViewController::viewDidAppear(animated);
+  updateSpringTargets();
+  if (_textFields.empty()) return;
+  _keyboardObserver = Internal::observeKeyboard(
+      [weak = weak_from_base<UIAlertController>()](NXFloat overlap, double duration) {
+        auto self = weak.lock();
+        if (!self || self->_keyboardOverlap == overlap) return;
+        self->_keyboardOverlap = overlap;
+        UIView::animate(duration, 0, UIViewAnimationOptions::beginFromCurrentState, [self] {
+          self->view()->setNeedsLayout();
+          self->view()->layoutIfNeeded();
+        });
+      });
+  // SDL's fallback pans the whole window. Use it only when the platform
+  // cannot report the actual keyboard frame to the alert.
+  for (auto &field : _textFields)
+    field->_inputAvoidanceView = _keyboardObserver ? nullptr : _panel;
+  _textFields.front()->becomeFirstResponder();
+}
+void UIAlertController::viewWillDisappear(bool animated) {
+  _springTargets.clear();
+  _keyboardObserver.reset();
+  _keyboardOverlap = 0;
+  view()->setNeedsLayout();
+  for (auto &field : _textFields)
+    field->resignFirstResponder();
+  UIViewController::viewWillDisappear(animated);
+}
+void UIAlertController::cancel() {
+  for (size_t i = 0; i < _actions.size(); ++i)
+    if (_actions[i]->style() == UIAlertActionStyle::cancel)
+      return select(i);
+  if (_style == UIAlertControllerStyle::actionSheet && !_selecting)
+    dismiss(true);
+}
+void UIAlertController::submit() {
+  for (size_t i = 0; i < _actions.size(); ++i)
+    if (_actions[i] == _preferred || (!_preferred && _actions.size() == 1 &&
+                                     _actions[i]->style() == UIAlertActionStyle::defaultStyle))
+      return select(i);
 }
 void UIAlertController::select(size_t index) {
-  if (index >= _actions.size() || !_actions[index]->isEnabled() ||
-      !isActionDispatchAllowed())
+  if (_selecting || isBeingPresented() || isBeingDismissed() ||
+      index >= _actions.size() || !_actions[index]->isEnabled() ||
+      !isActionDispatchAllowed() || !presentingViewController())
     return;
+  _selecting = true;
   auto action = _actions[index];
-  for (auto button : _buttons)
-    button->setEnabled(false);
   dismiss(true, [action] {
     if (action->_handler)
       action->_handler(action);
   });
 }
+} // namespace NXKit

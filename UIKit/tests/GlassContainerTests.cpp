@@ -1,4 +1,5 @@
 #include <UIGlassEffect.h>
+#include <UIVisualEffectView.h>
 #include <GlassContainerView.h>
 #include <BackdropEffectView.h>
 #include <CABasicAnimation.h>
@@ -64,6 +65,81 @@ void save(const SkBitmap& pixels, const std::string& path) {
     for (int y = 0; y < pixels.height(); ++y) for (int x = 0; x < pixels.width(); ++x) {
         const auto c = pixels.getColor(x,y); const unsigned char rgb[] = {static_cast<unsigned char>(SkColorGetR(c)), static_cast<unsigned char>(SkColorGetG(c)), static_cast<unsigned char>(SkColorGetB(c))};
         file.write(reinterpret_cast<const char*>(rgb), 3);
+    }
+}
+void testSemanticInk() {
+    for (bool dark : {false, true}) {
+        auto root = new_shared<TraitRoot>(dark);
+        auto glass = new_shared<UIVisualEffectView>(UIGlassEffect());
+        glass->setFrame({0, 0, 320, 180});
+        root->addSubview(glass);
+        auto fill = new_shared<UIView>(NXRect(20, 20, 280, 100));
+        fill->setBackgroundColor(dark ? UIColor(60,60,60) : UIColor(201,201,205));
+        glass->contentView()->addSubview(fill);
+        auto patch = [&](int x, UIColor color) {
+            auto view = new_shared<UIView>(NXRect(x, 20, 40, 40));
+            view->setBackgroundColor(color);
+            fill->addSubview(view);
+        };
+        patch(20, UIColor::systemRed);
+        patch(90, dark ? UIColor(255,66,69) : UIColor(255,56,60));
+        patch(160, UIColor::secondaryLabel);
+        root->layoutIfNeeded();
+        auto pixels = render(root);
+        auto semantic = pixels.getColor(120,120);
+        auto literal = pixels.getColor(260,120);
+        expect(std::abs(int(SkColorGetG(semantic)) - (dark ? 104 : 40)) <= 3,
+               "semantic red uses the button fill below it");
+        expect(SkColorGetG(literal) == (dark ? 66 : 56), "resolved RGB copy bypasses glass vibrancy");
+        expect(std::abs(red(pixels,200,60) - (dark ? 137 : 99)) <= 2, "secondary label uses channel offset");
+        // A translucent action fill and a bare message both need the glass
+        // destination even on the last frame before the fade group disappears.
+        fill->setBackgroundColor(UIColor(120,120,128,80));
+        auto message = new_shared<UIView>(NXRect(80,125,120,30));
+        message->setBackgroundColor(UIColor::secondaryLabel);
+        glass->contentView()->addSubview(message);
+        auto layer = std::static_pointer_cast<CABackdropEffectLayer>(glass->layer());
+        const auto settled = render(root);
+        layer->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{.opacity = 0});
+        const auto empty = render(root);
+        for (float opacity : {0.5f, 0.999f, 0.25f}) {
+            layer->setSurfaceTransition(CABackdropEffectLayer::SurfaceTransition{.opacity = opacity});
+            const auto frame = render(root);
+            for (auto [x,y] : {std::pair{120,120}, std::pair{240,280}}) {
+                const float start = SkColorGetG(empty.getColor(x,y));
+                const float end = SkColorGetG(settled.getColor(x,y));
+                expect(std::abs(SkColorGetG(frame.getColor(x,y)) - std::lerp(start,end,opacity)) <= 2,
+                       "glass ink blends before group opacity during entry and exit");
+            }
+        }
+        layer->setSurfaceTransition(std::nullopt);
+        glass->setEffect(std::nullopt);
+        expect(render(root).getColor(120,120) == literal, "removing glass restores ordinary semantic colors");
+    }
+}
+void testMaterialization() {
+    auto plate = UIVisualEffectView::initWithEffect(std::nullopt);
+    plate->setFrame({0, 0, 320, 180});
+    plate->layer()->setShadowOpacity(0);
+    auto marker = new_shared<UIView>(NXRect(30, 30, 20, 20));
+    marker->setBackgroundColor(UIColor::white);
+    plate->contentView()->addSubview(marker);
+    plate->layoutIfNeeded();
+    auto layer = std::static_pointer_cast<CABackdropEffectLayer>(plate->layer());
+    for (bool show : {true, false}) {
+        auto before = render(plate);
+        UIView::animate(1, 0, UIViewAnimationOptions::curveLinear, [plate, show] {
+            plate->setEffect(show ? UIVisualEffectView::Effect(opaque()) : std::nullopt);
+        });
+        expect(plate->effect().has_value() == show, "effect model changes immediately");
+        layer->animateAt(Timer(500));
+        auto during = render(plate);
+        layer->animateAt(Timer(1100));
+        auto after = render(plate);
+        expect(red(show ? before : after, 160, 90) == 0 && red(show ? after : before, 160, 90) > 240 &&
+               red(during, 160, 90) > 90 && red(during, 160, 90) < 170, "glass interpolates in both directions");
+        expect(red(before, 40, 40) == 255 && red(during, 40, 40) == 255 && red(after, 40, 40) == 255,
+               "effect-only animation leaves content visible");
     }
 }
 void testDisconnectedFilterRegions() {
@@ -843,6 +919,8 @@ void reference(const std::string& output, float offset, float factor, bool dark)
 }
 }
 int main(int argc,char** argv) {
+    testSemanticInk();
+    testMaterialization();
     testDisconnectedFilterRegions();
     if (argc < 3) {
         testForegroundRefraction();

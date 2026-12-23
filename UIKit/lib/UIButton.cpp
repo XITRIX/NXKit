@@ -311,7 +311,12 @@ void UIButton::applyConfiguration(){
     if(s.stroke->superview().lock()!=s.surface)s.surface->addSubview(s.stroke);
     s.stroke->layer()->setBorderWidth(bg.strokeWidth());s.stroke->layer()->setBorderColor(bg.resolvedStrokeColorForTintColor(tintColor()));
     if(s.focusRing->superview().lock()!=s.surface)s.surface->addSubview(s.focusRing);
-    const auto color=c.resolvedForegroundColor().value_or(tintColor());
+    auto color=c.resolvedForegroundColor().value_or(tintColor());
+    // Retain the semantic ink when state resolution did not modify it.
+    const auto authored=c.baseForegroundColor().value_or(tintColor());
+    if (isEnabled() && !isHighlighted() &&
+        authored.resolvedColorWithTraitCollection(traitCollection()) == color)
+        color=authored;
     auto text=[&](const std::shared_ptr<UILabel>& label,const std::optional<std::string>& string,const std::optional<NSAttributedString>& attributed,const UIConfigurationTextAttributesTransformer& transformer,NXFloat fontSize,NXFloat weight,NSLineBreakMode mode){
         UITextAttributes defaults;defaults.fontSize=fontSize;defaults.fontWeight=weight;defaults.foregroundColor=color;
         UITextAttributes first=defaults;

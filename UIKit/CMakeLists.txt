@@ -48,6 +48,7 @@ add_library(XITRIXUIKit
         include/UIGlassMorphTransition.h
         include/UIGlassContainerEffect.h
         include/BackdropEffectView.h
+        include/UIVisualEffectView.h
         include/GlassContainerView.h
         include/LensView.h
         include/UIShadowProperties.h

@@ -39,6 +39,8 @@ public:
             &&!_effect->backdropPyramid()&&_effect->backdropInputs().empty()&&_effect->outputOutset()==0;
     }
 
+    void setMaterialization(NXFloat amount);
+    NXFloat materialization() const { return _materialization; }
     void setGlassInteraction(const Internal::GlassInteraction& interaction);
 
     // Resolve both visible materials from the original endpoints on each frame.
@@ -116,6 +118,7 @@ private:
     bool hasRenderedTint() const;
     void setMorphTint(std::optional<GlassTint> tint);
     std::optional<GlassTint> _morphTint;
+    NXFloat _materialization = 1;
     std::optional<UIGlassEffect> _glassMaterial;
     std::shared_ptr<UITraitCollection> _glassTraits;
 };

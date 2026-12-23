@@ -101,6 +101,7 @@ CABackdropEffectLayer::CABackdropEffectLayer(CABackdropEffectLayer* layer):
     _surfaceTransition(layer->_surfaceTransition),
     _appearanceObservation(layer->_appearanceObservation),
     _morphTint(layer->_morphTint),
+    _materialization(layer->_materialization),
     _glassMaterial(layer->_glassMaterial),
     _glassTraits(layer->_glassTraits)
 {}
@@ -111,13 +112,29 @@ void CABackdropEffectLayer::setBackdropOpacity(NXFloat opacity) {
     _backdropOpacity = opacity;
 }
 
+void CABackdropEffectLayer::setMaterialization(NXFloat amount) {
+    if (_materialization == amount) return;
+    onWillSet("glassMaterialization");
+    _materialization = amount;
+    setNeedsDisplay();
+}
+
 std::optional<AnimatableProperty> CABackdropEffectLayer::value(std::string keyPath) {
+    if (keyPath == "glassMaterialization") return _materialization;
     if (keyPath == "backdropOpacity") return _backdropOpacity;
     return CALayer::value(std::move(keyPath));
 }
 
 void CABackdropEffectLayer::update(std::shared_ptr<CALayer> presentation,
                                   std::shared_ptr<CABasicAnimation> animation, float progress) {
+    if (animation->keyPath == "glassMaterialization") {
+        if (!animation->fromValue) return;
+        const auto from = std::any_cast<NXFloat>(&*animation->fromValue);
+        const auto to = animation->toValue ? std::any_cast<NXFloat>(&*animation->toValue) : nullptr;
+        if (from) std::static_pointer_cast<CABackdropEffectLayer>(presentation)->_materialization =
+            std::clamp(std::lerp(*from, to ? *to : _materialization, progress), 0.f, 1.f);
+        return;
+    }
     if (animation->keyPath != "backdropOpacity") {
         CALayer::update(std::move(presentation), std::move(animation), progress);
         return;
@@ -490,7 +507,11 @@ NXRect CABackdropEffectLayer::materialFrame() const {
 
 void CABackdropEffectLayer::renderSublayers(SkCanvas* canvas) {
     if (CAGlassContainerLayer::defersForeground(this)) return;
-    const bool vibrancy = _glassMaterial && _glassMaterial->isContentVibrancyEnabled() && !sublayers().empty();
+    const bool vibrancy = _materialization > 0 && _glassMaterial && _glassMaterial->isContentVibrancyEnabled() && !sublayers().empty();
+    // Explicit whole-content vibrancy already owns the composite.
+    Internal::LayerContentPaint ink(_glassMaterial && _materialization > 0 && !vibrancy
+        ? Internal::applyGlassInk : nullptr,
+        _glassTraits && _glassTraits->userInterfaceStyle() == UIUserInterfaceStyle::dark, _materialization);
     if (!_surfaceTransition && !vibrancy) {
         CALayer::renderSublayers(canvas);
         return;
@@ -516,13 +537,21 @@ void CABackdropEffectLayer::renderSublayers(SkCanvas* canvas) {
             paint.setImageFilter(SkImageFilters::Blur(transition.blur, transition.blur, nullptr));
         }
     }
-    // Only isolate children. The material is already painted into the backdrop.
-    if (vibrancy || paint.getImageFilter() || paint.getAlphaf() < 1) canvas->saveLayer(&contentBounds, &paint);
+    if (vibrancy || paint.getImageFilter()) {
+        // Group vibrancy and foreground blur need an isolated source.
+        canvas->saveLayer(&contentBounds, &paint);
+    } else if (paint.getAlphaf() < 1) {
+        // Blend semantic ink against the live glass and any intervening fills
+        // before fading the result. A transparent group loses that destination.
+        canvas->saveLayer(SkCanvas::SaveLayerRec(&contentBounds, &paint,
+            SkCanvas::kInitWithPrevious_SaveLayerFlag));
+    }
     if (frame.origin.y != 0) canvas->translate(0, frame.origin.y);
     CALayer::renderSublayers(canvas);
 }
 
 void CABackdropEffectLayer::draw(SkCanvas* context) {
+    if (_materialization <= 0) return;
     if (_backdropOpacity <= 0 || CAGlassContainerLayer::contains(this)) return;
     auto* metrics = Internal::RenderPerformance::current;
     if (metrics) ++metrics->glass;
@@ -577,7 +606,10 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
     if (nativeExterior && !masksToBounds()) outputRect.outset(resolvedMaterial->outputOutset(), resolvedMaterial->outputOutset());
     const auto filterRect = SkRect::MakeLTRB(outputRect.left() * filterScale, outputRect.top() * filterScale,
         outputRect.right() * filterScale, outputRect.bottom() * filterScale);
-    if (nativeMaterial) effectPaint.setBlendMode(SkBlendMode::kSrc);
+    // The filter reads the original canvas below. Composite its output
+    // directly over that same live backdrop, never over a transparent group.
+    if (_materialization < 1) effectPaint.setAlphaf(_materialization);
+    else if (nativeMaterial) effectPaint.setBlendMode(SkBlendMode::kSrc);
     context->save();
     // Apply coverage once in device space; the built-in shader supplies the
     // fully shaded material and shares this clip's continuous silhouette.

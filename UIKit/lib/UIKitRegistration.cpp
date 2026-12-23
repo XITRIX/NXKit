@@ -8,6 +8,7 @@
 #include <UISwitch.h>
 #include <UITabBarView.h>
 #include <BackdropEffectView.h>
+#include <UIVisualEffectView.h>
 #include <GlassContainerView.h>
 #include <LensView.h>
 #include <UIActivityIndicatorView.h>
@@ -24,6 +25,7 @@ void NXKit::registerUIKitViews() {
     UINib::registerXIB("UIButton", UIButton::init);
     UINib::registerXIB("UISlider", UISlider::init);
     UINib::registerXIB("UISwitch", UISwitch::init);
+    UINib::registerXIB("UIVisualEffectView", UIVisualEffectView::init);
     UINib::registerXIB("BackdropEffectView", BackdropEffectView::init);
     UINib::registerXIB("GlassContainerView", GlassContainerView::init);
     UINib::registerXIB("LensView", LensView::init);

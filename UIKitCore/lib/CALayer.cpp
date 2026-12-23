@@ -4,6 +4,8 @@
 
 #include "CALayer.h"
 #include "LayerContentMask.hpp"
+#include "LayerContentPaint.hpp"
+#include <UILabel.h>
 #include "LayerForegroundPortal.hpp"
 #include "LiveBlurGroup.hpp"
 #include "LayerUniformPrefix.hpp"
@@ -538,10 +540,12 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
     // Background color
     if (_backgroundColor.has_value()) {
         paint.setColor(_backgroundColor->raw());
+        Internal::LayerContentPaint::configure(paint, *_backgroundColor);
 
         // An existing rounded clip already supplies edge coverage.
         if (_masksToBounds) canvas->drawPaint(paint);
         else canvas->drawPath(cornerShape, paint);
+        paint.setBlender(nullptr);
     }
 
     // A corner configuration rounds the layer's own output even when its
@@ -566,6 +570,31 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
 
         if (_isContentsTemplate) {
             imgPaint.setColorFilter(SkColorFilters::Blend(UIColor::tint.raw(), SkBlendMode::kSrcIn));
+        }
+        if (Internal::LayerContentPaint::current) {
+            // Preserve semantic identity through the cached glyph bitmap.
+            // A photograph or multicolor attributed run has no single ink.
+            if (auto view = std::dynamic_pointer_cast<UIView>(delegate.lock())) {
+                if (_isContentsTemplate) {
+                    Internal::LayerContentPaint::configure(imgPaint, view->tintColor());
+                } else if (auto label = std::dynamic_pointer_cast<UILabel>(view); label) {
+                    auto color = label->textColor();
+                    if (const auto& text = label->attributedText()) {
+                        // Button configurations append attributes to the base run.
+                        // Full-range overrides still describe one foreground color.
+                        for (const auto& run : text->runs()) {
+                            const auto& attributes = run.attributes;
+                            if (attributes.backgroundColor || (attributes.foregroundColor &&
+                                (run.location != 0 || run.length != text->length()))) {
+                                color = UIColor::clear;
+                                break;
+                            }
+                            if (attributes.foregroundColor) color = *attributes.foregroundColor;
+                        }
+                    }
+                    Internal::LayerContentPaint::configure(imgPaint, color == UIColor::tint ? label->tintColor() : color);
+                }
+            }
         }
 
         canvas->drawImageRect(_contents->pointee, {

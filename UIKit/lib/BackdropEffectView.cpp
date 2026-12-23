@@ -1,5 +1,6 @@
 #include "GlassMorphAnimation.hpp"
 #include <BackdropEffectView.h>
+#include <UIVisualEffectView.h>
 #include "BackdropInteractionAccess.hpp"
 
 #include "CABackdropEffectLayer.hpp"
@@ -342,6 +343,7 @@ void BackdropEffectView::interactionDidBecomeUnavailable() {
 }
 
 void BackdropEffectView::_handleGlassTouch(UITouchPhase phase, const std::shared_ptr<UITouch>& touch) {
+    if (_backdropEffectLayer()->materialization() <= 0) return;
     if (!_interaction || !_glassEffect || !_glassEffect->isInteractive() || !touch) return;
     auto& state = *_interaction;
     const bool tracksWindowTravel = state.motion.sheet();
@@ -481,4 +483,29 @@ void BackdropEffectView::_updateGlassEffect(bool force) {
     _resolvedGlassSize = size;
     _resolvedInterfaceStyle = interfaceStyle;
     _hasResolvedGlass = true;
+}
+
+UIVisualEffectView::UIVisualEffectView(Effect effect)
+    : BackdropEffectView(effect.value_or(UIGlassEffect{})),
+      _content(new_shared<UIView>()), _installed(effect.has_value()) {
+    addSubview(_content);
+    if (!_installed) _backdropEffectLayer()->setMaterialization(0);
+}
+
+void UIVisualEffectView::setEffect(Effect effect) {
+    if (!_installed && !effect) return;
+    if (effect) {
+        BackdropEffectView::setEffect(*effect);
+    } else {
+        // Keep the last optical recipe available for the outgoing presentation
+        // layer, but stop accepting contacts as soon as the effect is removed.
+        _resetInteraction();
+    }
+    _installed = effect.has_value();
+    _backdropEffectLayer()->setMaterialization(_installed ? 1 : 0);
+}
+
+void UIVisualEffectView::layoutSubviews() {
+    BackdropEffectView::layoutSubviews();
+    _content->setFrame(bounds());
 }

@@ -364,3 +364,84 @@ bool IOSWindowGeometry::setDisplayRate(int rate) {
 }
 
 }
+
+#include "../../../KeyboardOcclusion.hpp"
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_video.h>
+
+namespace NXKit::Internal {
+std::shared_ptr<void> observeKeyboard(KeyboardChange change) {
+    auto window = SDL_GetKeyboardFocus();
+    if (!window) return {};
+    __weak ::UIWindow *nativeWindow = (__bridge ::UIWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
+    if (!nativeWindow) return {};
+    struct Subscription {
+        __strong id token;
+        ~Subscription() { [NSNotificationCenter.defaultCenter removeObserver:token]; }
+    };
+    auto subscription = std::make_shared<Subscription>();
+    subscription->token = [NSNotificationCenter.defaultCenter
+        addObserverForName:UIKeyboardWillChangeFrameNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            auto owner = nativeWindow;
+            if (!owner || !owner.isKeyWindow) return;
+            auto info = note.userInfo;
+            const auto screenFrame = [info[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+            auto frame = [owner convertRect:screenFrame fromCoordinateSpace:owner.screen.coordinateSpace];
+            const auto overlap = CGRectIntersection(owner.bounds, frame);
+            const bool docked = !CGRectIsEmpty(overlap) && CGRectGetMaxY(overlap) >= CGRectGetMaxY(owner.bounds);
+            change(docked ? NXFloat(CGRectGetHeight(overlap)) : 0,
+                   [info[UIKeyboardAnimationDurationUserInfoKey] doubleValue]);
+        }];
+    return subscription;
+}
+}
+
+#include "../../../SpringLoading.hpp"
+
+// Let the system determine drag dwell, activation and cancellation. The
+// portable target owns hit testing and visual feedback in the rendered tree.
+@interface NXSpringTarget : NSObject <UISpringLoadedInteractionBehavior, UISpringLoadedInteractionEffect> {
+@public
+    NXKit::Internal::SpringTarget target;
+}
+@end
+@implementation NXSpringTarget
+- (BOOL)shouldAllowInteraction:(UISpringLoadedInteraction *)interaction
+                  withContext:(id<UISpringLoadedInteractionContext>)context {
+    CGPoint p = [context locationInView:nil];
+    return target.contains({NXKit::NXFloat(p.x), NXKit::NXFloat(p.y)});
+}
+- (void)interaction:(UISpringLoadedInteraction *)interaction
+    didChangeWithContext:(id<UISpringLoadedInteractionContext>)context {
+    target.highlight(context.state == UISpringLoadedInteractionEffectStatePossible ||
+                     context.state == UISpringLoadedInteractionEffectStateActivating);
+}
+@end
+
+namespace NXKit::Internal {
+std::shared_ptr<void> observeSpringLoading(SpringTarget target) {
+    auto window = SDL_GetKeyboardFocus();
+    if (!window) return {};
+    auto nativeWindow = (__bridge ::UIWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
+    auto host = nativeWindow.rootViewController.view;
+    if (!host) return {};
+    struct Subscription {
+        __strong UISpringLoadedInteraction *interaction;
+        ~Subscription() { [interaction.view removeInteraction:interaction]; }
+    };
+    auto subscription = std::make_shared<Subscription>();
+    NXSpringTarget *adapter = [NXSpringTarget new];
+    adapter->target = std::move(target);
+    subscription->interaction = [[UISpringLoadedInteraction alloc]
+        initWithInteractionBehavior:adapter interactionEffect:adapter
+        activationHandler:^(UISpringLoadedInteraction *interaction, id<UISpringLoadedInteractionContext> context) {
+            if ([adapter shouldAllowInteraction:interaction withContext:context])
+                adapter->target.activate();
+        }];
+    [host addInteraction:subscription->interaction];
+    return subscription;
+}
+}

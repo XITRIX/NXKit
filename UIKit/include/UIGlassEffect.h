@@ -59,6 +59,7 @@ public:
     using Style = UIGlassEffectStyle;
 
     explicit UIGlassEffect(Style style = Style::regular);
+    static UIGlassEffect effectWithStyle(Style style) { return UIGlassEffect(style); }
 
     [[nodiscard]] Style style() const { return _style; }
 

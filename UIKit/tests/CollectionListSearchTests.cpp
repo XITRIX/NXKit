@@ -7,6 +7,8 @@
 #include <UIWindow.h>
 #include <iostream>
 #include <limits>
+#include <thread>
+#include <chrono>
 using namespace NXKit;
 namespace NXKit {
 class GlassMaterialTestHarness {
@@ -76,6 +78,91 @@ void alerts() {
   expect(rejected, "alert rejects a second cancel action");
   pay->setEnabled(false);
   expect(!pay->isEnabled(), "alert actions support live enabled state");
+
+  auto copy = pay->copy();
+  copy->setEnabled(true);
+  expect(copy->title() == pay->title() && copy->style() == pay->style() &&
+         copy->isEnabled() && !pay->isEnabled(), "action copies have independent state");
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 402, 874});
+  auto root = new_shared<UIViewController>();
+  window->setRootViewController(root);
+  window->addSubview(root->view());
+  window->layoutIfNeeded();
+  auto sheet = UIAlertController::alertControllerWithTitle(
+      "Delete chapter?", "You can download it again later.", UIAlertControllerStyle::actionSheet);
+  expect(sheet->preferredStyle() == UIAlertControllerStyle::actionSheet &&
+         !sheet->isSpringLoaded() && sheet->severity() == UIAlertControllerSeverity::defaultStyle,
+         "sheet style and alert defaults");
+  rejected = false;
+  try {
+    sheet->addTextField();
+  } catch (const std::invalid_argument &) {
+    rejected = true;
+  }
+  expect(rejected && sheet->textFields().empty(), "sheets reject text fields");
+  int cancelled = 0;
+  auto close = UIAlertAction::actionWithTitle("Cancel", UIAlertActionStyle::cancel,
+      [&](const auto &) { ++cancelled; });
+  sheet->addAction(close);
+  sheet->addAction(copy);
+  root->present(sheet, false);
+  window->layoutIfNeeded();
+  auto panel = std::dynamic_pointer_cast<UIVisualEffectView>(sheet->view()->subviews().back());
+  expect(panel && panel->effect() && panel->effect()->isInteractive(), "alert uses interactive glass");
+  auto rows = panel->contentView()->subviews().back();
+  auto buttons = [&] {
+    std::vector<std::shared_ptr<UIButton>> result;
+    for (auto child : rows->subviews())
+      if (auto button = std::dynamic_pointer_cast<UIButton>(child))
+        result.push_back(button);
+    return result;
+  }();
+  expect(panel->bounds().width() == 320 && std::abs(panel->bounds().height() - 152) < 2,
+         "native short-header panel dimensions");
+  expect(buttons.size() == 2 && buttons[0]->frame().width() == 140 &&
+         buttons[0]->frame().height() == 48 && buttons[1]->frame().minX() == 164,
+         "short actions share a row with an eight point gap");
+  expect(buttons.size() == 2 && buttons[1]->titleLabel()->textColor() == UIColor::systemRed,
+         "destructive action preserves semantic foreground through button configuration");
+  close->setEnabled(false);
+  expect(!buttons.empty() && !buttons.front()->isEnabled(), "live action update retains button identity");
+  close->setEnabled(true);
+  sheet->addAction(UIAlertAction::actionWithTitle("Other", UIAlertActionStyle::defaultStyle));
+  window->layoutIfNeeded();
+  expect(buttons.size() == 2 && buttons[0]->frame().minY() > buttons[1]->frame().minY() &&
+         sheet->actions().front() == close, "cancel moves last without reordering actions");
+  auto dim = std::dynamic_pointer_cast<UIControl>(sheet->view()->subviews().front());
+  dim->sendActions(UIControlEvent::touchUpInside);
+  dim->sendActions(UIControlEvent::touchUpInside);
+  using namespace std::chrono_literals;
+  std::this_thread::sleep_for(320ms);
+  DispatchQueueTestHarness::drain();
+  expect(cancelled == 1 && !root->presentedViewController(), "outside sheet tap cancels once");
+
+  int configured = 0;
+  alert->addTextFieldWithConfigurationHandler([&](auto field) {
+    ++configured;
+    field->setText("Saved");
+  });
+  alert->setMessage("");
+  std::shared_ptr<UIViewController> base = alert;
+  base->setTitle("Rename");
+  alert->setPreferredAction(nullptr);
+  alert->setSeverity(UIAlertControllerSeverity::critical);
+  alert->setSpringLoaded(true);
+  alert->view()->layoutIfNeeded();
+  expect(configured == 1 && alert->textFields().front()->text() == "Saved" &&
+         alert->message().empty() && alert->title() == "Rename" && !alert->preferredAction() &&
+         alert->severity() == UIAlertControllerSeverity::critical && alert->isSpringLoaded(),
+         "live alert changes preserve configured fields");
+  alert->setMessage(std::string(2000, 'x'));
+  alert->view()->setFrame({0, 0, 280, 180});
+  alert->view()->layoutIfNeeded();
+  auto compactPanel = std::dynamic_pointer_cast<UIVisualEffectView>(alert->view()->subviews().back());
+  auto header = std::dynamic_pointer_cast<UIScrollView>(compactPanel->contentView()->subviews().front());
+  expect(compactPanel->bounds().width() <= 280 && compactPanel->bounds().height() <= 180 &&
+         header->contentSize().height > header->bounds().height(), "overflow scrolls within compact bounds");
 
   auto credentials = UIAlertController::alertControllerWithTitle("Sign in", "");
   credentials->addTextField([](const auto &field) {

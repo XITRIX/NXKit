@@ -413,7 +413,7 @@ void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const
     SkMatrix inverse;
     if (!matrix.isFinite() || !matrix.invert(&inverse)) return;
     alpha *= layer->opacity();
-    if (glass && glass->_glassMaterial && glass->backdropOpacity() > 0) {
+    if (glass && glass->materialization() > 0 && glass->_glassMaterial && glass->backdropOpacity() > 0) {
         const auto frame = glass->materialFrame();
         auto materialMatrix = matrix;
         materialMatrix.preTranslate(frame.origin.x, frame.origin.y);
@@ -422,7 +422,7 @@ void CAGlassContainerLayer::collect(const std::shared_ptr<CALayer>& model, const
         if (materialMatrix.isFinite() && std::isfinite(frame.width()) && std::isfinite(frame.height()) &&
             frame.width() > 0 && frame.height() > 0) {
             items.push_back({glass, materialMatrix, materialInverse, parent, frame,
-                             alpha * glass->backdropOpacity(), alpha, glass->resolvedEffect(frame.size)});
+                             alpha * glass->backdropOpacity() * glass->materialization(), alpha, glass->resolvedEffect(frame.size)});
         }
     }
     matrix.preTranslate(-layer->bounds().origin.x, -layer->bounds().origin.y);

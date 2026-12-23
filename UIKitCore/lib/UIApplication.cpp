@@ -11,6 +11,52 @@
 #include <cmath>
 #include <stdexcept>
 
+#ifndef PLATFORM_IOS
+#include "SpringLoading.hpp"
+#include <DispatchQueue.h>
+
+namespace NXKit::Internal {
+namespace {
+struct DragHover {
+    SpringTarget target;
+    NXPoint point;
+    size_t generation = 0;
+    bool hovering = false;
+};
+std::vector<std::weak_ptr<DragHover>> dragTargets;
+
+void updateDragTargets(const SDL_Event &event) {
+    std::erase_if(dragTargets, [](const auto &item) { return item.expired(); });
+    const auto targets = dragTargets;
+    for (const auto &weak : targets) {
+        auto hover = weak.lock();
+        if (!hover) continue;
+        hover->point = {event.drop.x, event.drop.y};
+        const bool inside = event.type == SDL_EVENT_DROP_POSITION &&
+                            hover->target.contains(hover->point);
+        if (inside == hover->hovering) continue;
+        hover->hovering = inside;
+        const auto generation = ++hover->generation;
+        hover->target.highlight(inside);
+        if (inside) DispatchQueue::main()->asyncAfter(.75, [weak, generation] {
+            auto current = weak.lock();
+            if (!current || generation != current->generation) return;
+            current->target.highlight(false);
+            if (current->target.contains(current->point)) current->target.activate();
+        });
+    }
+}
+}
+std::shared_ptr<void> observeSpringLoading(SpringTarget target) {
+    auto hover = std::make_shared<DragHover>();
+    hover->target = std::move(target);
+    std::erase_if(dragTargets, [](const auto &item) { return item.expired(); });
+    dragTargets.push_back(hover);
+    return hover;
+}
+}
+#endif
+
 using namespace NXKit;
 
 void NXKit::Internal::setPointerHidden(const void* owner, bool hidden) {
@@ -505,6 +551,13 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             e.button.x *= size.width / width;
             e.button.y *= size.height / height;
         }
+    }
+#endif
+#ifndef PLATFORM_IOS
+    if (e.type == SDL_EVENT_DROP_POSITION || e.type == SDL_EVENT_DROP_COMPLETE ||
+        e.type == SDL_EVENT_DROP_BEGIN) {
+        Internal::updateDragTargets(e);
+        return;
     }
 #endif
     switch (e.type) {

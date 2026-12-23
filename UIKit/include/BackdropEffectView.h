@@ -50,6 +50,7 @@ public:
     bool applyXMLAttribute(const std::string& name, const std::string& value) override;
 
 private:
+    friend class UIVisualEffectView;
     friend class GlassInteractionTestHarness;
     friend class Internal::BackdropInteractionAccess;
     void interactionDidBecomeUnavailable() override;

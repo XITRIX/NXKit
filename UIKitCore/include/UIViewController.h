@@ -72,7 +72,7 @@ public:
 
 
     std::string title() { return _title; }
-    void setTitle(std::string title);
+    virtual void setTitle(std::string title);
     [[nodiscard]] std::shared_ptr<UINavigationItem> navigationItem();
     [[nodiscard]] std::shared_ptr<UITabBarItem> tabBarItem();
     void setTabBarItem(const std::shared_ptr<UITabBarItem>& item);
