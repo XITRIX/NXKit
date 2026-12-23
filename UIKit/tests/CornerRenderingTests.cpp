@@ -1,5 +1,6 @@
 #include <BackdropEffectView.h>
 #include <CABlurLayer.h>
+#include <UICollectionViewCell.h>
 #include <CALayer.h>
 #include "LayerCornerGeometry.hpp"
 #include "LiveBlurGroup.hpp"
@@ -129,7 +130,9 @@ void testLiveBlur() {
     auto root = new_shared<CALayer>();
     root->setFrame({0, 0, 180, 130});
     root->setBackgroundColor(background);
-    auto moving = new_shared<CALayer>();
+    // A real cell backing layer must not disable shared backdrop sampling.
+    auto cell = new_shared<UICollectionViewCell>();
+    auto moving = cell->layer();
     moving->setFrame({13, 30, 30, 70});
     moving->setBackgroundColor(UIColor(236, 83, 21));
     root->addSublayer(moving);

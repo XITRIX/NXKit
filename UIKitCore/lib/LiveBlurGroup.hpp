@@ -31,6 +31,7 @@ public:
 
 private:
     LiveBlurGroup(std::unique_ptr<SkCanvas> canvas, sk_sp<SkSurface> backdrop);
+    static bool isCollectionCellLayer(const CALayer& layer);
     static bool supportsLayer(CALayer& layer, int& count, float& minRadius, float& maxRadius,
         std::span<const std::shared_ptr<LayerContentMask>> masks, bool& hasGPUContents);
     bool draw(const SkRect& bounds, float radius);

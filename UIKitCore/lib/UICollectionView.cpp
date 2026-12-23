@@ -66,6 +66,11 @@ private:
 };
 }
 
+// The cell layer only transforms ordinary canvas draws for focus lift.
+bool Internal::LiveBlurGroup::isCollectionCellLayer(const CALayer& layer) {
+  return typeid(layer) == typeid(CollectionCellLayer);
+}
+
 void UICollectionViewLayout::invalidateLayout() {
   if (auto view = collectionView())
     view->invalidateCollectionLayout();

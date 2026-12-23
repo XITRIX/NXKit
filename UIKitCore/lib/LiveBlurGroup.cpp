@@ -49,7 +49,7 @@ bool LiveBlurGroup::supportsLayer(CALayer& layer, int& count, float& minRadius, 
         ++count;
         minRadius = std::min(minRadius, radius);
         maxRadius = std::max(maxRadius, radius);
-    } else if (typeid(layer) != typeid(CALayer)) {
+    } else if (typeid(layer) != typeid(CALayer) && !isCollectionCellLayer(layer)) {
         return false;
     }
     hasGPUContents |= layer._contents && layer._contents->pointee && layer._contents->pointee->isTextureBacked();

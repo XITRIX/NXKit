@@ -2,8 +2,17 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-09** (overlay avoidance)
-- NXKit revision **working tree after `8f74d18`**
+- Last audited **2026-12-23** (collection blur rendering)
+- NXKit revision **working tree after `3fa40ac`**
+
+Collection cell live blur (2026-12-23): **Partial**.
+The focus-lift backing layer now participates in the existing grouped blur
+path for collections. The cell transform is forwarded to both canvases.
+Other custom drawing layers, masks and opacity groups retain their fallbacks.
+CornerTests exercises moving cell content, overlapping blur and sharp foreground
+coverage at 3×. ReManga Catalog on iPhone 15 Pro Max (iOS 27.3, 24C65)
+reached 120 fps on the repeated near-top scroll with live bookmark blurs.
+Focus animation on console and other GPU backends remain unmeasured.
 
 Picture in Picture overlay avoidance (2026-12-09): **Partial**.
 `UIViewController::avoidanceInsets()`, `overlayInsetsAdjustment()`, and
