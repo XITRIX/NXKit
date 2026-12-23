@@ -34,6 +34,8 @@ public:
     [[nodiscard]] UIEdgeInsets overlayInsets();
 
     void makeKeyAndVisible();
+    // Portable host event. Returns true if the top-edge scroll action started.
+    bool handleStatusBarTap();
     void sendEvent(const std::shared_ptr<UIEvent>& event);
 
     void layoutSubviews() override;

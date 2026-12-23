@@ -1,8 +1,74 @@
 #include "IOSWindowGeometry.hpp"
 #include <UIEdgeInsets.h>
 #import <UIKit/UIKit.h>
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
+
+namespace NXKit::Internal { void dispatchStatusBarTap(); }
+
+static CGRect NXStatusBarBounds(UIWindow* window) {
+    auto scene = window.windowScene;
+    auto manager = scene.statusBarManager;
+    if (!manager || manager.statusBarHidden) return CGRectZero;
+    id<UICoordinateSpace> space;
+    if (@available(iOS 26.0, *)) space = scene.effectiveGeometry.coordinateSpace;
+    else space = scene.coordinateSpace;
+    return [window convertRect:manager.statusBarFrame fromCoordinateSpace:space];
+}
+
+// Observe the original contact before SDL queues its button event. This
+// recognizer never wins a gesture or delays delivery to the app.
+@interface NXStatusBarContactObserver : UIGestureRecognizer {
+@public
+    NXKit::Internal::IOSStatusBarTapGate gate;
+}
+@end
+
+@implementation NXStatusBarContactObserver
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer*)other { return NO; }
+- (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer*)other { return NO; }
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    auto window = self.view.window;
+    const auto bar = NXStatusBarBounds(window);
+    gate.began(touches.count == 1 && CGRectContainsPoint(bar, [touches.anyObject locationInView:window]));
+}
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    gate.ended(CACurrentMediaTime());
+    self.state = UIGestureRecognizerStateFailed;
+}
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    gate.ended(CACurrentMediaTime());
+    self.state = UIGestureRecognizerStateFailed;
+}
+@end
+
+// UIKit delivers the system gesture only to an eligible native scroll view.
+// This transparent event receiver never handles touches or scrolls itself.
+@interface NXStatusBarTapReceiver : UIScrollView <UIScrollViewDelegate>
+@property(nonatomic, strong) NXStatusBarContactObserver* contactObserver;
+@end
+
+@implementation NXStatusBarTapReceiver
+- (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event { return nil; }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    const CGFloat height = self.bounds.size.height;
+    if (height <= 0) return;
+    self.contentSize = CGSizeMake(self.bounds.size.width, height * 2);
+    if (self.contentOffset.y != height) self.contentOffset = CGPointMake(0, height);
+}
+- (BOOL)scrollViewShouldScrollToTop:(UIScrollView*)scrollView {
+    if (CGRectIsEmpty(NXStatusBarBounds(self.window)) || !self.contactObserver->gate.allows(CACurrentMediaTime()))
+        return NO;
+    // Finish delivering this event before acting on the system callback.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.window && self.contactObserver->gate.allows(CACurrentMediaTime()))
+            NXKit::Internal::dispatchStatusBarTap();
+    });
+    return NO;
+}
+@end
 #include <optional>
 #include <utility>
 
@@ -132,6 +198,7 @@ std::array<float, 4> timingForTransition(id<UIViewControllerTransitionCoordinato
 }
 
 struct IOSWindowGeometry::Impl {
+    NXStatusBarTapReceiver* statusBarReceiver;
     __weak UIWindow* window;
     NXOverlayInsetsObserver* overlayObserver;
     CADisplayLink* displayLink;
@@ -145,6 +212,24 @@ IOSWindowGeometry::IOSWindowGeometry(void* nativeWindow, std::function<void()> t
     : _impl(std::make_unique<Impl>()) {
     auto window = (__bridge UIWindow*)nativeWindow;
     _impl->window = window;
+    if (window) {
+        auto receiver = [[NXStatusBarTapReceiver alloc] initWithFrame:window.bounds];
+        receiver.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        receiver.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        receiver.showsVerticalScrollIndicator = NO;
+        receiver.backgroundColor = UIColor.clearColor;
+        receiver.opaque = NO;
+        receiver.accessibilityElementsHidden = YES;
+        receiver.delegate = receiver;
+        auto observer = [[NXStatusBarContactObserver alloc] initWithTarget:nil action:nil];
+        observer.cancelsTouchesInView = NO;
+        observer.delaysTouchesBegan = NO;
+        observer.delaysTouchesEnded = NO;
+        [window addGestureRecognizer:observer];
+        receiver.contactObserver = observer;
+        [window addSubview:receiver];
+        _impl->statusBarReceiver = receiver;
+    }
     if (!window) return;
     _impl->resize->previous = sampleIOSWindowFrame(nativeWindow);
     _impl->resize->started = std::move(transitionStarted);
@@ -199,6 +284,9 @@ IOSWindowGeometry::IOSWindowGeometry(void* nativeWindow, std::function<void()> t
 }
 
 IOSWindowGeometry::~IOSWindowGeometry() {
+    if (auto observer = _impl->statusBarReceiver.contactObserver)
+        [observer.view removeGestureRecognizer:observer];
+    [_impl->statusBarReceiver removeFromSuperview];
     if (auto observer = _impl->overlayObserver) {
         [observer setNXOverlayInsets:UIEdgeInsetsZero];
         [observer willMoveToParentViewController:nil];

@@ -328,6 +328,14 @@ void cleanDisplayEnvironment(){
 }
 }
 int main(){
+    Internal::IOSStatusBarTapGate gate;
+    expect(gate.allows(1), "system-only status taps are accepted");
+    gate.began(false);
+    expect(!gate.allows(2), "a held navigation button blocks a simultaneous status tap");
+    gate.ended(2);
+    expect(!gate.allows(2.04) && gate.allows(2.1), "late delivery is suppressed only around button release");
+    gate.began(true);
+    expect(gate.allows(2.11), "a contact inside the status bar remains eligible");
     expect(NXRect(0,0,10,20)!=NXRect(0,0,11,20)&&!(NXRect(0,0,10,20)!=NXRect(0,0,10,20)),"rectangle inequality detects size changes instead of equality");
     auto context=std::make_shared<Context>();SkiaCtx::_main=context;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
     explicitSubtree();displayScale();cleanDisplayEnvironment();firstPaintAndResize(context);environmentAndMutation(context);nestedLayoutUsesCurrentSafeArea(context);displayTimedRotation(context);animatedBitmap(context);

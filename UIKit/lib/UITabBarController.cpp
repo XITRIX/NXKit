@@ -1,4 +1,6 @@
 #include <UITabBarController.h>
+#include <UINavigationControllerInterface.h>
+#include "ScrollViewContainerAccess.hpp"
 #include <UIPress.h>
 #include <UIWindow.h>
 #include "UITabBarViewInternal.hpp"
@@ -228,7 +230,15 @@ bool UITabBarController::handleSelection(const std::shared_ptr<UITabBarItem>& it
         if (std::find(_controllers.begin(),_controllers.end(),candidate)==_controllers.end()
             || candidate->tabBarItem()!=item) return;
         _focusContentAfterShoulderSelection |= fromShoulder;
+        const bool reselected = user && candidate == selectedViewController();
         applySelection(candidate,user);
+        if (reselected) {
+            const auto navigation = std::dynamic_pointer_cast<UINavigationControllerInterface>(candidate);
+            if (navigation && navigation->viewControllers().size() > 1)
+                navigation->popToRootViewController(true);
+            else
+                Internal::ScrollViewContainerAccess::scrollToTop(navigation ? navigation->topViewController() : candidate);
+        }
         if (user && target) target->tabBarControllerDidSelect(shared_from_base<UITabBarController>(),candidate);
     });
     return true;

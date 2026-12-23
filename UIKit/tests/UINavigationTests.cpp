@@ -707,6 +707,12 @@ void searchCollapse(const std::shared_ptr<UIWindow>& window) {
            "the large title starts moving after search is fully hidden");
     scroll(searchHeight+titleHeight);
     expect(!state.title->isHidden()&&bar->frame().height()==54,"inline title appears at full collapse");
+    expect(window->handleStatusBarTap(), "a status bar tap starts from collapsed search and title");
+    UIScrollViewPhysicsTestHarness::advance(root->scroll, 1);
+    frame();
+    expect(search->frame().height()==searchHeight && state.largeTitleClip->frame().height()==titleHeight &&
+           root->scroll->contentOffset().y == -expandedInset, "scroll-to-top reveals both navigation rows");
+    scroll(searchHeight+titleHeight);
     expect(state.accessories.snap(searchHeight-1,0)==searchHeight&&state.accessories.snap(searchHeight+1,0)==searchHeight,
            "scroll settling uses the boundary between search and title collapse");
     scroll(searchHeight-40.5f);
@@ -938,6 +944,78 @@ void searchActivation(const std::shared_ptr<UIWindow>& window) {
            "the Cancel glyph has a visible portable fallback when the symbol is unavailable");
 #endif
     controller->setActive(false);settle();frame();
+}
+void statusBarTap(const std::shared_ptr<UIWindow>& window) {
+    struct Delegate : UIScrollViewDelegate {
+        int requests = 0, completions = 0;
+        bool allow = false;
+        bool scrollViewShouldScrollToTop(std::shared_ptr<UIScrollView>) override { ++requests; return allow; }
+        void scrollViewDidScrollToTop(std::shared_ptr<UIScrollView>) override { ++completions; }
+    };
+    const auto first = new_shared<LargeTitleScreen>("Other");
+    const auto active = new_shared<LargeTitleScreen>("Catalog");
+    const auto nav = new_shared<UINavigationController>(active);
+    nav->navigationBar()->setPrefersLargeTitles(true);
+    const auto tabs = new_shared<UITabBarController>();
+    tabs->setViewControllers({first, nav});
+    window->setRootViewController(tabs);
+    window->makeKeyAndVisible();
+    frame();
+    first->scroll->setContentOffset({0, 100}, false);
+    tabs->setSelectedIndex(1);
+    frame();
+    const auto scroll = active->scroll;
+    const auto expanded = scroll->adjustedContentInset().top;
+    const auto probe = std::make_shared<Delegate>();
+    scroll->delegate = probe;
+    scroll->setContentOffset({0, 420}, false);
+    frame();
+    expect(scroll->scrollsToTop(), "scroll-to-top is enabled by default");
+    scroll->setScrollsToTop(false);
+    expect(!window->handleStatusBarTap() && !probe->requests, "opt-out precedes delegate consultation");
+    scroll->setScrollsToTop(true);
+    expect(!window->handleStatusBarTap() && probe->requests == 1, "the delegate can veto a status bar tap");
+    probe->allow = true;
+    expect(window->handleStatusBarTap(), "the selected tab routes to the visible navigation screen");
+    UIScrollViewPhysicsTestHarness::advance(scroll, .1);
+    expect(scroll->contentOffset().y < 420 && scroll->contentOffset().y > -expanded && !probe->completions,
+           "scroll-to-top passes through intermediate offsets");
+    scroll->setContentOffset({0, 300}, false);
+    UIScrollViewPhysicsTestHarness::advance(scroll, 1);
+    expect(!probe->completions && scroll->contentOffset().y == 300, "interruption cancels completion");
+    expect(window->handleStatusBarTap(), "a subsequent tap restarts the action");
+    UIScrollViewPhysicsTestHarness::advance(scroll, 1);
+    frame();
+    expect(probe->completions == 1 && scroll->contentOffset().y == -expanded &&
+           scroll->adjustedContentInset().top == expanded && first->scroll->contentOffset().y == 100,
+           "the large title expands and only the active view finishes");
+    expect(!window->handleStatusBarTap() && probe->completions == 1, "tapping at the top is a no-op");
+    scroll->setContentOffset({0, 250}, false);
+    nav->pushViewController(new_shared<LargeTitleScreen>("Details"), false);
+    frame();
+    tabs->setSelectedIndex(1);
+    expect(nav->viewControllers().size() == 2, "programmatic reselection preserves the stack");
+    tabs->tabBarDidSelect(tabs->tabBar(), nav->tabBarItem());
+    settle();
+    frame();
+    UIScrollViewPhysicsTestHarness::advance(scroll, 1);
+    expect(nav->topViewController() == active && scroll->contentOffset().y == 250 && probe->completions == 1,
+           "the first repeat tap pops to root without scrolling");
+    tabs->tabBarDidSelect(tabs->tabBar(), nav->tabBarItem());
+    UIScrollViewPhysicsTestHarness::advance(scroll, 1);
+    frame();
+    expect(scroll->contentOffset().y == -expanded && probe->completions == 2,
+           "a repeat tap at root uses the status bar scroll action");
+    const auto selected = new_shared<UIScrollView>(NXRect{0, 0, 150, 200});
+    selected->setContentSize({500, 900});
+    scroll->addSubview(selected);
+    active->setContentScrollView(selected, NSDirectionalRectEdge::top);
+    frame();
+    selected->setContentOffset({35, 250}, false);
+    expect(window->handleStatusBarTap(), "explicit top-edge selection overrides automatic discovery");
+    UIScrollViewPhysicsTestHarness::advance(selected, 1);
+    expect(selected->contentOffset().x == 35 && selected->contentOffset().y == -selected->adjustedContentInset().top,
+           "the selected view preserves its horizontal position");
 }
 void largeTitles(const std::shared_ptr<UIWindow>& window) {
     auto root=new_shared<LargeTitleScreen>("Collection");auto nav=new_shared<UINavigationController>(root);
@@ -1423,6 +1501,6 @@ int main(int argc,char**argv){
     navigationMenuGlassLifecycle(window);
     preferredZoomLifecycle(window);
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);statusBarTap(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }

@@ -1,4 +1,7 @@
 #include <UIWindow.h>
+#include <UINavigationControllerInterface.h>
+#include <UITabBarControllerInterface.h>
+#include "ScrollViewContainerAccess.hpp"
 #include <UIApplication.h>
 #include <UIPresentationController.h>
 #include <UIViewController.h>
@@ -370,6 +373,30 @@ void UIWindow::setRootViewController(std::shared_ptr<UIViewController> rootViewC
         _rootViewController->_traitCollection = _traitCollection;
         _rootViewController->traitCollectionDidChange(previous);
     }
+}
+
+bool UIWindow::handleStatusBarTap() {
+    auto screen = rootViewController();
+    while (screen) {
+        auto next = screen->presentedViewController();
+        if (!next) {
+            if (const auto tabs = std::dynamic_pointer_cast<UITabBarControllerInterface>(screen))
+                next = tabs->selectedViewController();
+            else if (const auto nav = std::dynamic_pointer_cast<UINavigationControllerInterface>(screen))
+                next = nav->topViewController();
+        }
+        if (!next || next == screen) break;
+        screen = next;
+    }
+    if (!screen || !screen->viewIsLoaded() || screen->view()->window().get() != this) return false;
+    return Internal::ScrollViewContainerAccess::scrollToTop(screen);
+}
+
+namespace NXKit::Internal {
+void dispatchStatusBarTap() {
+    if (const auto app = UIApplication::shared)
+        if (const auto window = app->keyWindow.lock()) window->handleStatusBarTap();
+}
 }
 
 void UIWindow::makeKeyAndVisible() {

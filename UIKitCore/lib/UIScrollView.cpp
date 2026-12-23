@@ -782,6 +782,45 @@ void UIScrollView::addSubview(const std::shared_ptr<UIView> &view) {
     layer()->addSublayer(_verticalScrollIndicatorLayer);
 }
 
+bool UIScrollView::beginScrollToTop() {
+    if (!_scrollsToTop || !_isScrollEnabled || _isDragging || _isTracking ||
+        (_timerAnimation && !_isDecelerating)) return false;
+    const auto owner = window();
+    if (!owner || contentOffset().y <= contentOffsetBounds().minY()) return false;
+    const auto before = _scrollAnimationGeneration;
+    const auto scroll = shared_from_base<UIScrollView>();
+    if (const auto target = delegate.lock(); target && !target->scrollViewShouldScrollToTop(scroll))
+        return false;
+    if (before != _scrollAnimationGeneration || window() != owner || !_scrollsToTop || !_isScrollEnabled)
+        return false;
+
+    stopDragSmoothing();
+    if (_isDecelerating) hideScrollIndicators();
+    cancelDecelerationAnimations();
+    const auto generation = _scrollAnimationGeneration;
+    const auto start = contentOffset();
+    // Container motion bounds include collapsed title and search rows. The
+    // current adjusted inset alone would stop at the collapsed bar.
+    _timerAnimation = std::make_shared<TimerAnimation>(.36,
+        [weak = weak_from_base<UIScrollView>(), window = std::weak_ptr(owner), generation, start](float t, double) {
+            const auto self = weak.lock();
+            if (!self || generation != self->_scrollAnimationGeneration) return;
+            if (window.expired() || self->window() != window.lock() || self->_isTracking || self->_isDragging) {
+                self->cancelDecelerationAnimations();
+                return;
+            }
+            const auto top = self->contentOffsetBounds().minY();
+            const auto remaining = 1.f - t;
+            self->applyContentOffset({start.x, std::lerp(top, start.y, remaining * remaining * remaining)});
+            if (t < 1 || generation != self->_scrollAnimationGeneration) return;
+            self->_timerAnimation.reset();
+            if (self->window() == window.lock() && !window.expired())
+                if (const auto target = self->delegate.lock()) target->scrollViewDidScrollToTop(self);
+        });
+    CALayer::requestFramerate(120);
+    return true;
+}
+
 void UIScrollView::setContentOffset(NXPoint offset, bool animated) {
     if(!std::isfinite(offset.x)||!std::isfinite(offset.y))throw std::invalid_argument("Scroll offset must be finite");
     // Programmatic changes cancel the old physics even when the value is equal.
@@ -1647,6 +1686,7 @@ void UIScrollView::startScrollMotion(NXPoint velocity,bool predictInitialFrame,s
 }
 void UIScrollView::bounceWithVelocity(NXPoint velocity) {startScrollMotion(velocity);}
 void UIScrollView::cancelDeceleratingIfNeccessary() {
+    if (_timerAnimation && !_isDecelerating) cancelDecelerationAnimations();
     if (_focusScrollAnimation) cancelDecelerationAnimations();
     if(!_isDecelerating)return;
     const auto point=visibleContentOffset();cancelDecelerationAnimations();applyContentOffset(point);
@@ -1727,6 +1767,7 @@ bool UIScrollView::applyXMLAttribute(const std::string& name, const std::string&
     }
 
     REGISTER_XIB_ATTRIBUTE(scrollEnabled, valueToBool, setScrollEnabled)
+    REGISTER_XIB_ATTRIBUTE(scrollsToTop, valueToBool, setScrollsToTop)
     REGISTER_XIB_ATTRIBUTE(delaysContentTouches, valueToBool, setDelaysContentTouches)
     REGISTER_XIB_ATTRIBUTE(canCancelContentTouches, valueToBool, setCanCancelContentTouches)
     REGISTER_XIB_ATTRIBUTE(dragSmoothingEnabled, valueToBool, setDragSmoothingEnabled)

@@ -9,6 +9,23 @@
 
 namespace NXKit::Internal {
 
+// A system scroll request carries no location. Keep a contact that began
+// in app content excluded through lift, including delayed system delivery.
+class IOSStatusBarTapGate {
+    bool contentContact = false;
+    double suppressUntil = 0;
+public:
+    void began(bool insideStatusBar) {
+        contentContact = !insideStatusBar;
+        suppressUntil = 0;
+    }
+    void ended(double now) {
+        if (contentContact) suppressUntil = now + .08;
+        contentContact = false;
+    }
+    bool allows(double now) const { return !contentContact && now >= suppressUntil; }
+};
+
 struct IOSWindowFrame {
     NXFloat width = 0, height = 0;
     NXFloat top = 0, left = 0, bottom = 0, right = 0;

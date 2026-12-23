@@ -206,6 +206,26 @@ void barCases(const std::shared_ptr<Context>& ctx) {
     expect(std::isfinite(state._lens->frame().width()),"zero-size layout keeps finite selection geometry");
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();
 }
+void repeatTap() {
+    const auto root = new_shared<UIViewController>();
+    const auto nav = new_shared<UINavigationController>(root);
+    nav->tabBarItem()->setTitle("Catalog");
+    const auto tabs = new_shared<UITabBarController>();
+    tabs->setViewControllers({nav, new_shared<UIViewController>()});
+    const auto window = windowFor(tabs);
+    nav->pushViewController(new_shared<UIViewController>(), false);
+    frame();
+    const auto delegate = std::make_shared<Delegate>();
+    tabs->setDelegate(delegate);
+    delegate->allow = false;
+    tap(window, tabs->tabBar(), 0);
+    expect(nav->viewControllers().size() == 2 && delegate->did == 0, "a vetoed repeat tap preserves the stack");
+    delegate->allow = true;
+    tap(window, tabs->tabBar(), 0);
+    expect(nav->topViewController() == root && delegate->did == 1, "a routed repeat tap pops to root once");
+    settle();
+}
+
 void controllerCases(const std::shared_ptr<Context>& ctx) {
     auto tabs=new_shared<UITabBarController>();
     auto a=new_shared<Screen>(),b=new_shared<Screen>(),c=new_shared<Screen>();
@@ -710,7 +730,7 @@ int main(int argc,char** argv) {
     if (argc == 3 && std::string(argv[1]) == "--focus-reference") {
         focusReferenceCases(argv[2]);
     } else {
-        barCases(ctx);controllerCases(ctx);shoulderCases();barEntryCases();settle();
+        barCases(ctx);repeatTap();controllerCases(ctx);shoulderCases();barEntryCases();settle();
         focusReferenceCases("");
         if(argc>2)std::filesystem::create_directories(argv[2]);
         variantCases(ctx,argc>1?argv[1]:"",argc>2?argv[2]:"");

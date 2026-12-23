@@ -2,8 +2,35 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-23** (navigation glass and scroll pockets)
-- NXKit revision **working tree after `0303e67`**
+- Last audited **2026-12-23** (status bar touch filtering and tab reselection)
+- NXKit revision **working tree after `9ac44f6`**
+
+Tab reselection (2026-12-23) **Partial**.
+A repeated user tap accepted by the tab delegate pops a deeper navigation
+stack to root. At root, or for a plain tab, it uses the same top-edge
+scroll action as a status bar tap. Programmatic selection preserves
+navigation state. UIKitNavigationTests checks the two-step sequence and
+UIKitTabTests exercises routed touches including delegate veto. Exact
+native animation timing remains unverified.
+
+Status bar touch filtering (2026-12-23) **Partial**.
+On iOS, a passive window recognizer checks where the contact began against
+the scene's status bar frame. A touch outside the bar suppresses simultaneous
+and late scroll requests through 80 ms after release. LayoutPassTests checks
+the timing guard. Real touch delivery at the navigation boundary needs a
+device check.
+
+Status bar scroll-to-top (2026-12-23) **Partial**.
+`UIScrollView::scrollsToTop()` defaults to true, with `setScrollsToTop` and
+the `scrollsToTop` XML attribute. `UIScrollViewDelegate` receives
+`scrollViewShouldScrollToTop` and `scrollViewDidScrollToTop`.
+The portable `UIWindow::handleStatusBarTap()` event uses the selected
+top-edge content scroll view and its live motion limits. On iOS a transparent
+native scroll view forwards the system gesture and rejects native scrolling.
+Intentional divergence from iPhone multi-scroll arbitration: NXKit favors
+the controller's primary top-edge selection over counting all eligible views.
+UIKitNavigationTests covers opt-out, veto, interruption, tab routing and
+large title expansion. Physical status bar gesture delivery remains unverified.
 
 Navigation glass and scroll pockets (2026-12-23) **Partial**.
 The top pocket excludes visible leading and trailing navigation glass from

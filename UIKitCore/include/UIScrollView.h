@@ -26,6 +26,8 @@ namespace Internal { struct ScrollMotion; class ScrollViewContainerAccess; }
 class UIScrollView;
 class UIScrollViewDelegate {
 public:
+    virtual bool scrollViewShouldScrollToTop(std::shared_ptr<UIScrollView>) { return true; }
+    virtual void scrollViewDidScrollToTop(std::shared_ptr<UIScrollView>) {}
     virtual void scrollViewWillBeginDragging(std::shared_ptr<UIScrollView> scrollView) {}
     virtual void scrollViewDidScroll(std::shared_ptr<UIScrollView> scrollView) {}
     // Velocity is in points per millisecond, matching UIKit. The mutable
@@ -97,6 +99,8 @@ public:
 
     [[nodiscard]] bool isScrollEnabled() const { return _isScrollEnabled; }
     void setScrollEnabled(bool scrollEnabled);
+    [[nodiscard]] bool scrollsToTop() const { return _scrollsToTop; }
+    void setScrollsToTop(bool enabled) { _scrollsToTop = enabled; }
     [[nodiscard]] bool delaysContentTouches() const { return _delaysContentTouches; }
     void setDelaysContentTouches(bool delaysContentTouches);
     [[nodiscard]] bool canCancelContentTouches() const { return _canCancelContentTouches; }
@@ -251,6 +255,9 @@ private:
     std::optional<bool> _alwaysBounceVertical;
     bool _defaultAlwaysBounceVertical = false;
     bool _isScrollEnabled = true;
+    bool _scrollsToTop = true;
+    friend class UIWindow;
+    bool beginScrollToTop();
     std::array<std::shared_ptr<UIScrollEdgeEffect>,4> _edgeEffects;
 
     bool shouldBounceHorizontally(NXFloat scrollableWidth) const;

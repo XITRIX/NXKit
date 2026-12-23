@@ -1,5 +1,7 @@
 #include <UIViewController.h>
 #include <UIScrollView.h>
+#include <UIWindow.h>
+#include "ScrollViewContainerAccess.hpp"
 #include "ViewControllerContentScrollAccess.hpp"
 
 #include <stdexcept>
@@ -18,6 +20,18 @@ std::size_t edgeIndex(NSDirectionalRectEdge edge) {
     }
 }
 
+}
+
+bool Internal::ScrollViewContainerAccess::scrollToTop(const std::shared_ptr<UIViewController>& screen) {
+    if (!screen || !screen->viewIsLoaded()) return false;
+    const auto window = screen->view()->window();
+    if (!window) return false;
+    const auto scroll = ViewControllerContentScrollAccess::resolvedContentScrollView(*screen, NSDirectionalRectEdge::top);
+    if (!scroll || scroll->window() != window || !scroll->isDescendantOf(screen->view())) return false;
+    for (auto node = std::static_pointer_cast<UIView>(scroll); node; node = node->superview().lock())
+        if (node->isHidden() || node->alpha() <= 0) return false;
+    const NXRect viewport{scroll->convertToView(scroll->bounds().origin, window), scroll->bounds().size};
+    return viewport.intersects(window->bounds()) && scroll->beginScrollToTop();
 }
 
 void UIViewController::setContentScrollView(const std::shared_ptr<UIScrollView>& scrollView,

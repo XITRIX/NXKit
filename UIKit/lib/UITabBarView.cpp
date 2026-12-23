@@ -101,7 +101,15 @@ UITabBarView::UITabBarView(NXRect frame) : UIView(frame),
         if (state==UIGestureRecognizerState::began || state==UIGestureRecognizerState::changed) {
             if(const auto touch=self->_state->_trackingTouch.lock()) self->setSelectionPosition(self->positionForFinger(touch->locationIn(self->_state->_glass)));
         }
-        if (self->_state->_dragging && state==UIGestureRecognizerState::ended) { self->_state->_dragging=false; self->activateIndex(size_t(std::round(self->_state->_position))); self->releaseLift(); }
+        if (self->_state->_dragging && state==UIGestureRecognizerState::ended) {
+            self->_state->_dragging = false;
+            const auto index = size_t(std::round(self->_state->_position));
+            // Returning the lens to its starting tab is not a repeat tap.
+            if (index == self->_state->_dragStart && !self->_state->owner.expired())
+                self->commitSelection(self->selectedItem(), true);
+            else self->activateIndex(index);
+            self->releaseLift();
+        }
         if (self->_state->_dragging && (state==UIGestureRecognizerState::cancelled || state==UIGestureRecognizerState::failed)) { self->_state->_dragging=false; self->commitSelection(self->selectedItem(),true); self->releaseLift(true); }
     };
     addGestureRecognizer(pan);

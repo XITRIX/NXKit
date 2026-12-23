@@ -6,6 +6,7 @@ namespace NXKit::Internal {
 // Multiple containers can observe a scroll view, with lifetimes tied to their owners.
 class ScrollViewContainerAccess {
 public:
+    static bool scrollToTop(const std::shared_ptr<UIViewController>& screen);
     static NXRect motionBounds(UIScrollView& scroll) { return scroll.contentOffsetBounds(); }
     static bool acceptsVerticalPan(UIScrollView& scroll) {
         return scroll.isScrollEnabled() && scroll.panGestureRecognizer()->isEnabled() &&
