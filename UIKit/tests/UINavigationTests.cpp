@@ -1019,6 +1019,47 @@ void statusBarTap(const std::shared_ptr<UIWindow>& window) {
     expect(selected->contentOffset().x == 35 && selected->contentOffset().y == -selected->adjustedContentInset().top,
            "the selected view preserves its horizontal position");
 }
+void rotateGrid(const std::shared_ptr<UIWindow>& window, const std::shared_ptr<Context>& ctx) {
+    auto root = new_shared<UIViewController>();
+    auto layout = std::make_shared<UICollectionViewFlowLayout>();
+    layout->setMinimumInteritemSpacing(0);
+    layout->setItemSize({130,200});
+    auto grid = new_shared<UICollectionView>(NXRect{},layout);
+    root->setView(grid);
+    root->setTitle("Grid");
+    root->navigationItem()->setSearchController(new_shared<UISearchController>());
+    using Source = UICollectionViewDiffableDataSource<int,int>;
+    auto source = std::make_shared<Source>(grid, [](auto,auto,const int&){return new_shared<UICollectionViewCell>();});
+    grid->dataSource = source;
+    Source::Snapshot snapshot;
+    snapshot.appendSections({0});
+    std::vector<int> ids;
+    for (int i=0; i<300; ++i) ids.push_back(i);
+    snapshot.appendItems(ids);
+    source->apply(snapshot,false);
+    auto nav = new_shared<UINavigationController>(root);
+    nav->navigationBar()->setPrefersLargeTitles(true);
+    window->setRootViewController(nav); window->makeKeyAndVisible(); frame();
+    const IndexPath path{123,0};
+    grid->setContentOffset({0, layout->layoutAttributesForItemAtIndexPath(path)->frame.minY()},false);
+    frame();
+    const auto clipped = [&] {
+        const auto row = layout->layoutAttributesForItemAtIndexPath(path)->frame;
+        return (grid->contentOffset().y + grid->adjustedContentInset().top - row.minY()) / row.height();
+    };
+    const auto before = clipped();
+    const auto originalInsets = ctx->deviceInsets;
+    ctx->deviceInsets = {0, 49, 21, 49};
+    ctx->size = {874,402};
+    layout->setItemSize({160,240});
+    frame();
+    expect(before > 0 && before < 1 && grid->cellForItemAtIndexPath(path) &&
+           std::abs(clipped() - before) < .001f, "rotation keeps a partially visible card under collapsed navigation");
+    window->setRootViewController(nullptr);
+    ctx->deviceInsets = originalInsets;
+    ctx->size = {402,874};
+    frame();
+}
 void pullNavigationRows(const std::shared_ptr<UIWindow>& window) {
     for (const auto [large, search] : {std::pair{true,true}, {true,false}, {false,true}, {false,false}}) {
         auto root = new_shared<LargeTitleScreen>("Catalog");
@@ -1547,6 +1588,6 @@ int main(int argc,char**argv){
     navigationMenuGlassLifecycle(window);
     preferredZoomLifecycle(window);
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);statusBarTap(window);pullNavigationRows(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);statusBarTap(window);pullNavigationRows(window);rotateGrid(window,ctx);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }

@@ -269,7 +269,7 @@ private:
     std::unique_ptr<Internal::ScrollMotion> _scrollMotion;
     std::uint64_t _scrollAnimationGeneration=0;
     NXRect _lastScrollLimits;
-    NXSize _lastScrollViewport;
+    NXSize _lastScrollViewport, _lastScrollContentSize;
     bool _hasScrollGeometry=false;
     UIEdgeInsets _lastSafeAreaInsets;
     UIEdgeInsets _contentInset;
@@ -347,7 +347,9 @@ private:
     void startScrollMotion(NXPoint velocity, bool predictInitialFrame = false, std::optional<NXPoint> destination = std::nullopt, NXPoint settlingRate = {});
     void applyContentOffset(NXPoint offset,bool animated=false);
     void applyMotionOffset(NXPoint offset);
-    void reconcileScrollGeometry();
+    friend class UICollectionView;
+    void layoutScrollGeometry(std::optional<NXPoint> anchor = {});
+    void reconcileScrollGeometry(std::optional<NXPoint> anchor = {});
     NXPoint uncompressedOffset(NXPoint offset);
 
     friend class UIScrollViewFocusTestHarness;

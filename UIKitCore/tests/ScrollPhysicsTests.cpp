@@ -113,6 +113,16 @@ void catching(){
  f.begin(2,500,2);f.move(2,470,2.02);f.move(2,400,2.04);f.move(2,399,2.4);f.move(2,398,2.6);f.move(2,397,2.8);f.end(2,397,3);expect(!f.scroll->isDecelerating(),"slow release discards previous fling speed");
 }
 void regrabAndGeometry(){
+ Fixture reflow;
+ reflow.scroll->setContentOffset({0,600},false);
+ UIScrollViewPhysicsTestHarness::start(reflow.scroll,{0,800});
+ auto stale=UIScrollViewPhysicsTestHarness::timer(reflow.scroll);
+ reflow.scroll->setFrame({20,100,500,350});
+ reflow.scroll->setContentSize({500,800});
+ reflow.scroll->layoutIfNeeded();
+ UIScrollViewPhysicsTestHarness::stepTimer(stale,6);
+ near(reflow.scroll->contentOffset().y,300,.001,"old inertia cannot overwrite resized content progress");
+ expect(!reflow.scroll->isDecelerating(),"reflow retires motion in the old coordinate space");
  Fixture held;held.begin(1,250,0);held.move(1,280,.02);held.move(1,350,.04);held.move(1,450,.06);
  held.scroll->setFrame({20,100,350,300});held.scroll->layoutIfNeeded();held.end(1,450,.5);
  expect(!held.scroll->isDecelerating(),"lifting after a viewport clamp cannot revive the pre-resize swipe velocity");

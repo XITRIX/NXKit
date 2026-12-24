@@ -99,6 +99,61 @@ public:
     ++reused;
   }
 };
+void resizePosition() {
+  auto plain = new_shared<UIScrollView>(NXRect{0, 0, 300, 600});
+  plain->setContentInset({20, 10, 30, 0});
+  plain->setContentSize({2000, 10000});
+  plain->layoutIfNeeded();
+  plain->setContentOffset({990, 4980}, false);
+  plain->setFrame({0, 0, 600, 300});
+  plain->setContentSize({1600, 5000});
+  plain->layoutIfNeeded();
+  expect(plain->contentOffset() == NXKit::NXPoint(790, 2480),
+         "resize preserves content fractions on both axes including insets");
+  plain->setContentSize({1600, 9000});
+  plain->layoutIfNeeded();
+  expect(plain->contentOffset().y == 2480, "pagination does not shift the viewport");
+
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setMinimumInteritemSpacing(0);
+  flow->setMinimumLineSpacing(10);
+  flow->setItemSize({100, 200});
+  auto grid = new_shared<UICollectionView>(NXRect{0, 0, 300, 600}, flow);
+  grid->setContentInset({30, 0, 20, 0});
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(grid, [](auto, auto, const int &) {
+    return new_shared<Cell>();
+  });
+  grid->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  std::vector<int> ids;
+  for (int i = 0; i < 300; ++i) ids.push_back(i);
+  snapshot.appendItems(ids);
+  source->apply(snapshot, false);
+  grid->layoutIfNeeded();
+  grid->setContentOffset({0, 41 * 210 + 50 - 30}, false);
+  grid->layoutIfNeeded();
+  // Item 123 moves from row 41 to row 24. A flat percentage lands on row 25.
+  flow->setItemSize({120, 240});
+  grid->setFrame({0, 0, 600, 300});
+  grid->layoutIfNeeded();
+  expect(grid->contentOffset().y == 24 * 250 + 60 - 30 &&
+             grid->cellForItemAtIndexPath({123, 0}),
+         "three-to-five column reflow keeps the first visible item one quarter clipped");
+  grid->setContentOffset({0, grid->contentSize().height + 20 - 300}, false);
+  grid->layoutIfNeeded();
+  grid->setFrame({0, 0, 300, 600});
+  flow->setItemSize({100, 200});
+  grid->layoutIfNeeded();
+  expect(grid->contentOffset().y == grid->contentSize().height + 20 - 600,
+         "bottom remains pinned after rotation");
+  grid->setContentOffset({0, -30}, false);
+  grid->layoutIfNeeded();
+  grid->setFrame({0, 0, 600, 300});
+  grid->layoutIfNeeded();
+  expect(grid->contentOffset().y == -30, "top remains pinned after rotation");
+}
 void collection() {
   auto flow = std::make_shared<UICollectionViewFlowLayout>();
   flow->setItemSize({112, 200});
@@ -999,6 +1054,7 @@ void input() {
 } // namespace
 int main() {
   SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
+  resizePosition();
   collection();
   appendKeepsVisibleCells();
   directionalCollectionFocus();

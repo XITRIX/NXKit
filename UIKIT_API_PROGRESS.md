@@ -2,8 +2,17 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-24** (navigation rubber-banding)
-- NXKit revision **working tree after `2825c46`**
+- Last audited **2026-12-24** (scroll position during resize)
+- NXKit revision **working tree after `faa0710`**
+
+**Partial** — On viewport resize, collections use the leading visible cell's
+index path and fractional clipping before recycling the old frames. Plain
+scroll views and missing anchors use the inset-adjusted content fraction
+when content dimensions also change. This is a portable resize policy.
+CollectionViewTests covers grid reflow, pinned edges and pagination.
+ScrollPhysicsTests covers interrupted motion. UIKitNavigationTests rotates
+a scrolled grid with collapsible search and large title. Item identity across
+simultaneous data reordering and exact native parity remain unverified.
 
 **Partial** — Expanded large titles and search rows follow the scroll view's
 actual displacement past its adjusted top and return with the same spring.

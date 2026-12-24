@@ -1136,6 +1136,12 @@ void UIScrollView::safeAreaInsetsDidChange() {
     _lastSafeAreaInsets = safeAreaInsets();
     if (!_coordinatedInsetChanges && (delta.left != 0 || delta.top != 0))
         applyContentOffset(contentOffset()+NXPoint(delta.left,delta.top));
+    // The resized viewport may still contain the previous layout's content.
+    // Wait for layout before clamping against either extent.
+    if (_hasScrollGeometry && bounds().size != _lastScrollViewport) {
+        setNeedsLayout();
+        return;
+    }
     reconcileScrollGeometry();
     layoutScrollIndicatorsIfNeeded();
 }
@@ -1699,8 +1705,11 @@ void UIScrollView::cancelDecelerationAnimations() {
     _timerAnimation.reset();_scrollMotion.reset();_isDecelerating=false;
     layer()->removeAnimation("bounds");
 }
-void UIScrollView::reconcileScrollGeometry() {
+void UIScrollView::reconcileScrollGeometry(std::optional<NXPoint> anchor) {
     const auto limits=contentOffsetBounds();const auto size=bounds().size;
+    const auto previousContent = _lastScrollContentSize;
+    const auto content = contentSize();
+    _lastScrollContentSize = content;
     if(_hasScrollGeometry&&limits==_lastScrollLimits&&size==_lastScrollViewport)return;
     if(_coordinatedInsetChanges) {
         _lastScrollLimits=limits;_lastScrollViewport=size;_hasScrollGeometry=true;
@@ -1711,6 +1720,26 @@ void UIScrollView::reconcileScrollGeometry() {
         return;
     }
     const bool resized=_hasScrollGeometry&&size!=_lastScrollViewport;
+    auto target = contentOffset();
+    if (resized && _lastScrollViewport.width > 0 && _lastScrollViewport.height > 0 &&
+        size.width > 0 && size.height > 0 && (!_timerAnimation || _isDecelerating)) {
+        // Only reflow changes the scale of content coordinates. Appending
+        // content without resizing must leave the current reading position alone.
+        const auto inset = adjustedContentInset();
+        const auto item = anchor.value_or(NXPoint{});
+        const auto resolve = [&](NXFloat offset, NXFloat leading, NXFloat oldLength, NXFloat length,
+                                 NXFloat oldEnd, NXFloat end, NXFloat projected) {
+            const auto position = offset + leading;
+            if (position <= 0 || oldLength <= 0 || length <= 0) return offset;
+            if (oldEnd > -leading && offset >= oldEnd) return end;
+            if (anchor) return projected - leading;
+            return oldLength == length ? offset : position / oldLength * length - leading;
+        };
+        target.x = resolve(target.x, inset.left, previousContent.width, content.width,
+                           _lastScrollLimits.maxX(), limits.maxX(), item.x);
+        target.y = resolve(target.y, inset.top, previousContent.height, content.height,
+                           _lastScrollLimits.maxY(), limits.maxY(), item.y);
+    }
     stopDragSmoothing();
     _lastScrollLimits=limits;_lastScrollViewport=size;_hasScrollGeometry=true;
     if(_isDragging||_isTracking) {
@@ -1719,16 +1748,16 @@ void UIScrollView::reconcileScrollGeometry() {
         // The clamped/rebased content has no remaining drag velocity. A hold
         // followed by lift must not fling using a pre-resize movement sample.
         weightedAverageVelocity={};_previousPanVelocity={};
-        applyContentOffset(getBoundsCheckedContentOffset(contentOffset()));
+        applyContentOffset(getBoundsCheckedContentOffset(target));
         _initialContentOffset=uncompressedOffset(contentOffset())+_panGestureRecognizer->translationInView(shared_from_this());
     } else if(_isDecelerating) {
-        if(resized&&contentOffset()!=getBoundsCheckedContentOffset(contentOffset())) {
+        if(resized&&contentOffset()!=getBoundsCheckedContentOffset(target)) {
             cancelDecelerationAnimations();
-            applyContentOffset(getBoundsCheckedContentOffset(contentOffset()));
+            applyContentOffset(getBoundsCheckedContentOffset(target));
             hideScrollIndicators();return;
         }
         const auto velocity=_scrollMotion?_scrollMotion->velocity():NXPoint();startScrollMotion(velocity);
-    } else applyContentOffset(getBoundsCheckedContentOffset(contentOffset()));
+    } else applyContentOffset(getBoundsCheckedContentOffset(target));
 }
 
 bool UIScrollView::applyXMLAttribute(const std::string& name, const std::string& value) {
@@ -1799,7 +1828,11 @@ bool UIScrollView::applyXMLAttribute(const std::string& name, const std::string&
 
 void UIScrollView::layoutSubviews() {
     UIView::layoutSubviews();
-    reconcileScrollGeometry();
+    layoutScrollGeometry();
+}
+
+void UIScrollView::layoutScrollGeometry(std::optional<NXPoint> anchor) {
+    reconcileScrollGeometry(anchor);
     layoutScrollIndicatorsIfNeeded();
     notifyContainers();
 

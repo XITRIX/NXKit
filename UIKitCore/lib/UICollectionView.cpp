@@ -11,6 +11,7 @@
 #include "FocusGeometry.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <tools/IBTools.h>
 
@@ -652,9 +653,12 @@ void UICollectionView::layoutSubviews() {
     bool &flag;
     ~LayoutGuard() { flag = false; }
   } guard{_layingOut};
-  UIScrollView::layoutSubviews();
-  if (_backgroundView)
-    _backgroundView->setFrame(bounds());
+  UIView::layoutSubviews();
+  const auto previousViewport = _lastViewport;
+  const bool resizing = previousViewport != bounds().size && previousViewport.width > 0 &&
+                        previousViewport.height > 0;
+  if (!resizing)
+    layoutScrollGeometry();
   const auto adjusted = adjustedContentInset();
   const UIEdgeInsets horizontalInset{0, adjusted.left, 0, adjusted.right};
   const auto viewport = bounds().size;
@@ -676,6 +680,37 @@ void UICollectionView::layoutSubviews() {
     _content->setFrame({{}, size});
     setContentSize(size);
   }
+  if (resizing) {
+    // Mounted cells still have their old frames, while the layout already
+    // knows the new ones. Resolve the leading visible cell before recycling.
+    const auto inset = adjustedContentInset();
+    const auto position = contentOffset() + NXPoint{inset.left, inset.top};
+    const NXRect visible{position, previousViewport};
+    std::optional<NXPoint> anchor;
+    NXFloat best = std::numeric_limits<NXFloat>::infinity();
+    for (const auto& [key, cell] : _visible) {
+      const auto frame = cell->frame();
+      if (!visible.intersects(frame) || frame.maxY() <= position.y || frame.maxX() <= position.x ||
+          frame.width() <= 0 || frame.height() <= 0)
+        continue;
+      const auto distance = std::hypot(std::max(0.f, frame.minX() - position.x),
+                                       std::max(0.f, frame.minY() - position.y));
+      if (distance >= best) continue;
+      const auto item = _layout->layoutAttributesForItemAtIndexPath({key.second, key.first});
+      if (!item) continue;
+      best = distance;
+      const auto project = [](NXFloat delta, NXFloat oldLength, NXFloat length) {
+        return delta < 0 ? delta : delta / oldLength * length;
+      };
+      anchor = item->frame.origin + NXPoint{
+          project(position.x - frame.minX(), frame.width(), item->frame.width()),
+          project(position.y - frame.minY(), frame.height(), item->frame.height())};
+      if (distance == 0) break;
+    }
+    layoutScrollGeometry(anchor);
+  }
+  if (_backgroundView)
+    _backgroundView->setFrame(bounds());
   auto query = bounds();
   query.origin.y -= query.height();
   query.origin.x -= query.width();

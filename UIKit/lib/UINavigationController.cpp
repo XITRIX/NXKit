@@ -380,7 +380,11 @@ void UINavigationController::layout(bool scrolling) {
         auto childScroll=child->viewIsLoaded()?Internal::ViewControllerContentScrollAccess::resolvedContentScrollView(*child,NSDirectionalRectEdge::top):nullptr;
         if(screen.scroll.lock()!=childScroll) {screen.scroll=childScroll;screen.ready=false;screen.visible=range;}
         if(changed) {
-            const bool scrolled=screen.ready&&screen.range==0&&range>0&&childScroll&&childScroll->bounds().width()>0&&childScroll->bounds().height()>0&&childScroll->contentOffset().y+childScroll->adjustedContentInset().top>.5f;
+            // A size-class change can remove the large title while retaining
+            // search. Avoid reserving an expanded row for an already scrolled page.
+            const bool scrolled = screen.ready && range > 0 && childScroll &&
+                childScroll->bounds().width() > 0 && childScroll->bounds().height() > 0 &&
+                childScroll->contentOffset().y + childScroll->adjustedContentInset().top > .5f;
             screen.range=range;screen.visible=scrolled?0:range;screen.ready=scrolled;
             if(scrolled)screen.referenceInset=childScroll->adjustedContentInset().top+range;
         }
