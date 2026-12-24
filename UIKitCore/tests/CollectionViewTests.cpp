@@ -1,5 +1,7 @@
 #include "../../UIKit/tests/RasterTestContext.hpp"
 #include "include/core/SkSurface.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPixmap.h"
 #include <CGImage.h>
 #include <UICollectionView.h>
 #include <UICollectionViewDiffableDataSource.h>
@@ -100,7 +102,73 @@ public:
     ++reused;
   }
 };
+void selectionHandleSize() {
+  auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(96, 96));
+  auto canvas = surface->getCanvas();
+  Internal::SelectionHandles handles;
+  handles.color = UIColor::black;
+  for (NXFloat height : {10.f, 18.f, 40.f}) {
+    handles.edges[0] = {23, 24, 2, height};
+    handles.edges[1] = {71, 24, 2, height};
+    canvas->clear(SK_ColorTRANSPARENT);
+    handles.draw(*canvas, {0, 0, 96, 96}, 1);
+    SkPixmap pixels;
+    if (!surface->peekPixels(&pixels)) {
+      expect(false, "selection handle raster available");
+      return;
+    }
+    for (int i = 0; i < 2; ++i) {
+      const int y = i == 0 ? 18 : 30 + int(height);
+      int diameter = 0;
+      for (int x = 0; x < 96; ++x)
+        diameter += SkColorGetA(pixels.getColor(x, y));
+      expect(std::abs(diameter / 255.f - 17.f) < .5f,
+             "selection circles stay 17 points across at every line height");
+    }
+  }
+}
+void multilineSelection() {
+  auto view = new_shared<UITextView>();
+  view->setFrame({0,0,180,180});
+  view->setTextContainerInset({8,12,8,21});
+  view->setText("Alpha\n\nBravo\nCharlie");
+  const auto left = view->caretRectForPosition({0}).minX();
+  const auto right = 180 - 21 - (left - 12);
+  auto near = [](NXFloat a, NXFloat b) { return std::abs(a-b) < .1f; };
+  for (auto alignment : {NSTextAlignment::left, NSTextAlignment::center}) {
+    view->setTextAlignment(alignment);
+    auto boxes = view->selectionRectsForRange({{2},{18}});
+    expect(boxes.size() == 4 && boxes.front().containsStart && boxes.back().containsEnd &&
+           near(boxes.front().rect.minX(), view->caretRectForPosition({2}).minX()) &&
+           near(boxes.front().rect.maxX(), right) &&
+           near(boxes[1].rect.minX(), left) && near(boxes[1].rect.maxX(), right) &&
+           near(boxes[2].rect.minX(), left) && near(boxes[2].rect.maxX(), right) &&
+           near(boxes.back().rect.minX(), left) &&
+           near(boxes.back().rect.maxX(), view->caretRectForPosition({18}).minX()),
+           "cross-line selection fills blank and interior lines within text padding");
+  }
+  view->setTextAlignment(NSTextAlignment::left);
+  view->setText("Alpha\r\n");
+  auto tight = view->selectionRectsForRange({{2},{5}});
+  auto newline = view->selectionRectsForRange({{5},{7}});
+  expect(tight.size() == 1 && newline.size() == 1 &&
+         near(tight.front().rect.maxX(), newline.front().rect.minX()) &&
+         near(newline.front().rect.maxX(), right), "only a selected CRLF fills trailing space");
+  view->setTextAlignment(NSTextAlignment::right);
+  view->setText("אבג\nדהו");
+  auto rtl = view->selectionRectsForRange({{2},{5}});
+  expect(rtl.size() >= 2 && near(rtl.front().rect.minX(), left) &&
+         near(rtl.back().rect.maxX(), right), "RTL selection continues toward the left edge");
+  view->setTextAlignment(NSTextAlignment::left);
+  view->setText("word word word word word word word word word word word word");
+  auto wrap = view->selectionRectsForRange({{2},view->endOfDocument()});
+  expect(wrap.size() > 1 && near(wrap.front().rect.maxX(), right) &&
+         near(wrap.back().rect.maxX(), view->caretRectForPosition(view->endOfDocument()).minX()),
+         "soft wrap fills through the text column and stops at the last glyph");
+}
 void editingPrimitives() {
+  multilineSelection();
+  selectionHandleSize();
   auto field = new_shared<UITextField>();
   expect(field->inputPresentation() == UITextInputPresentation::automatic, "automatic input by default");
   field->setInputPresentation(UITextInputPresentation::overlay);

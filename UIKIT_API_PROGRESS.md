@@ -2,6 +2,23 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
+Multiline selection (2026-12-24, working tree after `42093ff`) · **Partial**
+
+`UITextView` extends selection rectangles to the padded text column across
+wraps and selected line breaks, including empty lines. The ending fragment
+stays tight unless its newline is selected. Core CollectionTests cover inset
+and centered text, blank lines, CRLF, wrapping and right-to-left text.
+The iPhone 17 Pro simulator on iOS 27.0 (24A434) provided the native reference.
+Mixed-direction paragraph handling remains partial.
+
+Selection handles (2026-12-24, working tree after `42093ff`) · **Partial**
+
+`UITextField` and `UITextView` share fixed 17-point selection circles. Stems
+follow the line height. Drawing, overflow hit testing and drag tracking share
+the same radius. Core CollectionTests measure both circles at three line
+heights. The native iPhone 17 Pro iOS 27.0 (24A434) reference shows about
+50 pixels across at 3×. Exact touch thresholds remain unverified.
+
 - Last audited **2026-12-24** (live glass rendering, sheet geometry and keyboard avoidance)
 - NXKit revision **working tree after `42093ff`**
 - **Partial** — Pixel-aligned native glass can render blur reductions

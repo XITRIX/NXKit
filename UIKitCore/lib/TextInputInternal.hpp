@@ -1,5 +1,7 @@
 #pragma once
+#include "LayerDecoration.hpp"
 #include <UITextInput.h>
+#include <UIColor.h>
 #include <functional>
 #include <modules/skparagraph/include/Paragraph.h>
 
@@ -12,6 +14,21 @@ struct TextInputChrome {
                                   const std::shared_ptr<UIMenu>& menu) = nullptr;
 };
 TextInputChrome& textInputChrome();
+
+struct SelectionHandles final : LayerDecoration {
+  NXRect edges[2];
+  UIColor color = UIColor::tint;
+  static constexpr NXFloat radius = 8.5f;
+  static bool visible(NXRect edge,NXRect viewport) {
+    return edge.minX() >= viewport.minX()-edge.width() && edge.minX() <= viewport.maxX()
+        && edge.midY() >= viewport.minY() && edge.midY() <= viewport.maxY();
+  }
+  NXPoint center(int i) const {
+    const auto& edge = edges[i];
+    return {edge.midX(), i == 0 ? edge.minY()-radius*.7f : edge.maxY()+radius*.7f};
+  }
+  void draw(SkCanvas&, NXRect viewport, NXFloat opacity) const override;
+};
 
 struct TextGeometry {
   skia::textlayout::Paragraph* paragraph;

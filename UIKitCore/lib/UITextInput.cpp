@@ -1,7 +1,6 @@
 #include "TextInputInternal.hpp"
 #include "KeyboardOcclusion.hpp"
 #include "ScrollViewContainerAccess.hpp"
-#include "LayerDecoration.hpp"
 #include <DispatchQueue.h>
 #include <include/core/SkCanvas.h>
 #include <UIControl.h>
@@ -51,33 +50,19 @@ bool backwards(UITextLayoutDirection d) {
 }
 }
 
-namespace {
-struct SelectionHandles final : Internal::LayerDecoration {
-  NXRect edges[2];
-  UIColor color = UIColor::tint;
-  static NXFloat radius(NXRect edge) { return std::clamp(edge.height()*.35f,6.f,8.5f); }
-  static bool visible(NXRect edge,NXRect viewport) {
-    return edge.minX() >= viewport.minX()-edge.width() && edge.minX() <= viewport.maxX()
-        && edge.midY() >= viewport.minY() && edge.midY() <= viewport.maxY();
+using Internal::SelectionHandles;
+void SelectionHandles::draw(SkCanvas& canvas,NXRect viewport,NXFloat opacity) const {
+  SkPaint paint;
+  paint.setAntiAlias(true);
+  paint.setColor(color.raw());
+  paint.setAlphaf(paint.getAlphaf()*opacity);
+  for (int i=0; i<2; ++i) {
+    auto edge = edges[i];
+    if (!visible(edge,viewport)) continue;
+    auto dot = center(i);
+    canvas.drawRect(SkRect::MakeXYWH(edge.minX(),edge.minY(),edge.width(),edge.height()),paint);
+    canvas.drawCircle(dot.x,dot.y,radius,paint);
   }
-  NXPoint center(int i) const {
-    const auto& edge = edges[i];
-    return {edge.midX(), i == 0 ? edge.minY()-radius(edge)*.7f : edge.maxY()+radius(edge)*.7f};
-  }
-  void draw(SkCanvas& canvas,NXRect viewport,NXFloat opacity) const override {
-    SkPaint paint;
-    paint.setAntiAlias(true);
-    paint.setColor(color.raw());
-    paint.setAlphaf(paint.getAlphaf()*opacity);
-    for (int i=0; i<2; ++i) {
-      auto edge = edges[i];
-      if (!visible(edge,viewport)) continue;
-      auto dot = center(i);
-      canvas.drawRect(SkRect::MakeXYWH(edge.minX(),edge.minY(),edge.width(),edge.height()),paint);
-      canvas.drawCircle(dot.x,dot.y,radius(edge),paint);
-    }
-  }
-};
 }
 
 Internal::KeyboardPan Internal::keyboardPanAt(UITextInput& editor,NXPoint point) {
@@ -482,6 +467,34 @@ std::vector<UITextSelectionRect> UITextInput::selectionRectsForRange(UITextRange
     NXRect rect{g.origin.x+b.left(),g.origin.y+(g.singleLine ? 0 : b.top()),b.width(),g.singleLine ? g.lineHeight : b.height()};
     result.push_back({rect,box.direction == TextDirection::kRtl ? NSWritingDirection::rightToLeft : NSWritingDirection::leftToRight});
   }
+  if (!g.singleLine && !result.empty()) {
+    // Tight boxes retain the individual bidi runs. Extend only the outer
+    // boxes, so the translucent selection never paints a run twice.
+    const auto left = g.origin.x, right = left + g.paragraph->getMaxWidth();
+    const auto last = _input->document[r.end.offset-1];
+    const bool endsInBreak = !isSecureTextEntry() &&
+        (last == u'\n' || last == u'\r' || last == u'\u2028' || last == u'\u2029');
+    for (size_t first = 0, next; first < result.size(); first = next) {
+      auto low = first, high = first;
+      const auto mid = result[first].rect.midY();
+      for (next = first+1; next < result.size() && result[next].rect.minY() < mid; ++next) {
+        if (result[next].rect.minX() < result[low].rect.minX()) low = next;
+        if (result[next].rect.maxX() > result[high].rect.maxX()) high = next;
+      }
+      const bool rtl = result[first].writingDirection == NSWritingDirection::rightToLeft;
+      const bool fromPrevious = first != 0;
+      const bool toNext = next < result.size() || endsInBreak;
+      if (rtl ? toNext : fromPrevious) {
+        auto& rect = result[low].rect;
+        rect.size.width += std::max(0.f, rect.minX() - left);
+        rect.origin.x = std::min(rect.minX(), left);
+      }
+      if (rtl ? fromPrevious : toNext) {
+        auto& rect = result[high].rect;
+        rect.size.width = std::max(rect.width(), right - rect.minX());
+      }
+    }
+  }
   if (!result.empty()) { result.front().containsStart = true; result.back().containsEnd = true; }
   return result;
 }
@@ -631,7 +644,7 @@ bool UITextInput::hitsSelectionHandle(NXPoint point) const {
   for (int i=0; i<2; ++i) {
     auto dot = handles->center(i);
     if (SelectionHandles::visible(handles->edges[i],viewport) &&
-        std::hypot(point.x-dot.x,point.y-dot.y) <= SelectionHandles::radius(handles->edges[i])+4) return true;
+        std::hypot(point.x-dot.x,point.y-dot.y) <= SelectionHandles::radius+4) return true;
   }
   return false;
 }
@@ -907,7 +920,7 @@ class TextGesture final : public UIGestureRecognizer {
       point = point + handleOffset;
       // The finger covers the handle and part of the neighbouring line.
       // Keep tracking the current line until the handle clears that overlap.
-      const auto radius = SelectionHandles::radius(activeLine);
+      const auto radius = SelectionHandles::radius;
       if (std::abs(point.y-activeLine.midY()) < activeLine.height()+radius)
         point.y = activeLine.midY();
       else point.y += point.y > activeLine.midY() ? -radius : radius;
