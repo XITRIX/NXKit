@@ -11,7 +11,10 @@ std::vector<SkRect> captureBackdropRegions(const std::function<void(SkCanvas*)>&
         std::vector<SkRect> areas;
     protected:
         SaveLayerStrategy getSaveLayerStrategy(const SaveLayerRec& rec) override {
-            if(rec.fBounds&&rec.fPaint&&rec.fPaint->getImageFilter())areas.push_back(*rec.fBounds);
+            // A restore-time filter over an initialized layer would reintroduce
+            // the padded copy. Count only direct reads of the live backdrop.
+            if (rec.fBounds && rec.fBackdrop && !(rec.fSaveLayerFlags & SkCanvas::kInitWithPrevious_SaveLayerFlag))
+                areas.push_back(*rec.fBounds);
             return kNoLayer_SaveLayerStrategy;
         }
     } canvas;

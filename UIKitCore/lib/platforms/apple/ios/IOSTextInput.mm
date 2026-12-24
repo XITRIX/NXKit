@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #include "TextInputInternal.hpp"
+#include "KeyboardOcclusion.hpp"
 #include <UIResponder.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
@@ -174,6 +175,22 @@ void configure(id<UITextInputTraits> client, NXKit::UITextInput& input) {
     NXKeyboardClient *client = self.client;
     if (!client) return;
     if (pan.state == UIGestureRecognizerStateBegan) client->dismissing = YES;
+    // UIKit updates the docked guide before our pan target runs. Its top
+    // stays fixed until contact and follows reversals. On release the guide
+    // already contains the destination, so let the timed notification settle it.
+    if (pan.state == UIGestureRecognizerStateChanged) {
+        if (@available(iOS 15.0,*)) {
+            UIView *host = self.superview;
+            UIWindow *window = host.window;
+            if (window && client.isFirstResponder) {
+                const auto frame = [host convertRect:host.keyboardLayoutGuide.layoutFrame toView:window];
+                const auto overlap = CGRectIntersection(window.bounds, frame);
+                if (!CGRectIsEmpty(overlap) && CGRectGetMaxY(overlap) >= CGRectGetMaxY(window.bounds))
+                    NXKit::Internal::reportKeyboardDrag((__bridge void*)window,
+                        NXKit::NXFloat(CGRectGetHeight(overlap)));
+            }
+        }
+    }
     if (pan.state == UIGestureRecognizerStateCancelled || pan.state == UIGestureRecognizerStateFailed)
         client->dismissing = NO;
 }

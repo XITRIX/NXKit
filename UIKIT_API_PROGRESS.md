@@ -2,8 +2,40 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-24** (custom navigation titles and scrollable menus)
-- NXKit revision **working tree after `5de81bb`**
+- Last audited **2026-12-24** (live glass rendering, sheet geometry and keyboard avoidance)
+- NXKit revision **working tree after `42093ff`**
+- **Partial** — Pixel-aligned native glass can render blur reductions
+  directly into their output textures using the preceding level. Animated
+  fractional transforms and complex clips retain the deferred path.
+  NativeGlassBlurTests exercises two capture densities and deep reductions.
+  Three Mac Metal test frames matched exactly. On iPhone 15 Pro Max,
+  three comments replays measured 93–97 FPS opening, 77–78 expanding and
+  81–91 scrolling. Sampled expansion passes fell from 130 to 102. The
+  120 FPS target remains unmet. No public API change.
+- **Partial** — The native glass blur atlas now uses clamp sampling over
+  the union of emitted tiles. Each level already clamps to its own texel
+  centers. Custom shaders retain decal sampling. NativeGlassBlurTests
+  compare both base-level layouts to a full pyramid. In the 2026-12-24
+  follow-up, two ReManga expansion replays measured 68–74 FPS, below 120.
+  The sheet pass improved, but end-to-end gains were inconclusive.
+- **Partial** — Native glass and glass groups filter the current backdrop directly.
+  Matching blur requests within a frame reuse the same reduction, and the
+  highlight shader skips empty bands. No public API change. Glass container
+  tests exercise changing backgrounds at fractional positions at 2× and 3×
+  and check direct, bounded backdrop passes. ReManga's iPhone replay on its
+  bundled NXKit reached 80–82 FPS opening comments, 71–72 expanding and
+  84–85 scrolling. Sustained 120 Hz remains unverified.
+- `UIView::keyboardLayoutGuide()` is **Partial**. Its read-only `UILayoutGuide`
+  reports the docked iOS keyboard in local coordinates and otherwise uses
+  the bottom safe area. Floating keyboard tracking and constraint anchors
+  remain unsupported. Sheet tests cover keyboard lift for a focused descendant,
+  the large height limit, dismissal, and asymmetric display corner radii.
+  Interactive iOS dismissal samples the docked keyboard guide during the
+  native pan. Layout follows each change without starting another animation.
+  Sheet regression tests cover partial dismissal and reversal.
+  Flat background-only layers apply opacity directly, including sheet dimmers.
+  Raster tests compare single fills with overlapping group opacity.
+  The sheet preserves its logical detent while the keyboard is visible.
 - Empty areas of the navigation bar’s side-item glass pass taps through to
   custom title controls. Scrollable menus open with the first checked action
   centered where possible, clamped to the list edges. Navigation and button

@@ -644,7 +644,7 @@ void CAGlassContainerLayer::drawGroup(SkCanvas* canvas, std::vector<Item>& items
                     auto description=*item.material;
                     description.setBackdropPyramid(pyramidRadii[captureScale],description.backdropPyramid()->taps,
                         1.6f*pyramidMinima.at(captureScale),description.backdropPyramid()->initialTaps);
-                    atlas=sharedPyramids.emplace(captureScale,Internal::BackdropShader::makePyramid(description,pyramidDomains.at(captureScale),scale,canvas,sharedPrefix,true)).first;
+                    atlas=sharedPyramids.emplace(captureScale,Internal::BackdropShader::makePyramid(description,pyramidDomains.at(captureScale),scale,canvas,sharedPrefix,true,true)).first;
                 }
                 itemPyramids[i]=atlas->second;
                 maximumRadius=std::max(maximumRadius,atlas->second.sampleReach/scale);
@@ -822,7 +822,7 @@ void CAGlassContainerLayer::drawGroup(SkCanvas* canvas, std::vector<Item>& items
         regions.push_back(region);
     }
     area = SkRect::MakeLTRB(area.left() * scale, area.top() * scale, area.right() * scale, area.bottom() * scale);
-    SkPaint paint; paint.setBlendMode(SkBlendMode::kSrc); paint.setImageFilter(std::move(filter));
+    SkPaint paint; paint.setBlendMode(SkBlendMode::kSrc);
     canvas->save(); canvas->scale(1 / scale, 1 / scale);
     // saveLayer bounds are only an allocation hint. A real clip keeps each
     // runtime filter local, rather than shading the entire window per group.
@@ -830,7 +830,9 @@ void CAGlassContainerLayer::drawGroup(SkCanvas* canvas, std::vector<Item>& items
     for(auto region:regions) {
         region=SkRect::MakeLTRB(region.left()*scale,region.top()*scale,region.right()*scale,region.bottom()*scale);
         canvas->save();canvas->clipRect(region);
-        canvas->saveLayer(SkCanvas::SaveLayerRec(&region, &paint, SkCanvas::kInitWithPrevious_SaveLayerFlag));
+        // This layer has no foreground draws. Filter the live parent directly
+        // so the input halo does not require a second initialized layer.
+        canvas->saveLayer(SkCanvas::SaveLayerRec(&region, &paint, filter.get(), 0));
         canvas->restore();canvas->restore();
     }
     canvas->restore();

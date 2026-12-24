@@ -135,6 +135,8 @@ public:
     std::shared_ptr<UILayoutGuide> layoutMarginsGuide();
     std::shared_ptr<UILayoutGuide> readableContentGuide();
     std::shared_ptr<UILayoutGuide> safeAreaLayoutGuide();
+    /// Read-only docked keyboard geometry, falling back to the bottom safe area.
+    std::shared_ptr<UILayoutGuide> keyboardLayoutGuide();
     void setLayoutMargins(UIEdgeInsets layoutMargins);
 
     UIEdgeInsets safeAreaInsets() { return _safeAreaInsets; }
@@ -265,7 +267,7 @@ private:
 
     std::optional<UIColor> _tintColor;
 
-    std::shared_ptr<UILayoutGuide> _marginGuide,_safeGuide,_readableGuide;
+    std::shared_ptr<UILayoutGuide> _marginGuide,_safeGuide,_readableGuide,_keyboardGuide;
     UIEdgeInsets _layoutMargins{8,8,8,8};
     UIEdgeInsets _calculatedLayoutMargins;
     UIEdgeInsets _safeAreaInsets;

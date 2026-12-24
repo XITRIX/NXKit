@@ -14,6 +14,10 @@ public:
 
 private:
   friend class UIView;
+  friend class KeyboardGuideTestHarness;
+  struct KeyboardState;
+  std::shared_ptr<KeyboardState> _keyboard;
+  void updateKeyboard(NXFloat overlap, double duration);
   UILayoutGuide(std::shared_ptr<UIView> view, bool margins,
                 bool readable = false)
       : _view(view), _margins(margins), _readable(readable),

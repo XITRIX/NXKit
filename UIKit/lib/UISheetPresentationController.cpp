@@ -283,7 +283,7 @@ public:
     root->layer()->setCornerRadius(radius);
     root->layer()->setCornerCurve(CALayerCornerCurve::continuous);
     auto cornerConfiguration = UICornerConfiguration::corners(UICornerRadius::fixed(radius));
-    if (inset > 0 && !preferredCornerRadius() && scale > 0) {
+    if (!preferredCornerRadius() && scale > 0) {
       if (const auto window = root->window()) {
         const auto screen = window->bounds();
         const auto bottomLeft = container->convertToView({frame.minX() + inset, frame.maxY() - inset}, window);
@@ -293,7 +293,8 @@ public:
           const auto gap = std::max({0.f, horizontalInset, screen.maxY() - location.y});
           const auto concentric = std::clamp((displayRadius - gap) / scale, radius,
               std::min(bounds.width(), bounds.height()) / 2);
-          return UICornerRadius::fixed(std::lerp(concentric, radius, spansContainer ? solid : 0));
+          // The live gap already includes detent progress, including zero at large.
+          return UICornerRadius::fixed(concentric);
         };
         const auto top = UICornerRadius::fixed(radius);
         cornerConfiguration = UICornerConfiguration::uniformTopRadius(top,
@@ -347,6 +348,17 @@ public:
     for (auto hit = touch->view().lock(); hit; hit = hit->superview().lock()) {
       if (const auto scroll = std::dynamic_pointer_cast<UIScrollView>(hit);
           scroll && ScrollViewContainerAccess::acceptsVerticalPan(*scroll)) {
+        // A keyboard-dismissal pan already changes the sheet's visible height.
+        // Do not also transfer the same travel to the detent or pull-to-dismiss.
+        const auto mode = scroll->keyboardDismissMode();
+        if (mode == UIScrollViewKeyboardDismissMode::interactive ||
+            mode == UIScrollViewKeyboardDismissMode::interactiveWithAccessory) {
+          const auto window = root->window();
+          const auto editor = std::dynamic_pointer_cast<UIView>(UIResponder::currentFirstResponder());
+          if (window && editor && editor->isDescendantOf(root) &&
+              window->keyboardLayoutGuide()->layoutFrame().height() > window->safeAreaInsets().bottom)
+            return false;
+        }
         const auto weak = weak_from_this();
         _trackingScroll = scroll;
         ScrollViewContainerAccess::coordinatePresentationPan(*scroll, shared_from_this(),

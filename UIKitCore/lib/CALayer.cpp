@@ -502,8 +502,14 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
     SkPaint paint;
     paint.setAntiAlias(true);
 
-    // Opacity save 3
-    if (_opacity < 1) {
+    // A flat fill (including a presentation dimmer) is one draw. Its
+    // opacity can be applied directly without copying the entire backdrop.
+    const bool flatFill = _opacity < 1 && _backgroundColor && !_contents &&
+        _sublayers.empty() && !_shadowColor && !_borderColor && !_mask &&
+        _contentMasks.empty() && !Internal::LayerContentPaint::current &&
+        typeid(*this) == typeid(CALayer);
+    const bool isolateOpacity = _opacity < 1 && !flatFill;
+    if (isolateOpacity) {
         // Backdrop layers nested in an opacity group must still see the
         // already-rendered pixels behind the group. A transparent offscreen
         // surface makes blur and refraction disappear for every intermediate
@@ -543,6 +549,7 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
     if (_backgroundColor.has_value()) {
         paint.setColor(_backgroundColor->raw());
         Internal::LayerContentPaint::configure(paint, *_backgroundColor);
+        if (flatFill) paint.setAlphaf(paint.getAlphaf() * _opacity);
 
         // An existing rounded clip already supplies edge coverage.
         if (_masksToBounds) canvas->drawPaint(paint);
@@ -630,8 +637,7 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
         canvas->restore();
     }
 
-    // Opacity save 3 // restore
-    if (_opacity < 1) {
+    if (isolateOpacity) {
         canvas->restore();
     }
 

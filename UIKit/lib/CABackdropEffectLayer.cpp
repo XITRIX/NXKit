@@ -399,7 +399,7 @@ sk_sp<SkImageFilter> CABackdropEffectLayer::imageFilterForCurrentState(SkCanvas*
     auto imageFilter = _variableBlur ? Internal::progressiveBlurFilter(*_variableBlur,layerSize,layerContentsScale) : Internal::BackdropShader::makeFilter(
         effect, _runtimeEffect, layerSize, layerCornerRadius, cornerCurve(),
         layerContentsScale, _interaction->glow(), localInteraction, canvas, _glassMaterial.has_value(), spread,
-        _interaction->menuPanel(), sheet, sheet ? _pyramidCache.get() : nullptr
+        _interaction->menuPanel(), sheet || _glassMaterial.has_value(), sheet ? _pyramidCache.get() : nullptr
     );
     if (!imageFilter) {
         invalidateImageFilterCache();
@@ -575,7 +575,12 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
 
     const auto rect = SkRect::MakeWH(layerBounds.width(), layerBounds.height());
     SkAutoCanvasRestore restoreBackdropOpacity(context, false);
-    if (_backdropOpacity < 1) {
+    // The sheet already restores its filtered backdrop in a separate pass.
+    // Fade that pass directly instead of nesting a second full-sheet copy.
+    const auto resolvedMaterial = resolvedEffect(layerBounds.size);
+    const bool nativeMaterial = !Internal::BackdropShader::uniformValues(*resolvedMaterial, "nativeFaceBlack").empty();
+    const bool sheetFilter = _interaction->sheet() && nativeMaterial;
+    if (_backdropOpacity < 1 && !sheetFilter) {
         auto area = rect;
         area.outset(renderingOutset(), renderingOutset());
         SkPaint opacityPaint;
@@ -600,15 +605,14 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
         && std::isfinite(contentsScale())
         ? std::max<NXFloat>(1, contentsScale()) : 1.0f;
     auto outputRect = rect;
-    const auto resolvedMaterial = resolvedEffect(layerBounds.size);
-    const bool nativeMaterial = !Internal::BackdropShader::uniformValues(*resolvedMaterial, "nativeFaceBlack").empty();
     const bool nativeExterior=nativeMaterial && hasNativeExterior(*resolvedMaterial,shadowOpacity(),shadowColor().has_value());
     if (nativeExterior && !masksToBounds()) outputRect.outset(resolvedMaterial->outputOutset(), resolvedMaterial->outputOutset());
     const auto filterRect = SkRect::MakeLTRB(outputRect.left() * filterScale, outputRect.top() * filterScale,
         outputRect.right() * filterScale, outputRect.bottom() * filterScale);
     // The filter reads the original canvas below. Composite its output
     // directly over that same live backdrop, never over a transparent group.
-    if (_materialization < 1) effectPaint.setAlphaf(_materialization);
+    const auto alpha = sheetFilter ? _materialization * _backdropOpacity : _materialization;
+    if (alpha < 1) effectPaint.setAlphaf(alpha);
     else if (nativeMaterial) effectPaint.setBlendMode(SkBlendMode::kSrc);
     context->save();
     // Apply coverage once in device space; the built-in shader supplies the
@@ -619,9 +623,9 @@ void CABackdropEffectLayer::draw(SkCanvas* context) {
     // exterior materials replace pixels with kSrc; limit that replacement to
     // their declared output before bounding the sharp backdrop input.
     if (nativeExterior) context->clipRect(filterRect);
-    if(nativeMaterial&&_interaction->sheet()) {
-        // The sheet has no content of its own to filter. Use the existing
-        // device as the input and retain the rounded destination clip.
+    if (nativeMaterial) {
+        // Only the filtered backdrop is drawn here. Keep the rounded output
+        // clip and fade on restore, without initializing a padded input layer.
         const auto filter=effectPaint.refImageFilter();
         effectPaint.setImageFilter(nullptr);
         context->saveLayer(SkCanvas::SaveLayerRec(&filterRect,&effectPaint,filter.get(),0));

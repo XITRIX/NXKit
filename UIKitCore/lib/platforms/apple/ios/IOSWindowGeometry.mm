@@ -370,7 +370,13 @@ bool IOSWindowGeometry::setDisplayRate(int rate) {
 #include <SDL3/SDL_video.h>
 
 namespace NXKit::Internal {
-std::shared_ptr<void> observeKeyboard(KeyboardChange change) {
+static NSNotificationName const keyboardDrag = @"NXKeyboardDrag";
+void reportKeyboardDrag(void* nativeWindow, NXFloat overlap) {
+    [NSNotificationCenter.defaultCenter postNotificationName:keyboardDrag
+        object:(__bridge ::UIWindow *)nativeWindow userInfo:@{@"overlap": @(overlap)}];
+}
+
+std::shared_ptr<void> observeKeyboard(KeyboardChange change, bool interactive) {
     auto window = SDL_GetKeyboardFocus();
     if (!window) return {};
     __weak ::UIWindow *nativeWindow = (__bridge ::UIWindow *)SDL_GetPointerProperty(
@@ -378,9 +384,19 @@ std::shared_ptr<void> observeKeyboard(KeyboardChange change) {
     if (!nativeWindow) return {};
     struct Subscription {
         __strong id token;
-        ~Subscription() { [NSNotificationCenter.defaultCenter removeObserver:token]; }
+        __strong id drag;
+        ~Subscription() {
+            [NSNotificationCenter.defaultCenter removeObserver:token];
+            if (drag) [NSNotificationCenter.defaultCenter removeObserver:drag];
+        }
     };
     auto subscription = std::make_shared<Subscription>();
+    if (interactive) {
+        subscription->drag = [NSNotificationCenter.defaultCenter
+            addObserverForName:keyboardDrag object:nativeWindow queue:nil usingBlock:^(NSNotification *note) {
+                change([note.userInfo[@"overlap"] floatValue], 0);
+            }];
+    }
     subscription->token = [NSNotificationCenter.defaultCenter
         addObserverForName:UIKeyboardWillChangeFrameNotification object:nil
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {

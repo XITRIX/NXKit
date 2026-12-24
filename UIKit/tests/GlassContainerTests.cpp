@@ -142,6 +142,25 @@ void testMaterialization() {
                "effect-only animation leaves content visible");
     }
 }
+void testLiveBackdropChanges() {
+    auto root = new_shared<UIView>(NXRect(0, 0, 320, 180));
+    auto glass = item({16.25f, 20.5f, 288, 140}, UIGlassEffect());
+    root->addSubview(glass);
+    root->layoutIfNeeded();
+    for (int scale : {2, 3}) {
+        glass->layer()->setContentsScale(scale);
+        root->setBackgroundColor(UIColor::black);
+        const auto dark = render(root, scale);
+        root->setBackgroundColor(UIColor::white);
+        const auto light = render(root, scale);
+        root->setBackgroundColor(UIColor::black);
+        const auto restored = render(root, scale);
+        expect(red(light, 160, 90, scale) > red(dark, 160, 90, scale),
+               "fractionally positioned glass samples the current backdrop");
+        expect(red(restored, 160, 90, scale) == red(dark, 160, 90, scale),
+               "a reused blur graph retains no color from the preceding frame");
+    }
+}
 void testDisconnectedFilterRegions() {
     auto container=new_shared<GlassContainerView>();container->setFrame({0,0,1000,200});
     auto a=item({20,60,60,60}),b=item({900,60,60,60});
@@ -921,6 +940,7 @@ void reference(const std::string& output, float offset, float factor, bool dark)
 int main(int argc,char** argv) {
     testSemanticInk();
     testMaterialization();
+    testLiveBackdropChanges();
     testDisconnectedFilterRegions();
     if (argc < 3) {
         testForegroundRefraction();

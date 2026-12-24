@@ -184,9 +184,16 @@ UISheetPresentationController::frameOfPresentedViewInContainerView() const {
   const auto usable = bounds.insetBy(UIEdgeInsets::zero - safe);
   const auto target = presentedViewController();
   const auto preferred = target ? target->preferredContentSize() : NXSize{};
-  const auto height =
-      std::clamp(selectedDetentValue() + safe.bottom,
-                 0.f, bounds.height());
+  const auto bottom = container->safeAreaInsets().bottom;
+  auto height = std::clamp(selectedDetentValue() + bottom, 0.f, bounds.height());
+  // Keep the selected detent and its visible content height while editing.
+  // Large sheets already occupy the available space above the keyboard.
+  const auto keyboard = container->keyboardLayoutGuide()->layoutFrame().height();
+  if (keyboard > bottom && height < maximumDetentValue() + bottom) {
+    const auto responder = std::dynamic_pointer_cast<UIView>(UIResponder::currentFirstResponder());
+    if (responder && responder->isDescendantOf(presentedView()))
+      height = std::min(maximumDetentValue() + bottom, height + keyboard - bottom);
+  }
   if (regularWidth || compactHeight) {
     const auto width = compactHeight && !_preferredEdgeWidth ? usable.width()
         : std::min(usable.width(), !prefersPageSizing() && preferred.width > 0 ? preferred.width : 540.f);

@@ -1,4 +1,7 @@
 #include <DispatchQueue.h>
+#include "include/core/SkBitmap.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
 #include <SkiaCtx.h>
 #include <UIEvent.h>
 #include <UIKit.h>
@@ -18,6 +21,12 @@ namespace NXKit {
 class DispatchQueueTestHarness {
 public:
   static void drain() { DispatchQueue::main()->performAll(); }
+};
+class KeyboardGuideTestHarness {
+public:
+  static void setOverlap(const std::shared_ptr<UIWindow>& window, NXFloat height) {
+    window->keyboardLayoutGuide()->updateKeyboard(height, 0);
+  }
 };
 class SheetContext : public SkiaCtx {
 public:
@@ -75,6 +84,26 @@ int main() {
   const auto backdropOpacity = [](const std::shared_ptr<CALayer>& layer) {
     return std::any_cast<NXFloat>(*layer->value("backdropOpacity"));
   };
+  {
+    auto dimmer = new_shared<UIView>(NXKit::NXRect{0, 0, 16, 16});
+    dimmer->setBackgroundColor(UIColor::black);
+    dimmer->setAlpha(.2f);
+    auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(16, 16));
+    auto pixel = [&] {
+      surface->getCanvas()->clear(SK_ColorWHITE);
+      dimmer->layer()->skiaRender(surface->getCanvas());
+      SkBitmap bitmap;
+      bitmap.allocN32Pixels(16, 16);
+      surface->readPixels(bitmap, 0, 0);
+      return SkColorGetR(bitmap.getColor(8, 8));
+    };
+    expect(pixel() == 204, "a flat sheet dimmer applies its opacity once");
+    auto child = new_shared<UIView>(dimmer->bounds());
+    child->setBackgroundColor(UIColor::black);
+    dimmer->addSubview(child);
+    // Skia rounds the offscreen restore and direct blend one byte apart.
+    expect(std::abs(int(pixel()) - 204) <= 1, "overlapping fills retain group opacity");
+  }
   class Content : public UIViewController {
   public:
     bool blocked = false;
@@ -121,6 +150,34 @@ int main() {
          "an explicit sheet radius applies to every corner");
   sheet->setPreferredCornerRadius(std::nullopt);
   window->layoutIfNeeded();
+  {
+    const auto surface = sheet->presentedView();
+    const auto factor = surface->transform().m11;
+    const auto guide = content->view()->keyboardLayoutGuide();
+    const auto resting = guide->layoutFrame();
+    struct Editor : UIView { bool canBecomeFirstResponder() const override { return true; } };
+    auto editor = new_shared<Editor>();
+    content->view()->addSubview(editor);
+    expect(editor->becomeFirstResponder(), "sheet editor receives focus");
+    KeyboardGuideTestHarness::setOverlap(window, 334);
+    expect(close(surface->bounds().height(), 738) &&
+               close(guide->layoutFrame().height() * factor, 334 - 8),
+           "floating sheet lifts by keyboard overlap beyond safe area and maps the guide through scale");
+    for (NXFloat overlap : {304.f, 206.f, 118.f, 176.f, 294.f, 334.f}) {
+      KeyboardGuideTestHarness::setOverlap(window, overlap);
+      expect(close(surface->bounds().height(), 404 + overlap) &&
+                 close(guide->layoutFrame().height() * factor, overlap - 8) &&
+                 !surface->layer()->presentation(),
+             "dragging down and reversing keeps the sheet and guide on the same live keyboard edge");
+    }
+    KeyboardGuideTestHarness::setOverlap(window, 520);
+    expect(close(surface->bounds().height(), 812), "keyboard lift stops at the large frame");
+    editor->resignFirstResponder();
+    KeyboardGuideTestHarness::setOverlap(window, 0);
+    expect(close(surface->bounds().height(), 438) && guide->layoutFrame() == resting,
+           "keyboard dismissal restores the original detent and guide");
+    editor->removeFromSuperview();
+  }
   expect(navigation->view()->safeAreaInsets() == UIEdgeInsets{0, 0, 34, 0},
          "floating visual transform preserves logical safe-area APIs");
   expect(
@@ -224,6 +281,10 @@ int main() {
          "a smaller detent retains floating glass with transparent solid chrome");
   height = 5000;
   sheet->animateChanges([&] { sheet->invalidateDetents(); });
+  expect(close(sheet->presentedView()->effectiveRadius(UIRectCorner::bottomLeft), 62) &&
+             close(sheet->presentedView()->effectiveRadius(UIRectCorner::bottomRight), 54) &&
+             close(sheet->presentedView()->effectiveRadius(UIRectCorner::topLeft), 36),
+         "large sheet matches asymmetric display corners without changing the top corners");
   expect(sheet->frameOfPresentedViewInContainerView() ==
              NXKit::NXRect{0, 62, 402, 812},
          "custom changes reach large logical geometry through animateChanges");
@@ -507,6 +568,11 @@ int main() {
   moveExpansion(UITouchPhase::moved, almostLarge);
   std::this_thread::sleep_for(std::chrono::milliseconds(42));
   DispatchQueueTestHarness::drain();
+  const auto liveScale = expandingGlass->transform().m11;
+  const auto liveGap = expandingGlass->bounds().width() * (1 - liveScale) / 2;
+  expect(close(expandingGlass->effectiveRadius(UIRectCorner::bottomLeft) * liveScale + liveGap, 62) &&
+             close(expandingGlass->effectiveRadius(UIRectCorner::bottomRight) * liveScale + liveGap, 54),
+         "both bottom corners remain concentric during the interactive approach to large");
   const auto opacityNearLarge = backdropOpacity(expandingGlass->layer());
   expect(close(scrollingCardContent->bounds().height(), largeHeight - 4) &&
              opacityNearLarge > 0 && opacityNearLarge < .01f &&

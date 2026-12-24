@@ -22,7 +22,7 @@ using namespace NXKit::Internal;
 namespace {
 int failures=0;
 void expect(bool v,const char* message) { if(!v) { ++failures;std::cerr<<message<<std::endl; } }
-std::array<unsigned char,384> render(float radius,float captureScale,int period=0) {
+std::array<unsigned char,384> render(float radius,float captureScale,int period=0,bool nativeAtlas=false,bool integral=false) {
     constexpr int width=1206,height=1206;
     auto input=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width,height));
     auto canvas=input->getCanvas();canvas->clear(SK_ColorBLACK);
@@ -38,7 +38,9 @@ std::array<unsigned char,384> render(float radius,float captureScale,int period=
     auto runtime=BackdropShader::compile(effect);
     auto surface=SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width,8));
     surface->getCanvas()->translate(0,-height/2+4);
-    SkPaint filtered;filtered.setImageFilter(BackdropShader::makeFilter(effect,runtime,{402,402},0,CALayerCornerCurve::circular,3));
+    SkPaint filtered;
+    filtered.setImageFilter(BackdropShader::makeFilter(effect,runtime,{402,402},0,
+        CALayerCornerCurve::circular,3,0,{},integral ? canvas : nullptr,nativeAtlas,0,false,nativeAtlas));
     surface->getCanvas()->drawImage(input->makeImageSnapshot(),0,0,SkSamplingOptions(),&filtered);
     SkBitmap bitmap;bitmap.allocN32Pixels(width,8);surface->readPixels(bitmap,0,0);
     std::array<unsigned char,384> result;
@@ -112,6 +114,26 @@ void sheetSampling() {
 }
 }
 int main(int argc,char**argv) {
+    // At 3x and half-density capture these exercise both a retained base
+    // level and an atlas that starts at the first prefiltered level.
+    for (float radius : {.5f, 5.f}) {
+        expect(render(radius,.5f,8,true)==render(radius,.5f,8,false),
+               "native atlas sampling matches the full decal pyramid");
+    }
+    // Integral transforms let native controls draw each reduction directly.
+    // Compare against the filter path with a signed halo and multiple levels.
+    for (float scale : {.5f, .125f}) {
+        expect(render(5,scale,64,false,true)==render(5,scale,64,true,true),
+               "direct glass reductions preserve the stripe response");
+        // On the nearly uniform high-blur case the raster backend can
+        // round a filtered channel differently at an 8-bit boundary.
+        const auto reference=render(12,scale,32,false,true);
+        const auto direct=render(12,scale,32,true,true);
+        int delta=0;
+        for (size_t i=0;i<reference.size();++i)
+            delta=std::max(delta,std::abs(int(reference[i])-int(direct[i])));
+        expect(delta<=1,"deep glass reductions stay within one channel step");
+    }
     double current=0;size_t count=0;
     for(const auto& ref:nativeBlurReferences) {
         const auto a=render(ref.radius,ref.scale);

@@ -321,6 +321,12 @@ half3 nativeGlassHighlight(float sdf, float2 localNormal, float2 globalNormal, h
     float key = 0.0;
     float fill = 0.0;
     float localSDF=nativeHighlightResponse.w>.5?sdf/max(norm,.000001):sdf;
+    // Both primary and diffuse SDF bands vanish beyond their outermost
+    // extent. Keep the same headroom clamp and half conversion in the body.
+    float extent=max(keyHeight,fillHeight)*max(1.0,nativeHighlightMatrixOptions.w);
+    if(-localSDF>=extent || localSDF>5.0)
+        return half3(nativeLightingClampColor(color,min(nativeLightingClamp.x,nativeLightingHeadroom()),
+            nativeLightingClamp.y));
     if (nativeKeyHighlight.z > 0.0) {
         float primary=nativeLightingSDFBand(localSDF,keyHeight,curvature,normal);
         float diffuse=nativeLightingSDFBand(localSDF,keyHeight*nativeHighlightMatrixOptions.w,1.0,normal);

@@ -258,6 +258,8 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
         // pixel lattice; all other transforms retain the original filter DAG.
         prefix=freezePrefix(canvas,input,radiusScale);
     }
+    sk_sp<SkShader> previousTexture;
+    sk_sp<SkShader> directReduction;
     const auto reduction=[&](const auto& taps,sk_sp<SkImageFilter> input) {
         SkRuntimeShaderBuilder builder(program(taps.size()));
         std::vector<NXFloat> values(taps.size()*4);
@@ -266,6 +268,14 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
             reach=std::max(reach,std::hypot(t[0],t[1]));
         }
         builder.uniform("pyramidTaps").set(values.data(),values.size());
+        // An already evaluated level can feed the stencil directly. The
+        // destination device supplies the output bounds, avoiding a second
+        // full-level draw just to copy a runtime filter's result.
+        if (previousTexture) {
+            builder.child("previous")=std::move(previousTexture);
+            directReduction=builder.makeShader();
+            if (directReduction) return SkImageFilters::Shader(directReduction);
+        }
         // A weighted sum cannot create color outside the finite support of
         // its taps. Trim the shared evaluation halo where it only sees decal.
         return SkImageFilters::RuntimeShader(builder,reach*.5f,"previous",std::move(input),shareLevels);
@@ -289,6 +299,7 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
             support.outset(3,3);
         }
     }
+    auto atlasBounds=SkRect::MakeEmpty();
     NXFloat atlasHeight=height+2;
     for(int i=0;i<=last;++i) {
         const auto w=width/divisor,h=height/divisor;
@@ -305,19 +316,33 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
             const SkDevice::CreateInfo info(device->imageInfo().makeDimensions(pixels.size()),
                 kUnknown_SkPixelGeometry,nullptr);
             auto intermediate=device->createDevice(info,nullptr);
+            auto shader=std::move(directReduction);
             if(intermediate) {
                 {
                     SkCanvas target(intermediate);target.clear(SK_ColorTRANSPARENT);
                     target.translate(-pixels.left(),-pixels.top());
-                    SkPaint paint;paint.setBlendMode(SkBlendMode::kSrc);paint.setImageFilter(level);target.drawPaint(paint);
+                    SkPaint paint;
+                    paint.setBlendMode(SkBlendMode::kSrc);
+                    if (shader) paint.setShader(std::move(shader));
+                    else paint.setImageFilter(level);
+                    target.drawPaint(paint);
                 }
                 // A client Surface is unbudgeted and makeImageSnapshot copies
                 // it on Graphite. An immutable child device is a reusable,
                 // budgeted filter intermediate with a safe no-copy image view.
                 intermediate->setImmutable();
-                if(auto frozen=intermediate->snapSpecial(SkIRect::MakeSize(pixels.size()),false))
+                if(auto frozen=intermediate->snapSpecial(SkIRect::MakeSize(pixels.size()),false)) {
                     level=SkImageFilters::Image(frozen->asImage(),SkRect::Make(frozen->subset()),
                         SkRect::Make(pixels),SkSamplingOptions(SkFilterMode::kLinear));
+                    if (i<last && shareLevels) {
+                        // Map the previous pixel grid into the next level,
+                        // including the signed origin of the sampling halo.
+                        const auto matrix=SkMatrix::Concat(SkMatrix::Scale(.5f,.5f),
+                            SkMatrix::Translate(pixels.left(),pixels.top()));
+                        previousTexture=frozen->asShader(SkTileMode::kDecal,
+                            SkSamplingOptions(SkFilterMode::kLinear),matrix,true);
+                    }
+                }
             }
         } else if(shareLevels&&i<last) level=NXKit::Internal::shareBackdropPyramidLevel(level,levelBounds);
         const auto x=i==0?1:width+3;
@@ -326,7 +351,10 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
         tile=SkImageFilters::MatrixTransform(SkMatrix::Translate(x-left/divisor,tileY-top/divisor),SkSamplingOptions(SkFilterMode::kLinear),tile);
         // Keep the capture and first reduction intact; only omit the unused
         // atlas copy. Tile coordinates and every sampled level stay unchanged.
-        if(i!=0 || !omitBaseTile || !initial) tiles.push_back(std::move(tile));
+        if(i!=0 || !omitBaseTile || !initial) {
+            atlasBounds.join(SkRect::MakeXYWH(x,tileY,w,h));
+            tiles.push_back(std::move(tile));
+        }
         atlasHeight=std::max(atlasHeight,tileY+h+1);
         if(i>0)y+=h+2;
         if(i<last) {
@@ -344,6 +372,12 @@ BackdropPyramidImage BackdropShader::makePyramid(const BackdropEffect& effect,Sk
         }
     }
     result.image=SkImageFilters::Merge(tiles.data(),static_cast<int>(tiles.size()));
+    if(omitBaseTile && last>0) {
+        // Native glass clamps each LOD to its own texel centers before
+        // sampling. The atlas exterior is unreachable, so a separate decal
+        // shader at every tap would only repeat the boundary checks.
+        result.image=SkImageFilters::Crop(atlasBounds,SkTileMode::kClamp,std::move(result.image));
+    }
     result.sourceReach=(reach*(alignment-1)+alignment*.5f+1)/captureScale;
     result.sampleReach=std::max(width+width*.5f+4,atlasHeight)
         +std::max({std::abs(domain.left()),std::abs(domain.top()),std::abs(domain.right()),std::abs(domain.bottom())});
