@@ -316,6 +316,13 @@ std::shared_ptr<UIView> separator() {
 
 class MenuScroll final : public UIScrollView {
 public:
+    std::weak_ptr<UIButton> initialSelection;
+    std::vector<std::shared_ptr<UIFocusEnvironment>> preferredFocusEnvironments() override {
+        if (const auto row = initialSelection.lock(); row && row->isEnabled())
+            return {row};
+        return UIScrollView::preferredFocusEnvironments();
+    }
+
     MenuScroll() : _rowHighlight(new_shared<UIView>()) {
         _rowHighlight->setUserInteractionEnabled(false);
         _rowHighlight->setBackgroundColor(UIColorThemed(UIColor::black.withAlphaComponent(.11f),
@@ -593,7 +600,22 @@ void MenuPresentation::rebuild(bool resetScroll) {
     updateRows();
     _lastLayoutSize.reset();
     layoutSubviews();
-    _scroll->setContentOffset(resetScroll ? NXPoint() : offset, false);
+    // Row positions include headers, inline groups and reversed priority order.
+    // Use the finished geometry once, never recenter during normal scrolling.
+    _scroll->initialSelection.reset();
+    NXPoint openingOffset{};
+    if (resetScroll && _scroll->isScrollEnabled()) {
+        for (const auto& row : _rows) {
+            const auto action = std::dynamic_pointer_cast<UIAction>(row.element);
+            if (!action || action->state() != UIMenuElementState::on) continue;
+            const auto height = _scroll->bounds().height();
+            const auto limit = std::max(0.f, _scroll->contentSize().height - height);
+            openingOffset.y = std::clamp(row.button->frame().midY() - height * .5f, 0.f, limit);
+            _scroll->initialSelection = row.button;
+            break;
+        }
+    }
+    _scroll->setContentOffset(resetScroll ? openingOffset : offset, false);
 }
 
 void MenuPresentation::deferredDidResolve(const UIDeferredMenuElement& element, UIDeferredMenuElement::Elements elements) {
@@ -604,7 +626,8 @@ void MenuPresentation::deferredDidResolve(const UIDeferredMenuElement& element, 
     DispatchQueue::main()->async([weak = weak_from_base<MenuPresentation>()] {
         if (const auto self = weak.lock(); self && !self->_closing && self->window()) {
             self->_refreshPending = false;
-            self->rebuild(false);
+            // A deferred list may become scrollable for the first time here.
+            self->rebuild(!self->_scroll->isScrollEnabled());
             if (self->_rows.empty()) self->_dismiss(*self, true);
             else if (const auto owner = self->window()) owner->focusSystem()->requestFocusUpdate(self->_scroll);
         }
@@ -846,7 +869,7 @@ void MenuPresentation::select(const Row& row) {
             const auto first = std::ranges::find_if(_rows, [](const auto& candidate) {
                 return !candidate.back && candidate.button->isEnabled();
             });
-            if (first == _rows.end() || !owner->focusSystem()->requestFocusUpdate(first->button))
+            if (!_scroll->initialSelection.expired() || first == _rows.end() || !owner->focusSystem()->requestFocusUpdate(first->button))
                 owner->focusSystem()->requestFocusUpdate(_scroll);
         }
         return;

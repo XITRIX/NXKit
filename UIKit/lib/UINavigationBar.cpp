@@ -67,6 +67,12 @@ private:
 class NavigationItemContainer final : public GlassContainerView {
 public:
     using GlassContainerView::GlassContainerView;
+    std::shared_ptr<UIView> hitTest(NXPoint point, UIEvent* event) override {
+        // The side items share a full-width material above the title view.
+        // Only actual descendants of the material should intercept touches.
+        const auto hit = GlassContainerView::hitTest(point, event);
+        return hit.get() == this || hit == contentView() ? nullptr : hit;
+    }
     std::function<std::shared_ptr<UIView>(const UIView&)> focusItem;
 protected:
     std::shared_ptr<UIView> preferredFocusForEntry(const UIView& source, UIFocusHeading heading) override {

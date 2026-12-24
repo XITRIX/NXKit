@@ -789,6 +789,31 @@ void waitForMenu(const std::shared_ptr<UIWindow>& window) {
     window->drawAndLayoutTreeIfNeeded();
 }
 
+void selectedMenuPosition() {
+    for (int checked : {0, 20, 39, -1}) {
+        ++cases;
+        TouchFixture f(false, false);
+        std::vector<std::shared_ptr<UIMenuElement>> rows;
+        for (int i = 0; i < 40; ++i) {
+            auto action = std::make_shared<UIAction>("Chapter " + std::to_string(i));
+            if (i == checked) action->setState(UIMenuElementState::on);
+            rows.push_back(action);
+        }
+        f.button->setMenu(std::make_shared<UIMenu>("", std::move(rows), UIMenuOptions::singleSelection));
+        f.button->setShowsMenuAsPrimaryAction(true);
+        f.button->performPrimaryAction();
+        waitForMenu(f.window);
+        auto row = descendantButton(f.window, "Chapter " + std::to_string(std::max(0, checked)));
+        auto list = row ? std::dynamic_pointer_cast<UIScrollView>(row->superview().lock()) : nullptr;
+        expect(list && list->isScrollEnabled(), "long menu has a scrollable list");
+        if (!list) continue;
+        const auto height = list->bounds().height();
+        const auto limit = list->contentSize().height - height;
+        const auto expected = checked < 0 ? 0.f : std::clamp(row->frame().midY() - height * .5f, 0.f, limit);
+        expect(std::abs(list->contentOffset().y - expected) < .5f, "opening centers the checked action within scroll limits");
+    }
+}
+
 void menuFeedback() {
     ++cases;
     TouchFixture fixture(false, false);
@@ -1534,4 +1559,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuFeedback();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();selectedMenuPosition();menuFeedback();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

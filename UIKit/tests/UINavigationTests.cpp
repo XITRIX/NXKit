@@ -1565,6 +1565,21 @@ int main(int argc,char**argv){
     a->onDisappear=[&]{a->onDisappear=nullptr;nav->pushViewController(c,true);};nav->setViewControllers({a},false);nav->pushViewController(b,true);settle();
     expect(nav->topViewController()==c&&nav->viewControllers().size()==3,"reentrant lifecycle pushes serialize and preserve requests");
     nav->popToRootViewController(false);nav->pushViewController(b,true);expect(nav->popViewController(true)==b,"queued pop reserves the requested stack result");expect(nav->topViewController()==b,"queued pop does not mutate the active push");settle();expect(nav->topViewController()==a,"queued pop drains after push completion");
+    {
+        struct InteractiveTitle final : UIView {
+            NXKit::NXSize sizeThatFits(NXKit::NXSize) override { return {180, 44}; }
+        };
+        auto title = new_shared<InteractiveTitle>();
+        a->navigationItem()->setTitleView(title);
+        frame();
+        for (int i = 0; i < 3; ++i) {
+            auto control = new_shared<UIControl>();
+            control->setFrame({60.f * i, 0, 60, 44});
+            title->addSubview(control);
+            auto point = control->convertToView({30, 22}, bar);
+            expect(bar->hitTest(point, nullptr) == control, "bar item glass passes taps to custom title controls");
+        }
+    }
     auto customTitle=new_shared<UILabel>();customTitle->setText("Custom title");a->navigationItem()->setTitleView(customTitle);frame();
     expect(customTitle->superview().lock()==bar&&customTitle->frame().width()>0,"custom title views mount and lay out in the bar");
     a->navigationItem()->setTitleView(nullptr);expect(customTitle->superview().expired(),"clearing a title view detaches it");

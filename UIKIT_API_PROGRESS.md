@@ -2,8 +2,13 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-24** (search focus and keyboard timing)
-- NXKit revision **working tree after `d7272e5`**
+- Last audited **2026-12-24** (custom navigation titles and scrollable menus)
+- NXKit revision **working tree after `5de81bb`**
+- Empty areas of the navigation bar’s side-item glass pass taps through to
+  custom title controls. Scrollable menus open with the first checked action
+  centered where possible, clamped to the list edges. Navigation and button
+  tests cover three title targets and first, middle, last and unchecked rows.
+  Physical gamepad navigation was not tested.
 
 **Partial** — `UITextField` keeps short placeholders at their natural width
 as accessories animate. Single field taps retain control action delivery.
