@@ -46,6 +46,7 @@
 #include <UITapGestureRecognizer.h>
 #include <UITextView.h>
 #include <UIKeyInput.h>
+#include <UITextInput.h>
 #include <UIUserInterfaceSizeClass.h>
 #include <UITraitCollection.h>
 #include <UIViewController.h>

@@ -1,4 +1,6 @@
 #include <UIKitRegistration.h>
+#include "TextInputInternal.hpp"
+#include "MenuPresentation.hpp"
 #include "UIKitSheetPresentationController.hpp"
 #include <UINib.h>
 #include <UINavigationBar.h>
@@ -17,6 +19,26 @@
 #include <UICollectionViewListCell.h>
 
 void NXKit::registerUIKitViews() {
+    Internal::textInputChrome().lens = [](const std::shared_ptr<UIView>& ink) -> std::shared_ptr<UIView> {
+        auto lens = new_shared<LensView>(LensView::Style::large);
+        lens->contentView()->addSubview(ink);
+        lens->setInteractionSource(LensView::InteractionSource::viewMotion);
+        lens->setInteractive(true);
+        lens->setLifted(true, true);
+        return lens;
+    };
+    Internal::textInputChrome().expand = [](const std::shared_ptr<UIView>& anchor,
+                                            const std::shared_ptr<UIMenu>& menu) -> std::function<void()> {
+        auto presentation = new_shared<Internal::MenuPresentation>(
+            menu, anchor, nullptr, nullptr, nullptr, nullptr, true, false, false,
+            UIContextMenuConfigurationElementOrder::fixed,
+            [](const auto& action) { action->perform(); },
+            [](auto& overlay, bool animated) { overlay.close(animated); });
+        if (!presentation->open()) return {};
+        return [weak = std::weak_ptr(presentation)] {
+            if (auto overlay = weak.lock()) overlay->close(false);
+        };
+    };
     Internal::registerUIKitPresentationControllers();
     UINib::registerXIB("UINavigationBar", UINavigationBar::init);
     UINib::registerXIB("UIToolbar", UIToolbar::init);

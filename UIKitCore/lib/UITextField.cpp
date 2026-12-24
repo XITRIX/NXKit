@@ -1,42 +1,18 @@
-#include <SDL3/SDL_keyboard.h>
-#include <DispatchQueue.h>
+#include "TextInputInternal.hpp"
 #include <UITextField.h>
 #include <UIWindow.h>
+#include <SDL3/SDL_keyboard.h>
 #include <algorithm>
 #include <tools/IBTools.h>
-namespace NXKit {
-namespace {
-SDL_TextInputType inputType(UIKeyboardType type) {
-  switch (type) {
-  case UIKeyboardType::emailAddress:
-    return SDL_TEXTINPUT_TYPE_TEXT_EMAIL;
-  case UIKeyboardType::numberPad:
-  case UIKeyboardType::decimalPad:
-  case UIKeyboardType::phonePad:
-  case UIKeyboardType::asciiCapableNumberPad:
-    return SDL_TEXTINPUT_TYPE_NUMBER;
-  default:
-    return SDL_TEXTINPUT_TYPE_TEXT;
-  }
-}
 
-SDL_Capitalization inputCapitalization(UITextAutocapitalizationType type) {
-  switch (type) {
-  case UITextAutocapitalizationType::words:
-    return SDL_CAPITALIZE_WORDS;
-  case UITextAutocapitalizationType::sentences:
-    return SDL_CAPITALIZE_SENTENCES;
-  case UITextAutocapitalizationType::allCharacters:
-    return SDL_CAPITALIZE_LETTERS;
-  default:
-    return SDL_CAPITALIZE_NONE;
-  }
-}
-} // namespace
+namespace NXKit {
 UITextField::UITextField(NXRect frame)
-    : UIControl(frame), _label(new_shared<UILabel>()),
+    : UIControl(frame), UITextInput(false), _label(new_shared<UILabel>()),
       _caret(new_shared<UIView>()) {
+  _label->setClipsToBounds(true);
   _label->setUserInteractionEnabled(false);
+  _label->setLineBreakMode(NSLineBreakMode::byClipping);
+  installTextGestures(*this);
   _label->setContentMode(UIViewContentMode::left);
   _label->setClipsToBounds(true);
   _caret->setUserInteractionEnabled(false);
@@ -52,80 +28,28 @@ UITextField::UITextField(NXRect frame)
                      }),
             UIControlEvent::primaryActionTriggered);
 }
-UITextField::~UITextField() {
-  if (_editing && _window)
-    SDL_StopTextInput(_window);
-}
+UITextField::~UITextField() = default;
 void UITextField::setText(std::string text) {
-  _text = std::move(text);
-  _marked.clear();
+  resetDocument(std::move(text));
   updateText();
 }
-void UITextField::setSecureTextEntry(bool secure) {
-  if (_secureTextEntry == secure)
-    return;
-  _secureTextEntry = secure;
-  if (_editing && _window) {
-    SDL_StopTextInput(_window);
-    startTextInput();
-  }
+void UITextField::inputChanged(bool committed, bool selection) {
   updateText();
+  if (committed) sendActions(UIControlEvent::editingChanged);
+  if (selection) if (auto d = delegate.lock()) d->textFieldDidChangeSelection(shared_from_base<UITextField>());
 }
 void UITextField::updateText() {
-  auto value = _text + _marked;
-  if (_secureTextEntry && !value.empty()) {
-    auto count = std::count_if(value.begin(), value.end(),
-        [](unsigned char byte) { return (byte & 0xc0) != 0x80; });
-    value.clear();
-    while (count-- > 0)
-      value += "•";
-  }
+  const auto value = displayText();
   if (value.empty() && _attributedPlaceholder)
     _label->setAttributedText(_attributedPlaceholder);
   else {
-    _label->setAttributedText({});
     _label->setText(value.empty() ? _placeholder : value);
     _label->setTextColor(value.empty() ? UIColor::placeholderText : _textColor);
   }
-  _caret->setHidden(!_editing);
-  ++_caretBlinkGeneration;
-  if (_editing)
-    scheduleCaretBlink(_caretBlinkGeneration);
   setNeedsLayout();
 }
-void UITextField::scheduleCaretBlink(unsigned generation) {
-  DispatchQueue::main()->asyncAfter(.5, [weak = weak_from_base<UITextField>(), generation] {
-    const auto field = weak.lock();
-    if (!field || field->_caretBlinkGeneration != generation)
-      return;
-    field->_caret->setHidden(!field->_caret->isHidden());
-    field->scheduleCaretBlink(generation);
-  });
-}
-bool UITextField::startTextInput() {
-  if (!_window)
-    return false;
-  const auto properties = SDL_CreateProperties();
-  if (!properties)
-    return false;
-  const bool credentials = _secureTextEntry || _textContentType.has_value();
-  bool configured = SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
-      _secureTextEntry ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : inputType(_keyboardType));
-  if (_autocapitalizationType || credentials)
-    configured = configured && SDL_SetNumberProperty(
-        properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, inputCapitalization(
-            _autocapitalizationType.value_or(UITextAutocapitalizationType::none)));
-  if (_autocorrectionType != UITextAutocorrectionType::default_ || credentials)
-    configured = configured && SDL_SetBooleanProperty(
-        properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, _autocorrectionType == UITextAutocorrectionType::yes);
-  updateTextInputArea();
-  const bool started = configured && SDL_StartTextInputWithProperties(_window, properties);
-  SDL_DestroyProperties(properties);
-  if (!started && !_inputAvoidanceView.expired())
-    SDL_SetTextInputArea(_window, nullptr, 0);
-  return started;
-}
 void UITextField::updateTextInputArea() {
+  auto _window = SDL_GetKeyboardFocus();
   const auto container = _inputAvoidanceView.lock();
   const auto owner = container ? container->window() : nullptr;
   if (!_window || !owner)
@@ -142,9 +66,7 @@ bool UITextField::becomeFirstResponder() {
     return true;
   if (!UIResponder::becomeFirstResponder())
     return false;
-  _window = SDL_GetKeyboardFocus();
-  if (!startTextInput()) {
-    _window = nullptr;
+  if (!startInput()) {
     UIResponder::resignFirstResponder();
     return false;
   }
@@ -160,42 +82,17 @@ bool UITextField::resignFirstResponder() {
     return true;
   if (!UIResponder::resignFirstResponder())
     return false;
-  if (_window) {
-    if (!_inputAvoidanceView.expired())
-      SDL_SetTextInputArea(_window, nullptr, 0);
-    SDL_StopTextInput(_window);
-  }
-  _window = nullptr;
+  stopInput();
   _editing = false;
-  _marked.clear();
+  _scrollX = 0;
   updateText();
   sendActions(UIControlEvent::editingDidEnd);
   if (auto observer = delegate.lock())
     observer->textFieldDidEndEditing(shared_from_base<UITextField>());
   return true;
 }
-void UITextField::insertText(const std::string &value) {
-  _text += value;
-  _marked.clear();
-  updateText();
-  sendActions(UIControlEvent::editingChanged);
-}
-void UITextField::deleteBackward() {
-  if (_text.empty())
-    return;
-  size_t at = _text.size() - 1;
-  while (at > 0 && (static_cast<unsigned char>(_text[at]) & 0xc0) == 0x80)
-    --at;
-  _text.erase(at);
-  _marked.clear();
-  updateText();
-  sendActions(UIControlEvent::editingChanged);
-}
-void UITextField::setMarkedText(std::string text) {
-  _marked = std::move(text);
-  updateText();
-}
 void UITextField::insertReturn() {
+  if (enablesReturnKeyAutomatically() && !hasText()) return;
   if (auto observer = delegate.lock();
       observer &&
       !observer->textFieldShouldReturn(shared_from_base<UITextField>()))
@@ -203,22 +100,27 @@ void UITextField::insertReturn() {
   sendActions(UIControlEvent::editingDidEndOnExit);
   resignFirstResponder();
 }
+Internal::TextGeometry UITextField::textGeometry() {
+  auto size = _label->sizeThatFits({100000,1000});
+  auto height = size.height > 0 ? size.height : _label->fontSize()*1.2f;
+  return {hasText() || markedTextRange() ? _label->paragraph.get() : nullptr,
+          {bounds().minX()-_scrollX,bounds().midY()-height/2},height,true,_label->fontSize()};
+}
 void UITextField::layoutSubviews() {
   UIControl::layoutSubviews();
-  const auto hasInput = !_text.empty() || !_marked.empty();
-  const auto inkWidth = _label->sizeThatFits({100000, 1000}).width;
-  auto labelFrame = bounds();
-  // The placeholder uses an ink-sized backing image. A wider or narrower
-  // field can reuse it, and the label's contents gravity keeps it unscaled.
-  if (!hasInput)
-    labelFrame.size.width = std::min(labelFrame.width(), inkWidth);
-  _label->setFrame(labelFrame);
-  constexpr NXFloat caretWidth = 2;
-  const auto caretX = std::min(bounds().width() - caretWidth, hasInput ? inkWidth : 0.f);
-  _caret->setFrame({std::max(0.f, caretX),
-                    std::max(0.f, (bounds().height() - 22) / 2), caretWidth, 22});
-  if (_editing)
+  auto width = bounds().width();
+  if (editingInline()) {
+    const auto rect = caretRectForPosition(selectionPositionToReveal());
+    const auto ink = _label->sizeThatFits({100000,1000}).width;
+    _scrollX = std::clamp(_scrollX + std::min(0.f,rect.minX()-bounds().minX()) +
+                            std::max(0.f,rect.maxX()-bounds().maxX()),0.f,std::max(0.f,ink+rect.width()-width));
+    width = std::max(width,ink);
     updateTextInputArea();
+  }
+  setClipsToBounds(width > bounds().width());
+  _label->setFrame({bounds().minX()-_scrollX,bounds().minY(),width,bounds().height()});
+  if (!editingInline()) _caret->setFrame(caretRectForPosition(selectedTextRange().end));
+  layoutInput(*this,_caret);
 }
 NXSize UITextField::sizeThatFits(NXSize size) {
   auto measured = _label->sizeThatFits(size);

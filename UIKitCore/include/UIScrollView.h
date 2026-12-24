@@ -36,6 +36,10 @@ public:
     virtual void scrollViewDidEndDragging(std::shared_ptr<UIScrollView> scrollView, bool willDecelerate) {}
 };
 
+enum class UIScrollViewKeyboardDismissMode {
+    none, onDrag, interactive, onDragWithAccessory, interactiveWithAccessory
+};
+
 enum class UIScrollViewContentInsetAdjustmentBehavior {
     automatic=0,
     scrollableAxes=1,
@@ -99,6 +103,8 @@ public:
 
     [[nodiscard]] bool isScrollEnabled() const { return _isScrollEnabled; }
     void setScrollEnabled(bool scrollEnabled);
+    [[nodiscard]] UIScrollViewKeyboardDismissMode keyboardDismissMode() const { return _keyboardDismissMode; }
+    void setKeyboardDismissMode(UIScrollViewKeyboardDismissMode mode) { _keyboardDismissMode = mode; }
     [[nodiscard]] bool scrollsToTop() const { return _scrollsToTop; }
     void setScrollsToTop(bool enabled) { _scrollsToTop = enabled; }
     [[nodiscard]] bool delaysContentTouches() const { return _delaysContentTouches; }
@@ -255,6 +261,7 @@ private:
     std::optional<bool> _alwaysBounceVertical;
     bool _defaultAlwaysBounceVertical = false;
     bool _isScrollEnabled = true;
+    UIScrollViewKeyboardDismissMode _keyboardDismissMode = UIScrollViewKeyboardDismissMode::none;
     bool _scrollsToTop = true;
     friend class UIWindow;
     bool beginScrollToTop();

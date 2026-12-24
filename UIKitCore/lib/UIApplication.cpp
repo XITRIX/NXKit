@@ -1,5 +1,6 @@
 #include <UIApplication.h>
 #include <UIKeyInput.h>
+#include <UITextInput.h>
 #include <UITouch.h>
 #include <UIPress.h>
 #include <UIPressesEvent.h>
@@ -820,15 +821,38 @@ void UIApplication::handleSDLEvent(SDL_Event e) {
             break;
         }
         case SDL_EVENT_TEXT_INPUT: {
-            if(auto field=std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder()))field->insertText(e.text.text?e.text.text:"");
+            if (auto field = std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder())) {
+                if (auto input = std::dynamic_pointer_cast<UITextInput>(field); input && !input->usesSDLEvents()) break;
+                field->insertText(e.text.text ? e.text.text : "");
+            }
             break;
         }
         case SDL_EVENT_TEXT_EDITING: {
-            if(auto field=std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder()))field->setMarkedText(e.edit.text?e.edit.text:"");
+            if (auto field = std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder())) {
+                if (auto input = std::dynamic_pointer_cast<UITextInput>(field); input && !input->usesSDLEvents()) break;
+                field->setMarkedText(e.edit.text ? e.edit.text : "");
+            }
             break;
         }
         case SDL_EVENT_KEY_DOWN: {
             if(auto field=std::dynamic_pointer_cast<UIKeyInput>(UIResponder::currentFirstResponder())) {
+                if (auto input=std::dynamic_pointer_cast<UITextInput>(field)) {
+                    if (!input->usesSDLEvents()) break;
+                    const bool shift=e.key.mod & SDL_KMOD_SHIFT;
+                    const bool command=e.key.mod & (SDL_KMOD_CTRL|SDL_KMOD_GUI);
+                    const bool word=e.key.mod & (SDL_KMOD_ALT|SDL_KMOD_CTRL);
+                    if (command && e.key.key==SDLK_A) { input->selectAll(); break; }
+                    if (command && e.key.key==SDLK_C) { input->copy(); break; }
+                    if (command && e.key.key==SDLK_X) { input->cut(); break; }
+                    if (command && e.key.key==SDLK_V) { input->paste(); break; }
+                    if (e.key.key==SDLK_DELETE) { input->deleteForward(); break; }
+                    if (e.key.key==SDLK_LEFT || e.key.key==SDLK_RIGHT || e.key.key==SDLK_UP || e.key.key==SDLK_DOWN) {
+                        input->moveCaret(e.key.key==SDLK_LEFT ? UITextLayoutDirection::left :
+                            e.key.key==SDLK_RIGHT ? UITextLayoutDirection::right :
+                            e.key.key==SDLK_UP ? UITextLayoutDirection::up : UITextLayoutDirection::down,shift,word);
+                        break;
+                    }
+                }
                 if(e.key.key==SDLK_BACKSPACE){field->deleteBackward();break;}
                 if(e.key.key==SDLK_RETURN||e.key.key==SDLK_KP_ENTER){field->insertReturn();break;}
                 if(e.key.key==SDLK_ESCAPE){UIResponder::currentFirstResponder()->resignFirstResponder();break;}

@@ -9,6 +9,7 @@
 //
 
 #include <UIScrollView.h>
+#include <UITextInput.h>
 #include "FocusGeometry.hpp"
 #include "ScrollDynamics.hpp"
 #include <CATransaction.h>
@@ -1362,6 +1363,12 @@ void UIScrollView::onPanGestureStateChanged() {
         _initialContentOffset=uncompressedOffset(contentOffset())+_panGestureRecognizer->translationInView(shared_from_this());
         _rebaseElasticPanTranslation=_caughtDeceleration&&contentOffset()!=getBoundsCheckedContentOffset(contentOffset());
         weightedAverageVelocity=_panGestureRecognizer->velocityIn(shared_from_this());_previousPanVelocity=weightedAverageVelocity;showScrollIndicators();
+        using Mode = UIScrollViewKeyboardDismissMode;
+        if (_keyboardDismissMode == Mode::onDrag || _keyboardDismissMode == Mode::onDragWithAccessory) {
+            auto editor = std::dynamic_pointer_cast<UIView>(UIResponder::currentFirstResponder());
+            if (editor && dynamic_cast<UITextInput*>(editor.get()) && editor->window() == window())
+                editor->resignFirstResponder();
+        }
         if(const auto target=delegate.lock())target->scrollViewWillBeginDragging(shared_from_base<UIScrollView>());
         break;
     }
@@ -1761,6 +1768,16 @@ void UIScrollView::reconcileScrollGeometry(std::optional<NXPoint> anchor) {
 }
 
 bool UIScrollView::applyXMLAttribute(const std::string& name, const std::string& value) {
+    if (name == "keyboardDismissMode") {
+        using Mode = UIScrollViewKeyboardDismissMode;
+        if (value == "none") setKeyboardDismissMode(Mode::none);
+        else if (value == "onDrag") setKeyboardDismissMode(Mode::onDrag);
+        else if (value == "interactive") setKeyboardDismissMode(Mode::interactive);
+        else if (value == "onDragWithAccessory") setKeyboardDismissMode(Mode::onDragWithAccessory);
+        else if (value == "interactiveWithAccessory") setKeyboardDismissMode(Mode::interactiveWithAccessory);
+        else return false;
+        return true;
+    }
     if (UIView::applyXMLAttribute(name, value)) return true;
 
     if (name == "focusTrackingMode") {

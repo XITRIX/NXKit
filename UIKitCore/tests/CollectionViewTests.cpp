@@ -12,6 +12,7 @@
 #include <UIPress.h>
 #include <UIPressesEvent.h>
 #include <UITextField.h>
+#include "../lib/TextInputInternal.hpp"
 #include <UITextView.h>
 #include <UITouch.h>
 #include <UIViewController.h>
@@ -99,6 +100,123 @@ public:
     ++reused;
   }
 };
+void editingPrimitives() {
+  auto field = new_shared<UITextField>();
+  expect(field->inputPresentation() == UITextInputPresentation::automatic, "automatic input by default");
+  field->setInputPresentation(UITextInputPresentation::overlay);
+  expect(field->resolvedInputPresentation() == UITextInputPresentation::overlay, "explicit overlay");
+  field->setInputPresentation(UITextInputPresentation::inline_);
+  field->setFrame({0,0,350,48});
+  field->setText("Alpha bravo charlie delta");
+  auto word = field->tokenizer().rangeEnclosingPosition({8}, UITextGranularity::word, UITextStorageDirection::forward);
+  expect(word == UITextRange{{6},{11}}, "native bravo double tap range");
+  field->setSelectedTextRange({{6},{19}});
+  expect(field->textInRange(field->selectedTextRange()) == "bravo charlie", "expanded word range");
+  field->moveCaret(UITextLayoutDirection::left);
+  expect(field->selectedTextRange() == UITextRange{{6},{6}}, "left collapses to start");
+  field->moveCaret(UITextLayoutDirection::right,true,true);
+  expect(field->selectedTextRange() == word, "shift word extends from anchor");
+  field->setMarkedText("漢",{{1},{1}});
+  expect(field->markedTextRange() == UITextRange{{6},{7}} && field->text()=="Alpha bravo charlie delta", "provisional replacement");
+  field->unmarkText();
+  expect(field->text()=="Alpha 漢 charlie delta" && !field->markedTextRange(), "composition committed once");
+  field->selectAll();
+  field->insertText("A\r\n👩🏽‍💻e\u0301");
+  expect(field->endOfDocument().offset == 10, "UTF-16 offsets and single-line paste");
+  field->deleteBackward();
+  expect(field->text()=="A👩🏽‍💻", "delete combining sequence");
+  field->moveCaret(UITextLayoutDirection::left);
+  expect(field->selectedTextRange()==UITextRange{{1},{1}}, "arrow traverses whole emoji");
+  field->deleteForward();
+  expect(field->text()=="A", "delete whole emoji");
+  field->setSecureTextEntry(true);
+  field->selectAll();
+  field->cut();
+  expect(field->text()=="A", "secure cut blocked");
+  auto view = new_shared<UITextView>();
+  view->setFrame({0,0,320,160});
+  view->setText("Alpha bravo\nSecond line");
+  view->layoutIfNeeded();
+  auto boxes = view->selectionRectsForRange({{1},{15}});
+  expect(boxes.size()>=2 && boxes.front().containsStart && boxes.back().containsEnd, "multiline selection geometry");
+  auto caret = view->caretRectForPosition({14});
+  expect(view->closestPositionToPoint({caret.minX(),caret.midY()}).offset==14, "second line hit test");
+  view->setSelectedTextRange({{14},{14}});
+  view->moveCaret(UITextLayoutDirection::up);
+  expect(view->selectedTextRange().end.offset<12, "vertical arrow follows layout");
+  auto multiline = new_shared<UITextView>();
+  multiline->setFrame({0,0,320,160});
+  multiline->setText("Alpha 👋");
+  auto before = multiline->caretRectForPosition(multiline->endOfDocument());
+  auto first = multiline->caretRectForPosition({});
+  for (int n=0; n<3; ++n) {
+    auto previous = multiline->endOfDocument();
+    multiline->insertText("\n");
+    auto after = multiline->caretRectForPosition(multiline->endOfDocument());
+    auto retained = multiline->caretRectForPosition(previous);
+    expect(std::abs(retained.minX()-before.minX())<.5f && std::abs(retained.minY()-before.minY())<.5f,
+           "caret before a newline stays on its line");
+    expect(std::abs(after.minX()-first.minX())<.5f && after.minY()>before.minY(),
+           "return places caret at start of next line");
+    before = after;
+  }
+  multiline->setText("ab\r\n");
+  auto crlf = multiline->caretRectForPosition({4});
+  expect(crlf.minY()>first.minY() && crlf.minX()==first.minX(), "CRLF starts one empty line");
+  multiline->insertText("next");
+  expect(multiline->caretRectForPosition({4}).minX()==first.minX(), "line start survives typing");
+  view->setEditable(false);
+  view->selectAll();
+  view->insertText("discard");
+  expect(view->text()=="Alpha bravo\nSecond line", "read-only view rejects replacement");
+}
+
+void inputVisibility() {
+  using Mode = UIScrollViewKeyboardDismissMode;
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0,0,320,600});
+  auto scroll = new_shared<UIScrollView>(NXRect{0,0,320,600});
+  auto field = new_shared<UITextField>();
+  window->addSubview(scroll);
+  scroll->setContentSize({320,1200});
+  scroll->addSubview(field);
+  field->setFrame({20,470,280,50});
+  window->layoutIfNeeded();
+  expect(scroll->keyboardDismissMode()==Mode::none,"default keeps keyboard");
+  expect(scroll->applyXMLAttribute("keyboardDismissMode","interactiveWithAccessory") &&
+         scroll->keyboardDismissMode()==Mode::interactiveWithAccessory,"interactive accessory mode");
+  expect(!scroll->applyXMLAttribute("keyboardDismissMode","unknown"),"unknown dismiss mode rejected");
+  auto reveal = [&](bool focus) { Internal::revealTextInput(field,{20,10,2,20},200,focus); };
+  reveal(true);
+  expect(scroll->contentOffset().y==120,"focus reveals entire editor above keyboard");
+  reveal(false);
+  expect(scroll->contentOffset().y==120,"visible cursor leaves scroll position alone");
+  scroll->setContentOffset({0,0},false);
+  reveal(false);
+  expect(scroll->contentOffset().y==100,"typing moves only enough to reveal caret");
+  scroll->setContentInset({20,0,0,0});
+  scroll->setContentOffset({0,500},false);
+  reveal(false);
+  expect(scroll->contentOffset().y==460,"upper edge includes adjusted inset");
+  scroll->setContentOffset({0,0},false);
+  scroll->setContentSize({320,650});
+  reveal(false);
+  expect(scroll->contentOffset().y==0,"unreachable caret does not force partial scroll or overscroll");
+  scroll->setContentSize({320,1200});
+  scroll->setScrollEnabled(false);
+  reveal(true);
+  expect(scroll->contentOffset().y==0,"disabled scroll view stays put");
+  scroll->setScrollEnabled(true);
+  auto inner = new_shared<UIScrollView>(NXRect{0,450,320,120});
+  inner->setContentSize({320,500});
+  scroll->addSubview(inner);
+  inner->addSubview(field);
+  field->setFrame({20,230,280,50});
+  reveal(false);
+  expect(inner->contentOffset().y==140 && scroll->contentOffset().y==170,
+         "nested scrolling uses the caret's updated window position");
+}
+
 void resizePosition() {
   auto plain = new_shared<UIScrollView>(NXRect{0, 0, 300, 600});
   plain->setContentInset({20, 10, 30, 0});
@@ -1054,6 +1172,8 @@ void input() {
 } // namespace
 int main() {
   SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
+  editingPrimitives();
+  inputVisibility();
   resizePosition();
   collection();
   appendKeepsVisibleCells();

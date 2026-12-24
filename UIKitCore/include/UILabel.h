@@ -52,6 +52,7 @@ public:
 
     bool applyXMLAttribute(const std::string& name, const std::string& value) override;
 private:
+    friend class UITextField;
     NSLineBreakStrategy _lineBreakStrategy=NSLineBreakStrategy::standard;
     int _numberOfLines = 1;
     NSLineBreakMode _lineBreakMode=NSLineBreakMode::byTruncatingTail;

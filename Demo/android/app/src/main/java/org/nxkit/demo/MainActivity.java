@@ -9,6 +9,32 @@ import java.util.ArrayList;
 
 /** SDL owns the Android surface, lifecycle, touch, mouse and gamepad input. */
 public final class MainActivity extends SDLActivity {
+    private static native void finishTextOverlay(long session, String value);
+
+    public void showTextOverlay(long session, String initial, boolean multiline, boolean secure) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                finishTextOverlay(session, null);
+                return;
+            }
+            android.widget.EditText field = new android.widget.EditText(this);
+            field.setSingleLine(!multiline);
+            if (secure) field.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            field.setText(initial);
+            field.setSelection(field.length());
+            android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                    .setView(field)
+                    .setPositiveButton(android.R.string.ok,
+                            (d, which) -> finishTextOverlay(session, field.getText().toString()))
+                    .setNegativeButton(android.R.string.cancel, (d, which) -> finishTextOverlay(session, null))
+                    .setOnCancelListener(d -> finishTextOverlay(session, null)).create();
+            field.requestFocus();
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            dialog.show();
+        });
+    }
+
     @Override
     protected String[] getArguments() {
         String mode = getIntent().getStringExtra("nxkit.shader_mode");

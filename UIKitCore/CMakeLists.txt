@@ -1,3 +1,4 @@
+set_source_files_properties(lib/platforms/apple/ios/IOSTextInput.mm lib/platforms/apple/macos/MacTextOverlay.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(lib/platforms/apple/ios/IOSWindowGeometry.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(lib/platforms/apple/ios/IOSFrameDiagnostics.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 
@@ -9,6 +10,9 @@ add_library(UIKitCore
         lib/CAShapeLayer.cpp
         include/CAGradientLayer.h
         lib/CAGradientLayer.cpp
+        lib/UITextInput.cpp
+        include/UITextInput.h
+        lib/TextInputInternal.hpp
         lib/UITextField.cpp
         include/UITextField.h
         include/UIKeyInput.h
@@ -192,11 +196,13 @@ if (APPLE)
     if (PLATFORM_DESKTOP)
         target_sources(UIKitCore PRIVATE
                 lib/platforms/apple/macos/SkiaCtx_macos.mm
+                lib/platforms/apple/macos/MacTextOverlay.mm
         )
     elseif (PLATFORM_IOS)
         target_link_libraries(UIKitCore PRIVATE "-framework ImageIO")
         target_sources(UIKitCore PRIVATE
                 lib/platforms/apple/ios/SkiaCtx_ios.mm
+                lib/platforms/apple/ios/IOSTextInput.mm
                 lib/platforms/apple/ios/IOSWindowGeometry.mm
                 lib/platforms/apple/ios/IOSWindowGeometry.hpp
                 lib/platforms/apple/ios/IOSFrameDiagnostics.mm
@@ -206,12 +212,14 @@ elseif (ANDROID)
     target_sources(UIKitCore PRIVATE
             lib/platforms/SkiaCtx_sdlBase.cpp
             lib/platforms/android/SkiaCtx_android.cpp
+            lib/platforms/android/AndroidTextOverlay.cpp
             lib/platforms/android/AndroidPipelineCache.cpp
     )
     target_compile_definitions(UIKitCore PUBLIC PLATFORM_ANDROID)
 elseif (PLATFORM_SWITCH)
     target_sources(UIKitCore PRIVATE
             lib/platforms/switch/SkiaCtx_switch.cpp
+            lib/platforms/switch/SwitchTextOverlay.cpp
             lib/platforms/switch/SwitchPipelineCache.cpp
             lib/platforms/switch/SwitchPipelineCache.hpp
             lib/platforms/switch/SwitchCacheFormat.hpp

@@ -18,6 +18,7 @@
 #include <map>
 
 namespace NXKit {
+namespace Internal { struct LayerDecoration; }
 
 namespace Internal { class LensLayer; class PresentationViewAccess; }
 namespace Internal { class LayerContentMask; class LayerContentMaskAccess; class LayerForegroundPortal; class LiveBlurGroup; }
@@ -178,6 +179,7 @@ protected:
 
 private:
     friend class UIView;
+    friend class UITextInput;
     friend class UIFocusSystem;
     friend class Internal::LayerAnimationTimeline;
     friend class Internal::LayerContentMaskAccess;
@@ -209,6 +211,7 @@ private:
     std::vector<std::shared_ptr<CALayer>> _sublayers;
     std::shared_ptr<CALayer> _mask;
     std::vector<std::weak_ptr<Internal::LayerContentMask>> _contentMasks;
+    std::weak_ptr<Internal::LayerDecoration> _overflowDecoration;
     std::weak_ptr<Internal::LayerForegroundPortal> _foregroundPortal;
 
     bool _isHidden = false;

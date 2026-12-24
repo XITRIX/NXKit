@@ -4,6 +4,7 @@
 
 #include "CALayer.h"
 #include "LayerContentMask.hpp"
+#include "LayerDecoration.hpp"
 #include "LayerContentPaint.hpp"
 #include <UILabel.h>
 #include "LayerForegroundPortal.hpp"
@@ -118,6 +119,7 @@ CALayer::CALayer(CALayer* layer) {
     _shadowOpacity = layer->_shadowOpacity;
     _mask = layer->_mask;
     _contentMasks = layer->_contentMasks;
+    _overflowDecoration = layer->_overflowDecoration;
     _foregroundPortal = layer->_foregroundPortal;
     _masksToBounds = layer->_masksToBounds;
     _contents = layer->_contents; // XXX: we should make a copy here
@@ -634,6 +636,13 @@ void CALayer::skiaRender(SkCanvas* canvas, bool fromForegroundPortal, RenderMode
     }
 
     if (_masksToBounds) {
+        canvas->restore();
+    }
+
+    if (auto decoration = _overflowDecoration.lock()) {
+        canvas->save();
+        canvas->translate(-_bounds.origin.x, -_bounds.origin.y);
+        decoration->draw(*canvas, _bounds, _opacity);
         canvas->restore();
     }
 

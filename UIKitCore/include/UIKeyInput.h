@@ -1,8 +1,7 @@
 #pragma once
 #include <string>
 namespace NXKit {
-/** Append/backspace input capability. Marked text and return are portable
-    routing extensions until the complete UITextInput protocol is available. */
+/** Keyboard input with portable composition and return routing. */
 class UIKeyInput {
 public:
   virtual ~UIKeyInput() = default;
