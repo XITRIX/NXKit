@@ -17,7 +17,8 @@ struct NavigationBarAccessoryLayout {
     std::vector<NavigationBarAccessory> rows;
     NXFloat expandedHeight() const {NXFloat h=0;for(const auto& row:rows)h+=row.expandedHeight;return h;}
     NXFloat collapseRange() const {NXFloat h=0;for(const auto& row:rows)h+=row.expandedHeight-row.minimumHeight;return h;}
-    NXFloat visibleHeight(NXFloat offset) const {return expandedHeight()-std::clamp(offset,0.f,collapseRange());}
+    // Negative travel opens space above the rows without resizing them.
+    NXFloat visibleHeight(NXFloat offset) const {return expandedHeight()-std::min(offset,collapseRange());}
     NXFloat snap(NXFloat offset,NXFloat velocity) const {
         NXFloat boundary=0;
         for(const auto& row:rows | std::views::reverse) {

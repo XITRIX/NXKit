@@ -211,7 +211,9 @@ void grouping(const std::shared_ptr<UIWindow>& window,const std::shared_ptr<Cont
     auto ids=item->rightBarButtonItems();const auto firstControl=live.right.buttons.front()->control;std::reverse(ids.begin(),ids.end());item->setRightBarButtonItems(ids,true);settle();
     expect(live.right.buttons.back()->control==firstControl,"identifier matching preserves item presentation across reorder");
     standalone->removeFromSuperview();
-    auto markerHost=new_shared<UIView>(NXRect{0,0,36,44}),marker=new_shared<UIView>(NXRect{8,14,8,8});marker->setBackgroundColor(UIColor::systemRed);markerHost->addSubview(marker);
+    auto markerHost=new_shared<UIView>(NXRect{0,0,36,44}),marker=new_shared<UIView>(NXRect{8,14,8,8});
+    // Use fixed ink for the RGB centroid probe. Glass adjusts semantic reds.
+    marker->setBackgroundColor(UIColor(255,0,0));markerHost->addSubview(marker);
     auto markerItem=std::make_shared<UIBarButtonItem>(markerHost);root->navigationItem()->setRightBarButtonItem(markerItem);frame();
     const auto glass=state.right.backgrounds.front();const auto control=state.right.buttons.front()->control;
     const auto contact=control->convertToView({18,22},window);auto [touch,event]=UIGestureRecognizerTestHarness::begin(window,contact);
@@ -1017,6 +1019,50 @@ void statusBarTap(const std::shared_ptr<UIWindow>& window) {
     expect(selected->contentOffset().x == 35 && selected->contentOffset().y == -selected->adjustedContentInset().top,
            "the selected view preserves its horizontal position");
 }
+void pullNavigationRows(const std::shared_ptr<UIWindow>& window) {
+    for (const auto [large, search] : {std::pair{true,true}, {true,false}, {false,true}, {false,false}}) {
+        auto root = new_shared<LargeTitleScreen>("Catalog");
+        if (search) root->navigationItem()->setSearchController(new_shared<UISearchController>());
+        auto nav = new_shared<UINavigationController>(root);
+        auto bar = nav->navigationBar();
+        bar->setPrefersLargeTitles(large);
+        window->setRootViewController(nav); window->makeKeyAndVisible(); frame();
+        const auto& state = Internal::NavigationBarAccess::state(*bar);
+        const auto scroll = root->scroll;
+        const auto inset = scroll->adjustedContentInset().top;
+        const auto height = bar->bounds().height();
+        const auto inlineTitle = state.title->frame();
+        std::vector<NXRect> resting;
+        for (const auto& row : state.accessories.rows) resting.push_back(row.view->frame());
+        expect(resting.size() == size_t(large) + size_t(search), "requested navigation rows are present");
+        auto check = [&] {
+            const auto pull = -scroll->contentOffset().y - inset;
+            expect(std::abs(scroll->adjustedContentInset().top - inset) < .01f &&
+                   state.title->frame() == inlineTitle, "pull keeps the inset and inline title stationary");
+            expect(std::abs(bar->bounds().height() - height - (resting.empty() ? 0 : pull)) < .01f,
+                   "bar contains the moving rows without stretching inline-only bars");
+            for (size_t i = 0; i < resting.size(); ++i) {
+                const auto row = state.accessories.rows[i].view->frame();
+                expect(row.size == resting[i].size && std::abs(row.minY() - resting[i].minY() - pull) < .01f,
+                       "navigation rows follow content without changing height");
+            }
+            return pull;
+        };
+        const auto origin = Timer();
+        const auto [touch,event] = UIGestureRecognizerTestHarness::begin(window,{200,400});
+        for (auto [y,t] : {std::pair{420.f,50}, {470.f,150}, {550.f,250}})
+            UIGestureRecognizerTestHarness::sendAt(window,touch,event,UITouchPhase::moved,{200,y},origin,t);
+        frame();
+        const auto held = check();
+        expect(held > 0, "drag stretches past the adjusted top");
+        UIGestureRecognizerTestHarness::sendAt(window,touch,event,UITouchPhase::ended,{200,550},origin,500);
+        UIScrollViewPhysicsTestHarness::advance(scroll,.10); frame();
+        const auto returning = check();
+        expect(returning > 0 && returning < held, "rows track the returning spring");
+        UIScrollViewPhysicsTestHarness::settle(scroll); frame();
+        expect(std::abs(check()) < .01f, "navigation rows settle at the original top");
+    }
+}
 void largeTitles(const std::shared_ptr<UIWindow>& window) {
     auto root=new_shared<LargeTitleScreen>("Collection");auto nav=new_shared<UINavigationController>(root);
     expect(!nav->navigationBar()->prefersLargeTitles(),"large titles opt in, matching UIKit's default");
@@ -1501,6 +1547,6 @@ int main(int argc,char**argv){
     navigationMenuGlassLifecycle(window);
     preferredZoomLifecycle(window);
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");
-    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);statusBarTap(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
+    UIApplication::shared->delegate->window=window;grouping(window,ctx,argc>4?argv[4]:nullptr,argc>5?argv[5]:nullptr);opticalMotion(window,ctx);navigationInk(window,ctx);stableBack(window,ctx);ctx->size={402,874};ctx->density=3;ctx->dark=true;frame();shortLargeTitle(window);shortNavigationAccessories(window);searchCollapse(window);searchTransitions(window);searchActivation(window);statusBarTap(window);pullNavigationRows(window);largeTitles(window);landscapeSafeAreas(window,ctx);UIApplication::shared->delegate->window.reset();
     UIApplication::shared.reset();SkiaCtx::_main.reset();if(!failures)std::cout<<"UIKit navigation tests passed\n";return failures?1:0;
 }

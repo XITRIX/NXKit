@@ -2,8 +2,14 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-24** (highlighted alert titles and silent menu opening)
-- NXKit revision **working tree after `b358a7b`**
+- Last audited **2026-12-24** (navigation rubber-banding)
+- NXKit revision **working tree after `2825c46`**
+
+**Partial** — Expanded large titles and search rows follow the scroll view's
+actual displacement past its adjusted top and return with the same spring.
+The inline row and resting inset stay fixed. UIKitNavigationTests exercises
+combined, standalone and absent rows during drag, rebound and settlement.
+Exact device animation parity remains unverified.
 
 **Partial** — Alert titles keep their semantic foreground while pressed so the
 glass renderer can blend against the changing button fill. CollectionListSearchTests

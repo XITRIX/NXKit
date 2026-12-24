@@ -450,6 +450,10 @@ void UINavigationController::layout(bool scrolling) {
     barState.elasticAccessoryCollapse=0;
     if(selected) {
         const auto& screen=_scrollLayout->screen(selected);
+        // Follow the scroll view's already rubber-banded displacement. Keep
+        // the resting inset and spring endpoint independent of this extra space.
+        if (!screen.searching && scroll && screen.ready && screen.range > 0 && selectedVisible == screen.range)
+            selectedVisible += std::max(0.f, -scroll->adjustedContentInset().top - scroll->contentOffset().y);
         if (!screen.searching)
             barState.elasticAccessoryCollapse = std::max(0.f, screen.visible - selectedVisible);
         Internal::NavigationBarAccess::setAccessoryOffset(*_bar,
