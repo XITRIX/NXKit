@@ -8,6 +8,10 @@ class PresentationSourceVisibility;
 // surface without changing the safe area exposed to the controller content.
 class PresentationViewAccess {
 public:
+  static void paceKeyboardTransition() {
+    const auto prototype = UIView::currentAnimationPrototype;
+    if (prototype) prototype->animationGroup->_keyboardStart.emplace();
+  }
   static bool animateAnchoredPopover(UIPopoverPresentationController& popover,
                                     bool presenting, std::function<void(bool)> completion);
   static void disallowPresentationInterruption(UIViewController& controller) {

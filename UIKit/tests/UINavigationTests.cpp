@@ -6,6 +6,7 @@
 #include <SkiaCtx.h>
 #include "UINavigationBarInternal.hpp"
 #include "NavigationBarMotion.hpp"
+#include "PresentationViewAccess.hpp"
 #include "UIScrollPocket.hpp"
 #include "ViewControllerContainerAccess.hpp"
 #ifdef __APPLE__
@@ -1423,8 +1424,37 @@ void preferredZoomLifecycle(const std::shared_ptr<NXKit::UIWindow>& window) {
     settle();
 }
 
+static void keyboardAnimationTiming() {
+    auto field = new_shared<UIView>();
+    auto title = new_shared<UIView>();
+    bool finished = false;
+    UIView::animate(.22, 0, UIViewAnimationOptions(curveLinear | allowUserInteraction), [&] {
+        Internal::PresentationViewAccess::paceKeyboardTransition();
+        field->setAlpha(0);
+        title->setAlpha(0);
+    }, [&](bool completed) { finished = completed; });
+    const Timer first(75), second(160), later(240), end(400);
+    for (auto layer : {field->layer(), title->layer()}) {
+        layer->animateAt(first);
+        layer->animateAt(first);
+    }
+    const auto alpha = [](const auto& view) { return view->layer()->presentationOrSelf()->opacity(); };
+    expect(alpha(field) > .9f && alpha(field) < 1 && alpha(field) == alpha(title),
+           "native focus delay does not skip the start of the search collapse");
+    for (auto layer : {title->layer(), field->layer()}) layer->animateAt(second);
+    expect(alpha(field) > .8f && alpha(field) < .9f && alpha(field) == alpha(title),
+           "first keyboard layout cannot advance one layer ahead of another");
+    for (auto layer : {field->layer(), title->layer()}) layer->animateAt(later);
+    expect(!finished && alpha(field) > .4f && alpha(field) < .6f,
+           "completion and interpolation share the adjusted clock");
+    for (auto layer : {field->layer(), title->layer()}) layer->animateAt(end);
+    expect(finished && !field->layer()->presentation() && !title->layer()->presentation(),
+           "search presentation completes on the adjusted timeline");
+}
+
 int main(int argc,char**argv){
     auto ctx=std::make_shared<Context>();if(argc>3)ctx->dark=std::string(argv[3])=="dark";SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
+    keyboardAnimationTiming();
     auto a=new_shared<Screen>("Home"),b=new_shared<Screen>("Details"),c=new_shared<Screen>("Editor");
     int invoked=0;
     auto more=std::make_shared<UIBarButtonItem>(UIImage::systemImageNamed("ellipsis",20,400,3),UIBarButtonItemStyle::plain,UIAction("More",[&]{++invoked;}));

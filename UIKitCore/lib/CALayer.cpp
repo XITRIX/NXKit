@@ -1063,9 +1063,9 @@ void CALayer::animateAt(Timer currentTime) {
 
         // Timing functions may overshoot, cross 1 early, or return to their
         // starting value (a pulse). Completion is a time boundary, not a value.
-        const auto elapsed = currentTime - animation.second->creationTime;
         const auto end = (animation.second->delay + std::max(0.0, animation.second->duration)) * 1000;
-        if (!animation.second->_interactiveElapsed && elapsed >= end && animation.second->isRemovedOnCompletion) {
+        if (!animation.second->_interactiveElapsed && animation.second->isRemovedOnCompletion &&
+            animation.second->elapsedMilliseconds(currentTime) >= end) {
             removeAnimation(animation.first);
             if (animation.second->animationGroup)
                 animation.second->animationGroup->animationDidStop(true);

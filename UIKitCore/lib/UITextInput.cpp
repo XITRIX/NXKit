@@ -964,6 +964,7 @@ public:
     auto editor = input();
     if (!editor || touches.empty() || contact) return;
     ++menuTicket;
+    setCancelsTouchesInView(true);
     contact = touches.front();
     origin = contact->locationIn(view().lock());
     if (editor->resolvedInputPresentation() == UITextInputPresentation::overlay) return;
@@ -1017,6 +1018,9 @@ public:
     if (!contact || !editor || !host || std::find(touches.begin(),touches.end(),contact) == touches.end()) return;
     ++generation;
     if (mode == Mode::tap) {
+      // A single field tap also completes the control's primary action.
+      // Selection drags and multi-taps keep exclusive gesture delivery.
+      if (std::dynamic_pointer_cast<UIControl>(host)) setCancelsTouchesInView(false);
       auto active = editor->editingInline();
       if (host->becomeFirstResponder() && editor->editingInline()) {
         auto p = editor->closestPositionToPoint(origin);

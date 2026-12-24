@@ -117,6 +117,10 @@ void UITextField::layoutSubviews() {
     width = std::max(width,ink);
     updateTextInputArea();
   }
+  // Keep short placeholder ink at its natural width while the field
+  // animates to make room for accessories. The field retains its hit area.
+  if (!hasText() && !markedTextRange() && !_placeholder.empty())
+    width = std::min(width, _label->sizeThatFits({width, bounds().height()}).width);
   setClipsToBounds(width > bounds().width());
   _label->setFrame({bounds().minX()-_scrollX,bounds().minY(),width,bounds().height()});
   if (!editingInline()) _caret->setFrame(caretRectForPosition(selectedTextRange().end));

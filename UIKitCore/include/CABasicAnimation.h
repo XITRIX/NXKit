@@ -43,6 +43,7 @@ private:
     friend class Internal::LayerAnimationTimeline;
     // Private interactive timeline; absent for ordinary time-based animations.
     std::function<double(Timer)> _interactiveElapsed;
+    double elapsedMilliseconds(Timer now) const;
     float ease(float x);
 };
 

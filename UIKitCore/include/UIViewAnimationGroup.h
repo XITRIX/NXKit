@@ -1,10 +1,12 @@
 #pragma once
 
 #include <UIViewAnimationOptions.h>
+#include <Timer.h>
 #include <optional>
 #include <functional>
 
 namespace NXKit {
+namespace Internal { class PresentationViewAccess; }
 
 class UIViewAnimationGroup {
 public:
@@ -17,6 +19,15 @@ public:
     void animationDidStop(bool finished);
 
 private:
+    friend class Internal::PresentationViewAccess;
+    friend class CABasicAnimation;
+    struct KeyboardStart {
+        Timer last;
+        double elapsed = 0;
+        int samples = 0;
+        double advance(Timer now);
+    };
+    std::optional<KeyboardStart> _keyboardStart;
     bool _allAnimationsFinished = true;
 };
 

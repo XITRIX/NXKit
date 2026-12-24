@@ -7,6 +7,7 @@
 #include <UISearchController.h>
 #include <UISegmentedControl.h>
 #include "BackdropInteractionAccess.hpp"
+#include "PresentationViewAccess.hpp"
 #include "UINavigationBarInternal.hpp"
 #include <algorithm>
 #include <cmath>
@@ -899,6 +900,10 @@ void UISearchController::setActive(bool active) {
     _searchBar->resignFirstResponder();
   }
   const auto changePresentation = [&] {
+#ifdef PLATFORM_IOS
+    if (active && _searchBar->searchTextField()->isFirstResponder())
+      Internal::PresentationViewAccess::paceKeyboardTransition();
+#endif
     if (_automaticallyShowsCancelButton)
       _searchBar->setCancelPresentation(active, false);
     if (_automaticallyShowsScopeBar)

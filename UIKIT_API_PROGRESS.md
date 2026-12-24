@@ -2,8 +2,15 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-24** (navigation input during slides)
-- NXKit revision **working tree after `5de5cb0`**
+- Last audited **2026-12-24** (search focus and keyboard timing)
+- NXKit revision **working tree after `d7272e5`**
+
+**Partial** — `UITextField` keeps short placeholders at their natural width
+as accessories animate. Single field taps retain control action delivery.
+A private animation-group clock limits jumps during native keyboard startup.
+The iOS search controller opts in when an editing field activates search. Programmatic activation without field focus and dismissal retain ordinary timing.
+`UIKitNavigationTests` covers two simulated startup stalls, synchronized
+property progress and completion. No new public API.
 
 **Partial** — `UINavigationController` accepts touches at the destination's
 final coordinates throughout a standard animated push or pop. Only the losing

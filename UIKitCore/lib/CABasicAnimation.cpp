@@ -37,8 +37,15 @@ bool CABasicAnimation::wasCreatedInUIAnimateBlock() {
     return animationGroup != nullptr;
 }
 
+double CABasicAnimation::elapsedMilliseconds(Timer now) const {
+    if (_interactiveElapsed) return _interactiveElapsed(now);
+    if (animationGroup && animationGroup->_keyboardStart)
+        return animationGroup->_keyboardStart->advance(now);
+    return now - creationTime;
+}
+
 float CABasicAnimation::progressFor(Timer currentTime) {
-    auto elapsedTimeMinusDelayInMs = float(_interactiveElapsed ? _interactiveElapsed(currentTime) : currentTime - creationTime) - (delay * 1000);
+    auto elapsedTimeMinusDelayInMs = float(elapsedMilliseconds(currentTime)) - (delay * 1000);
 
     // prevents a division by zero when animating with duration: 0
     if (duration <= 0) {
