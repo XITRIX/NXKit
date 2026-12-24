@@ -289,7 +289,9 @@ void UINavigationController::mount(int direction,bool animated,std::vector<std::
     const auto from=NXAffineTransform::translationBy(direction<0?-width*.3f:width,0);
     const auto to=NXAffineTransform::translationBy(direction<0?width:-width*.3f,0);
     UIView::performWithoutAnimation([&]{nextView->setTransform(NXAffineTransform::identity);oldView->setTransform(to);});
-    auto group=new_shared<UIViewAnimationGroup>(UIViewAnimationOptions(preferredFramesPerSecond120),std::move(completion));
+    // UIKit hit-tests the destination at its final layout throughout the slide.
+    // Only the disposable outgoing host is inert, so a new drag survives completion.
+    auto group=new_shared<UIViewAnimationGroup>(UIViewAnimationOptions(allowUserInteraction|preferredFramesPerSecond120),std::move(completion));
     auto dim=Internal::navigationAnimation("backgroundColor");
     dim->duration=Internal::navigationContentDuration;
     dim->animationGroup=group;
@@ -559,6 +561,7 @@ void UINavigationController::endInteractivePop(bool commit,NXFloat velocity,bool
     if(state.ending){state.finishImmediately|=!animated;return;}
     if(state.settling){if(!animated)finishInteractivePop(state.commit);return;}
     state.settling=true;state.commit=commit;state.ending=true;
+    (commit ? state.sourceHost : state.targetHost)->setUserInteractionEnabled(false);
     if(_interactive.get()!=&state)return;
     if(commit) {
         const auto& metrics=_scrollLayout->screen(state.target);

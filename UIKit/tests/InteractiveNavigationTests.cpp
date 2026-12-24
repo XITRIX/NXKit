@@ -74,6 +74,53 @@ struct Fixture {
     Fixture(){nav->setViewControllers({root,target,source},false);UIApplication::shared->delegate->window=window;window->setRootViewController(nav);window->makeKeyAndVisible();window->drawAndLayoutTreeIfNeeded();events.clear();}
     ~Fixture(){settle();window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();UIApplication::shared->keyWindow.reset();}
 };
+enum class Slide { push, pop, commit, cancel };
+
+static void scrollDuringSlide(Slide slide) {
+    Fixture f;
+    const bool frontWins = slide == Slide::push || slide == Slide::cancel;
+    const auto page = frontWins ? f.source : f.target;
+    if (slide == Slide::push) f.nav->popViewController(false);
+    const auto scroll = new_shared<UIScrollView>(f.window->bounds());
+    scroll->setContentSize({402,2000});
+    page->view()->addSubview(scroll);
+    if (slide == Slide::push || slide == Slide::pop) {
+        if (frontWins) f.nav->pushViewController(f.source,true);
+        else f.nav->popViewController(true);
+        const Timer now(110);
+        for (const auto& screen : {f.source, f.target})
+            screen->view()->superview().lock()->layer()->animateAt(now);
+    } else {
+        UIGestureRecognizerTestHarness edge(f.window);
+        edge.send(UITouchPhase::moved,{14,300},50);
+        edge.send(UITouchPhase::moved,{214,300},200);
+        edge.send(slide == Slide::commit ? UITouchPhase::ended : UITouchPhase::cancelled,{214,300},210);
+    }
+
+    const float boundary = x(f.source);
+    // A settled bar can change the safe area without moving visible content.
+    const auto distance = [&] { return scroll->contentOffset().y + scroll->adjustedContentInset().top; };
+    const auto initial = distance();
+    expect(boundary > 0 && boundary < 402, "both pages are still on screen");
+    // UIKit routes both halves to the final page, even under the outgoing card.
+    for (float column : {50.f, 150.f, 250.f, 350.f})
+        expect(f.window->hitTest({column,350},nullptr) == scroll, "only the final page receives input");
+    const float finger = frontWins ? boundary / 2 : (boundary + 402) / 2;
+    UIGestureRecognizerTestHarness drag(f.window,{finger,350});
+    expect(drag.touch->view().lock() == scroll, "destination scroll view receives the initial contact");
+    expect(close(drag.touch->locationIn(scroll).x, finger), "touch uses the final page coordinates");
+    drag.send(UITouchPhase::moved,{finger,320},30);
+    drag.send(UITouchPhase::moved,{finger,260},60);
+    drag.send(UITouchPhase::moved,{finger,230},80);
+    const auto offset = distance();
+    expect(scroll->isDragging() && offset > initial, "scrolling begins before navigation finishes");
+    settle();
+    drag.send(UITouchPhase::moved,{finger,200},100);
+    expect(f.nav->topViewController() == page && scroll->isDragging() && distance() > offset,
+           "navigation completion preserves the active drag");
+    drag.send(UITouchPhase::ended,{finger,200},200);
+}
+
 static void livePagesDuringPop() {
     Fixture f;
     const auto size = f.window->bounds().size;
@@ -246,11 +293,16 @@ void preview() {
     auto add=item("plus","add",UIBarButtonItemStyle::plain),more=item("ellipsis","more",UIBarButtonItemStyle::plain);
     auto prominent=item("plus","add",UIBarButtonItemStyle::prominent),oldMore=item("ellipsis","more",UIBarButtonItemStyle::plain);
     f.target->navigationItem()->setRightBarButtonItems({add,more});f.source->navigationItem()->setRightBarButtonItems({prominent,oldMore});
-    auto bar=f.nav->navigationBar();auto& state=Internal::NavigationBarAccess::state(*bar);const auto blue=state.right.groups.front().view;
+    auto bar=f.nav->navigationBar();auto& state=Internal::NavigationBarAccess::state(*bar);
+    // Measure the actual grouped width, including the current button spacing.
+    f.nav->popViewController(false);
+    const auto groupedWidth = state.right.groups.front().view->frame().width();
+    f.nav->pushViewController(f.source,false);
+    const auto blue=state.right.groups.front().view;
     expect(state.right.groups.size()==2&&std::dynamic_pointer_cast<BackdropEffectView>(blue)->glassEffect()->tintColor().has_value(),"source starts with separate prominent glass");
     UIGestureRecognizerTestHarness input(f.window);input.send(UITouchPhase::moved,{14,300},50);input.send(UITouchPhase::moved,{115,300},250);
     expect(state.right.groups.size()==2&&state.right.buttons.front()->item==prominent&&bar->topItem()==f.target->navigationItem(),"drag preserves outgoing styling while bar metadata follows the destination");
-    expect(close(blue->layer()->presentationOrSelf()->bounds().width(),44+26*101/402.f),"drag previews half the eventual glass extent, as measured in UIKit");
+    expect(close(blue->layer()->presentationOrSelf()->bounds().width(),44+(groupedWidth-44)*.5f*101/f.window->bounds().width()),"drag previews half the eventual glass extent, as measured in UIKit");
     input.send(UITouchPhase::cancelled,{115,300},600);settle();
     expect(state.right.groups.size()==2&&close(blue->frame().width(),44)&&!blue->layer()->presentation(),"cancellation restores the exact original glass without retiring it");
     // UIKit identifiers are optional. New anonymous items use visual order;
@@ -413,6 +465,7 @@ void interruptions() {
 }
 }
 int main(){auto ctx=std::make_shared<Context>();SkiaCtx::_main=ctx;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
+    for (auto slide : {Slide::push, Slide::pop, Slide::commit, Slide::cancel}) scrollDuringSlide(slide);
     livePagesDuringPop();tracking(false);tracking(true);tracking(false,true);titleSettlement(ctx);admission();preview();independentApplicationAnimation();rootBoundary();interruptions();largeTitleTransitions();searchTracking();successiveLargeTitlePops(ctx);
     UIApplication::shared->keyWindow.reset();UIApplication::shared->delegate->window.reset();UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Interactive navigation tests passed\n";return failures?1:0;

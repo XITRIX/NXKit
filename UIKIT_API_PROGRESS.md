@@ -2,8 +2,17 @@
 
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
 
-- Last audited **2026-12-24** (keyboard dismissal, caret visibility and Writing Tools)
-- NXKit revision **working tree after `19cb156`**
+- Last audited **2026-12-24** (navigation input during slides)
+- NXKit revision **working tree after `5de5cb0`**
+
+**Partial** — `UINavigationController` accepts touches at the destination's
+final coordinates throughout a standard animated push or pop. Only the losing
+host becomes inert. Swipe-back release routes input to the committed page or
+the returning page on cancellation. A UIKit window hit-test probe on iPhone
+17 Pro, iOS 27.0 (24A434), returned the destination buttons at four fixed
+columns even under the outgoing page. `InteractiveNavigationTests` checks
+these columns and continuous dragging across completion for all four paths.
+Overlapping navigation transitions remain serialized.
 
 **Partial** — `UIScrollViewKeyboardDismissMode`, the `keyboardDismissMode`
 getter, setter and XML attribute support `none` (default), `onDrag`,
