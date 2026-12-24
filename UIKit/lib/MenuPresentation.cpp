@@ -1,4 +1,5 @@
 #include "MenuPresentation.hpp"
+#include <UISelectionFeedbackGenerator.h>
 
 #include "GlassMorphAnimation.hpp"
 #include "BackdropInteractionAccess.hpp"
@@ -474,8 +475,10 @@ bool MenuPresentation::open() {
         std::static_pointer_cast<MenuGlassOverlayLayer>(_glassOverlay->layer())->setButtonInk(ink->layer());
     }
     PresentationViewAccess::setTransientFocusRoot(*owner, shared_from_this());
+    _selectionFeedback = UISelectionFeedbackGenerator::feedbackGeneratorForView(shared_from_this());
     rebuild();
     _opened = true;
+    _selectionFeedback->prepare();
     animate(true);
     owner->focusSystem()->requestFocusUpdate(shared_from_this());
     return true;
@@ -953,6 +956,8 @@ void MenuPresentation::trackContact(const std::shared_ptr<UITouch>& touch, UITou
     });
     const auto overRow = canSelect && inside && row != _rows.end();
     if (phase != UITouchPhase::ended) {
+        if (phase == UITouchPhase::moved && overRow && _highlightedRow.lock() != row->button)
+            _selectionFeedback->selectionChangedAtLocation(touch->locationIn(shared_from_this()));
         highlightRow(overRow ? row->button : nullptr);
         return;
     }

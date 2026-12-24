@@ -1,4 +1,5 @@
 #include "RasterTestContext.hpp"
+#include "FeedbackGeneratorTestHarness.hpp"
 #include "../../UIKitCore/lib/PresentationViewAccess.hpp"
 #include <DispatchQueue.h>
 #include <UIEvent.h>
@@ -52,6 +53,127 @@ void expect(bool value, const char *message) {
   if (!value) {
     ++failures;
     std::cerr << "FAIL: " << message << '\n';
+  }
+}
+void feedbackAndSliding() {
+  using Internal::FeedbackEvent;
+  using Send = UIGestureRecognizerTestHarness;
+  using namespace std::chrono_literals;
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0,0,402,874});
+  auto root = new_shared<UIViewController>();
+  window->setRootViewController(root);
+  window->addSubview(root->view());
+  window->layoutIfNeeded();
+  auto host = new_shared<UIView>(NXRect{10,20,90,90});
+  root->view()->addSubview(host);
+  auto impact = UIImpactFeedbackGenerator::feedbackGeneratorWithStyle(UIImpactFeedbackStyle::rigid, host);
+  auto log = FeedbackGeneratorTestHarness::record(*impact);
+  impact->prepare();
+  impact->impactOccurred();
+  impact->impactOccurredAtLocation({1,2});
+  impact->impactOccurredWithIntensity(-1);
+  impact->impactOccurredWithIntensity(2, {3,4});
+  expect(log->size()==5 && log->front().event==FeedbackEvent::prepare &&
+         !log->at(1).intensity && log->at(2).location==NXKit::NXPoint(11,22) &&
+         log->at(3).intensity==0 && log->back().intensity==1 &&
+         log->back().location==NXKit::NXPoint(13,24), "feedback maps location and clamps intensity");
+  root->view()->addInteraction(impact);
+  expect(host->interactions().empty() && impact->view().lock()==root->view(), "feedback moves with its interaction");
+  root->view()->removeInteraction(impact);
+  expect(impact->view().expired(), "feedback detaches");
+  auto notice = UINotificationFeedbackGenerator::feedbackGeneratorForView(host);
+  log = FeedbackGeneratorTestHarness::record(*notice);
+  notice->notificationOccurred(UINotificationFeedbackType::success);
+  notice->notificationOccurred(UINotificationFeedbackType::warning, {1,2});
+  notice->notificationOccurred(UINotificationFeedbackType::error);
+  expect(log->size()==3 && log->at(0).event==FeedbackEvent::success &&
+         log->at(1).event==FeedbackEvent::warning && log->at(2).event==FeedbackEvent::error, "notification mapping");
+  auto canvas = UICanvasFeedbackGenerator::feedbackGeneratorForView(host);
+  log = FeedbackGeneratorTestHarness::record(*canvas);
+  canvas->alignmentOccurredAtLocation({1,2});
+  canvas->pathCompletedAtLocation({2,3});
+  expect(log->size()==2 && log->front().event==FeedbackEvent::alignment &&
+         log->back().event==FeedbackEvent::path, "canvas feedback mapping");
+
+  for (int count : {2,3}) {
+    int selected = 0;
+    auto alert = UIAlertController::alertControllerWithTitle("Select", "Slide across the actions");
+    for (int i=0; i<count; ++i)
+      alert->addAction(UIAlertAction::actionWithTitle(std::to_string(i),
+          i == 0 ? UIAlertActionStyle::destructive : UIAlertActionStyle::defaultStyle,
+          [&,i](const auto&){ selected += i+1; }));
+    root->present(alert,false);
+    window->layoutIfNeeded();
+    auto plate = std::dynamic_pointer_cast<UIVisualEffectView>(alert->view()->subviews().back());
+    auto rows = plate->contentView()->subviews().back();
+    std::vector<std::shared_ptr<UIButton>> buttons;
+    for (auto child : rows->subviews())
+      if (auto b=std::dynamic_pointer_cast<UIButton>(child)) buttons.push_back(b);
+    auto feedback = std::dynamic_pointer_cast<UISelectionFeedbackGenerator>(rows->interactions().back());
+    log = FeedbackGeneratorTestHarness::record(*feedback);
+    auto center = [&](size_t i) { return rows->convertToView(buttons.at(i)->center(),window); };
+    auto checkInk = [&] {
+      window->layoutIfNeeded();
+      auto title = buttons.at(0)->titleLabel();
+      const auto& text = title->attributedText();
+      expect(title->textColor() == UIColor::systemRed && text && !text->runs().empty() &&
+             text->runs().back().attributes.foregroundColor == UIColor::systemRed,
+             "destructive action retains semantic glass ink throughout tracking");
+    };
+    auto a=center(0), b=center(1);
+    auto touch = new_shared<UITouch>(811,a,Timer());
+    auto send = [&](UITouchPhase phase,NXKit::NXPoint point){ Send::send(window,touch,phase,point); };
+    send(UITouchPhase::began,a);
+    expect(buttons[0]->isHighlighted() && log->size()==1 && log->front().event==FeedbackEvent::prepare,
+           "first contact highlights and prepares without firing");
+    checkInk();
+    send(UITouchPhase::moved,(a+b)*.5f);
+    send(UITouchPhase::moved,b);
+    send(UITouchPhase::moved,b);
+    expect(!buttons[0]->isHighlighted() && buttons[1]->isHighlighted() && log->size()==2 &&
+           log->back().event==FeedbackEvent::selection && log->back().location==b, "slide transfers highlight with one tick");
+    checkInk();
+    send(UITouchPhase::moved,a);
+    expect(buttons[0]->isHighlighted() && !buttons[1]->isHighlighted() && log->size()==3, "reverse slide ticks once");
+    send(UITouchPhase::moved,(a+b)*.5f);
+    send(UITouchPhase::moved,a);
+    send(UITouchPhase::moved,a);
+    expect(buttons[0]->isHighlighted() && log->size()==4 && log->back().location==a,
+           "leaving and reentering the same action ticks exactly once");
+    checkInk();
+    send(UITouchPhase::cancelled,a);
+    expect(!buttons[0]->isHighlighted() && !buttons[1]->isHighlighted() && !selected, "cancel clears the action");
+    checkInk();
+    alert->actions()[1]->setEnabled(false);
+    touch = new_shared<UITouch>(812,a,Timer());
+    send(UITouchPhase::began,a);
+    send(UITouchPhase::moved,b);
+    send(UITouchPhase::ended,b);
+    expect(!buttons[1]->isHighlighted() && log->size()==5 && !alert->isBeingDismissed(), "disabled destination does not select or tick");
+    alert->actions()[1]->setEnabled(true);
+    auto header = plate->contentView()->subviews().front();
+    auto start = header->convertToView({header->bounds().midX(),header->bounds().midY()},window);
+    touch = new_shared<UITouch>(814,NXKit::NXPoint{2,2},Timer());
+    send(UITouchPhase::began,{2,2});
+    send(UITouchPhase::moved,a);
+    send(UITouchPhase::ended,a);
+    expect(!buttons[0]->isHighlighted() && !selected && log->size()==5, "dimmer cannot initiate action tracking");
+    touch = new_shared<UITouch>(815,start,Timer());
+    send(UITouchPhase::began,start);
+    send(UITouchPhase::moved,a);
+    expect(buttons[0]->isHighlighted() && log->size()==7 && log->back().event==FeedbackEvent::selection,
+           "header drag highlights and ticks on entry");
+    send(UITouchPhase::cancelled,a);
+    expect(!buttons[0]->isHighlighted() && !selected, "cancel header drag clears highlight");
+    if (count == 2) start = (a+b)*.5f;
+    touch = new_shared<UITouch>(813,start,Timer());
+    send(UITouchPhase::began,start);
+    send(UITouchPhase::moved,b);
+    send(UITouchPhase::ended,b);
+    std::this_thread::sleep_for(320ms);
+    DispatchQueueTestHarness::drain();
+    expect(selected==2 && !root->presentedViewController(), "release dispatches only the destination action");
   }
 }
 void alerts() {
@@ -1041,6 +1163,7 @@ void labelStrategy() {
 } // namespace
 int main() {
   SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
+  feedbackAndSliding();
   alerts();
   toolbar();
   rejectedControlAdmission();

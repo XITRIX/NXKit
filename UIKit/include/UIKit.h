@@ -2,6 +2,12 @@
 #include <UIScrollEdgeElementContainerInteraction.h>
 
 #include <UIKitCore.h>
+#include <UIFeedbackGenerator.h>
+#include <UISelectionFeedbackGenerator.h>
+#include <UIImpactFeedbackGenerator.h>
+#include <UINotificationFeedbackGenerator.h>
+#include <UICanvasFeedbackGenerator.h>
+
 #include <UIBarMetrics.h>
 #include <BackdropEffectView.h>
 #include <UIVisualEffectView.h>

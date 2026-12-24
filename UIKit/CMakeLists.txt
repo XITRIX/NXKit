@@ -1,6 +1,12 @@
 add_library(XITRIXUIKit
         include/UIBarMetrics.h
         include/UIToolbar.h
+        include/UIFeedbackGenerator.h
+        include/UISelectionFeedbackGenerator.h
+        include/UIImpactFeedbackGenerator.h
+        include/UINotificationFeedbackGenerator.h
+        include/UICanvasFeedbackGenerator.h
+        lib/UIFeedbackGenerator.cpp
         include/UIAlertController.h
         lib/UIAlertController.cpp
         include/UIContextualAction.h
@@ -100,6 +106,12 @@ add_library(XITRIXUIKit
         lib/UIKitSheetPresentationController.hpp
         lib/UISheetPresentationController.cpp
 )
+if(PLATFORM_IOS)
+    target_sources(XITRIXUIKit PRIVATE ../UIKitCore/lib/platforms/apple/ios/IOSFeedback.mm)
+    set_source_files_properties(../UIKitCore/lib/platforms/apple/ios/IOSFeedback.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+else()
+    target_sources(XITRIXUIKit PRIVATE ../UIKitCore/lib/platforms/SDLFeedback.cpp)
+endif()
 add_library(Xitrix::UIKit ALIAS XITRIXUIKit)
 target_include_directories(XITRIXUIKit PUBLIC include PRIVATE
     lib ${CMAKE_CURRENT_SOURCE_DIR}/../UIKitCore/lib)

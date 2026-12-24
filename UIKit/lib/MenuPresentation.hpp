@@ -11,6 +11,7 @@ class CABackdropEffectLayer;
 class BackdropEffectView;
 class GlassContainerView;
 class UIAction;
+class UISelectionFeedbackGenerator;
 class UIMenu;
 class UIMenuElement;
 class CADisplayLink;
@@ -67,6 +68,7 @@ private:
 
     std::vector<std::shared_ptr<UIMenu>> _path;
     std::vector<Row> _rows;
+    std::shared_ptr<UISelectionFeedbackGenerator> _selectionFeedback;
     std::vector<SubmenuLevel> _parents;
     std::map<std::shared_ptr<UIDeferredMenuElement>, std::optional<UIDeferredMenuElement::Elements>,
              std::owner_less<>> _deferred;

@@ -2,6 +2,8 @@
 #include <UIVisualEffectView.h>
 #include <CABasicAnimation.h>
 #include <UIPress.h>
+#include <UITouch.h>
+#include <UISelectionFeedbackGenerator.h>
 #include <UIScrollView.h>
 #include "CABackdropEffectLayer.hpp"
 #include "LayerAnimationTimeline.hpp"
@@ -39,6 +41,74 @@ std::shared_ptr<UIScrollView> makeScroll() {
   return scroll;
 }
 } // namespace
+
+// Passive content forwards contacts up the responder chain. Controls such
+// as text fields and action buttons retain their own tracking and cancellation.
+class UIAlertController::Panel final : public UIVisualEffectView {
+  std::weak_ptr<UIAlertController> owner;
+  std::weak_ptr<UITouch> contact;
+  using TouchSet = std::set<std::shared_ptr<UITouch>>;
+public:
+  explicit Panel(std::weak_ptr<UIAlertController> alert)
+      : UIVisualEffectView(alertGlass()), owner(alert) {}
+  bool trackingBackground() const { return !contact.expired(); }
+  std::weak_ptr<UIButton> current;
+
+  std::shared_ptr<UIButton> updateTarget(const std::shared_ptr<UITouch>& touch) {
+    auto alert = owner.lock();
+    if (!alert) return {};
+    auto rows = alert->_rows;
+    const auto location = touch->locationIn(rows);
+    std::shared_ptr<UIButton> target;
+    if (rows->bounds().contains(location)) {
+      for (const auto& button : alert->_buttons) {
+        if (button->isEnabled() && !button->isHidden() && button->frame().contains(location)) {
+          target = button;
+          break;
+        }
+      }
+    }
+    if (auto old = current.lock(); old != target) {
+      if (old) old->setHighlighted(false);
+      current = target;
+      if (target) {
+        target->setHighlighted(true);
+        alert->_feedback->selectionChangedAtLocation(location);
+      }
+    }
+    return target;
+  }
+  void clearTarget() {
+    if (auto button = current.lock()) button->setHighlighted(false);
+    current.reset();
+  }
+
+  void touchesBegan(TouchSet touches, std::shared_ptr<UIEvent>) override {
+    auto alert = owner.lock();
+    if (!alert || alert->_selecting || touches.empty() || trackingBackground()) return;
+    for (const auto& button : alert->_buttons)
+      if (button->isTracking()) return;
+    contact = *touches.begin();
+    alert->_feedback->prepare();
+  }
+  void touchesMoved(TouchSet touches, std::shared_ptr<UIEvent>) override {
+    if (auto touch = contact.lock(); touch && touches.contains(touch)) updateTarget(touch);
+  }
+  void touchesEnded(TouchSet touches, std::shared_ptr<UIEvent>) override {
+    auto touch = contact.lock();
+    if (!touch || !touches.contains(touch)) return;
+    auto target = updateTarget(touch);
+    cancelContact();
+    if (target) target->performPrimaryAction();
+  }
+  void touchesCancelled(TouchSet touches, std::shared_ptr<UIEvent>) override {
+    if (auto touch = contact.lock(); touch && touches.contains(touch)) cancelContact();
+  }
+  void cancelContact() {
+    contact.reset();
+    clearTarget();
+  }
+};
 
 // Custom presentation keeps the presenter live underneath the dimming view.
 class UIAlertController::Transition final : public UIViewControllerTransitioningDelegate {
@@ -255,10 +325,11 @@ void UIAlertController::viewDidLoad() {
     }), UIControlEvent::touchUpInside);
   _dimmer = dimmer;
   view()->addSubview(_dimmer);
-  _panel = new_shared<UIVisualEffectView>(alertGlass());
+  _panel = new_shared<Panel>(weak_from_base<UIAlertController>());
   view()->addSubview(_panel);
   _header = makeScroll();
   _rows = makeScroll();
+  _feedback = UISelectionFeedbackGenerator::feedbackGeneratorForView(_rows);
   _panel->contentView()->addSubview(_header);
   _panel->contentView()->addSubview(_rows);
   _titleLabel = new_shared<UILabel>();
@@ -286,9 +357,48 @@ void UIAlertController::updateLabels() {
     label->setTextAlignment(pair ? NSTextAlignment::left : NSTextAlignment::center);
   view()->setNeedsLayout();
 }
+// The initiating control owns the contact until release. Siblings only
+// borrow the highlight, so a pan cancellation cannot activate an action.
+class UIAlertController::ActionButton final : public UIButton {
+  std::weak_ptr<UIAlertController> owner;
+public:
+  ActionButton(std::weak_ptr<UIAlertController> owner, UIAction action)
+      : UIButton(UIButtonConfiguration::filledButtonConfiguration(), std::move(action)), owner(owner) {}
+
+  bool trackingContainsPoint(NXPoint p, UIEvent*) override {
+    // UIButton's normal drag tolerance overlaps adjacent alert actions.
+    return bounds().contains(p);
+  }
+  bool beginTracking(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIEvent>& event) override {
+    auto alert = owner.lock();
+    if (!alert || alert->_selecting || alert->_panel->trackingBackground()) return false;
+    for (const auto& button : alert->_buttons)
+      if (button.get() != this && button->isTracking()) return false;
+    if (!UIButton::beginTracking(touch, event)) return false;
+    alert->_panel->current = weak_from_base<UIButton>();
+    alert->_feedback->prepare();
+    return true;
+  }
+  bool continueTracking(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIEvent>& event) override {
+    if (auto alert = owner.lock()) alert->_panel->updateTarget(touch);
+    return UIButton::continueTracking(touch, event);
+  }
+  void endTracking(const std::shared_ptr<UITouch>& touch, const std::shared_ptr<UIEvent>& event) override {
+    auto alert = owner.lock();
+    auto target = alert ? alert->_panel->updateTarget(touch) : nullptr;
+    if (alert) alert->_panel->clearTarget();
+    UIButton::endTracking(touch, event);
+    // UIControl dispatches the ordinary inside release itself.
+    if (target && target.get() != this) target->performPrimaryAction();
+  }
+  void cancelTracking(const std::shared_ptr<UIEvent>& event) override {
+    if (auto alert = owner.lock()) alert->_panel->clearTarget();
+    UIButton::cancelTracking(event);
+  }
+};
+
 void UIAlertController::appendButton(size_t i) {
-  auto button = UIButton::buttonWithConfiguration(
-      UIButtonConfiguration::filledButtonConfiguration(),
+  auto button = new_shared<ActionButton>(weak_from_base<UIAlertController>(),
       UIAction("", [weak = weak_from_base<UIAlertController>(), i] {
         if (auto self = weak.lock()) self->select(i);
       }));
@@ -307,12 +417,14 @@ void UIAlertController::updateButton(size_t i) {
   c.setTitleAlignment(UIButtonConfigurationTitleAlignment::center);
   c.setContentInsets({8, 16, 8, 16});
   c.setBaseBackgroundColor(tinted ? UIColor::tint : actionFill());
-  c.setBaseForegroundColor(tinted ? UIColor::white :
-      action->style() == UIAlertActionStyle::destructive ? UIColor::systemRed : UIColor::label);
+  const auto foreground = tinted ? UIColor::white :
+      action->style() == UIAlertActionStyle::destructive ? UIColor::systemRed : UIColor::label;
+  c.setBaseForegroundColor(foreground);
   if (!action->isEnabled())
     c.background().setBackgroundColor(actionFill());
-  c.setTitleTextAttributesTransformer([preferred, enabled = action->isEnabled()](auto attributes) {
-    if (!enabled) attributes.foregroundColor = UIColor::secondaryLabel;
+  c.setTitleTextAttributesTransformer([preferred, foreground, enabled = action->isEnabled()](auto attributes) {
+    // Keep the semantic glass color when UIButton resolves its highlighted state.
+    attributes.foregroundColor = enabled ? foreground : UIColor::secondaryLabel;
     attributes.fontSize = 17;
     attributes.fontWeight = preferred ? UIFontWeightSemibold : UIFontWeightMedium;
     return attributes;
@@ -348,6 +460,8 @@ void UIAlertController::viewDidLayoutSubviews() {
     headerHeight = std::round(headerHeight + (pair ? 4.333333f : 4.f));
   if (_fieldGroup) {
     const auto groupHeight = minimumActionHeight * _textFields.size();
+    const auto traits = view()->traitCollection();
+    const auto scale = traits ? traits->displayScale() : view()->layer()->contentsScale();
     headerHeight += headerHeight ? 12 : actionInset;
     _fieldGroup->setFrame({labelInset / 2, headerHeight,
                            std::max(0.f, width - labelInset), groupHeight});
@@ -355,7 +469,7 @@ void UIAlertController::viewDidLayoutSubviews() {
       auto y = minimumActionHeight * i;
       _textFields[i]->setFrame({labelInset / 2, y + 7, textWidth, minimumActionHeight - 13});
       if (i)
-        _separators[i - 1]->setFrame({labelInset / 2, y, textWidth, 1 / std::max(1.f, view()->traitCollection()->displayScale())});
+        _separators[i - 1]->setFrame({labelInset / 2, y, textWidth, 1 / std::max(1.f, scale)});
     }
     headerHeight += groupHeight + 4;
   }
@@ -411,6 +525,7 @@ void UIAlertController::viewDidLayoutSubviews() {
   }
   _rows->setFrame({0, headerViewport, width, height - headerViewport});
   _rows->setContentSize({width, rowHeight});
+  _rows->setScrollEnabled(rowHeight > _rows->bounds().height());
 }
 void UIAlertController::viewWillAppear(bool animated) {
   UIViewController::viewWillAppear(animated);
@@ -440,6 +555,8 @@ void UIAlertController::viewDidAppear(bool animated) {
   _textFields.front()->becomeFirstResponder();
 }
 void UIAlertController::viewWillDisappear(bool animated) {
+  _panel->cancelContact();
+  for (const auto& button : _buttons) if (button->isTracking()) button->cancelTracking();
   _springTargets.clear();
   _keyboardObserver.reset();
   _keyboardOverlap = 0;

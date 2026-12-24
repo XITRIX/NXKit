@@ -1,4 +1,7 @@
 #include <UIButton.h>
+#include <UIImpactFeedbackGenerator.h>
+#include <UISelectionFeedbackGenerator.h>
+#include "FeedbackGeneratorTestHarness.hpp"
 #include <UIBarButtonItem.h>
 #include <UIScrollView.h>
 #include <UIPanGestureRecognizer.h>
@@ -786,6 +789,48 @@ void waitForMenu(const std::shared_ptr<UIWindow>& window) {
     window->drawAndLayoutTreeIfNeeded();
 }
 
+void menuFeedback() {
+    ++cases;
+    TouchFixture fixture(false, false);
+    int selected = 0;
+    auto first = std::make_shared<UIAction>("First", [&] { selected = 1; });
+    auto disabled = std::make_shared<UIAction>("Unavailable");
+    disabled->setAttributes(UIMenuElementAttributes::disabled);
+    auto last = std::make_shared<UIAction>("Last", [&] { selected = 2; });
+    fixture.button->setMenu(UIMenu::menuWithChildren({first, disabled, last}));
+    fixture.button->setShowsMenuAsPrimaryAction(true);
+    fixture.send(UITouchPhase::began);
+    DispatchQueueTestHarness::drain();
+    waitForMenu(fixture.window);
+    auto menu = std::dynamic_pointer_cast<Internal::MenuPresentation>(fixture.window->subviews().back());
+    auto a = descendantButton(fixture.window, "First");
+    auto b = descendantButton(fixture.window, "Last");
+    auto blocked = descendantButton(fixture.window, "Unavailable");
+    if (!menu || !a || !b || !blocked) { expect(false, "touch opens the menu"); return; }
+    std::shared_ptr<UISelectionFeedbackGenerator> selection;
+    int impacts = 0;
+    for (const auto& interaction : menu->interactions()) {
+        if (auto generator = std::dynamic_pointer_cast<UISelectionFeedbackGenerator>(interaction)) selection = generator;
+        if (std::dynamic_pointer_cast<UIImpactFeedbackGenerator>(interaction)) ++impacts;
+    }
+    expect(impacts == 0 && selection, "menu opens silently and prepares selection feedback");
+    if (!selection) return;
+    auto log = FeedbackGeneratorTestHarness::record(*selection);
+    auto delta = [&](const auto& button) {
+        return button->convertToView({button->bounds().midX(),button->bounds().midY()},fixture.window) - fixture.touchOrigin;
+    };
+    fixture.send(UITouchPhase::moved, delta(a));
+    fixture.send(UITouchPhase::moved, delta(a));
+    expect(a->isHighlighted() && log->size()==1, "source drag enters one row and ticks once");
+    fixture.send(UITouchPhase::moved, delta(blocked));
+    expect(!a->isHighlighted() && !blocked->isHighlighted() && log->size()==1, "disabled menu row stays silent");
+    fixture.send(UITouchPhase::moved, delta(a));
+    fixture.send(UITouchPhase::moved, delta(b));
+    expect(!a->isHighlighted() && b->isHighlighted() && log->size()==3, "row reentry and transfer each tick");
+    fixture.send(UITouchPhase::ended, delta(b));
+    expect(selected==2 && !fixture.button->isHeld() && log->size()==3, "release selects without another tick");
+}
+
 void menuValueSemantics() {
     ++cases;
     auto first = std::make_shared<UIAction>("First");
@@ -1489,4 +1534,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();menuFeedback();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

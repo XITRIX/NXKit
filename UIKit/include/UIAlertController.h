@@ -11,6 +11,7 @@
 namespace NXKit {
 class UIScrollView;
 class UIVisualEffectView;
+class UISelectionFeedbackGenerator;
 class UIAlertController;
 enum class UIAlertControllerStyle { actionSheet, alert };
 enum class UIAlertControllerSeverity { defaultStyle, critical };
@@ -75,6 +76,9 @@ public:
 private:
   friend class UIAlertAction;
   class Transition;
+  class ActionButton;
+  class Panel;
+  std::shared_ptr<UISelectionFeedbackGenerator> _feedback;
   std::shared_ptr<Transition> _transition;
   std::string _message;
   UIAlertControllerStyle _style;
@@ -83,7 +87,7 @@ private:
   std::vector<std::shared_ptr<UIAlertAction>> _actions;
   std::shared_ptr<UIAlertAction> _preferred;
   std::shared_ptr<UIView> _dimmer;
-  std::shared_ptr<UIVisualEffectView> _panel;
+  std::shared_ptr<Panel> _panel;
   std::shared_ptr<UIScrollView> _header, _rows;
   std::shared_ptr<UIView> _fieldGroup;
   std::vector<std::shared_ptr<UIView>> _separators;
