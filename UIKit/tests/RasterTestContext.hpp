@@ -13,6 +13,8 @@ public:
         fontMgr=SkFontMgr_New_CoreText(nullptr);
 #endif
     }
+    const WindowResize* resize = nullptr;
+    const WindowResize* windowResize() const override { return resize; }
     NXSize getSize()override{return {800,600};}
     sk_sp<SkSurface> getBackbufferSurface()override{return nullptr;}
     void swapBuffers()override{}

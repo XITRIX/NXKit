@@ -14,9 +14,11 @@
 #include "BackdropInteractionAccess.hpp"
 #include "GlassMorphAnimation.hpp"
 #include "MenuPresentation.hpp"
+#include "PresentationViewAccess.hpp"
 #include "TVFocusAppearance.hpp"
 #include <include/core/SkCanvas.h>
 #include <include/core/SkPaint.h>
+#include <include/core/SkColorFilter.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -65,6 +67,53 @@ UIColor whiteOverlay(UIColor color,NXFloat amount){
     return UIColor(channel(color.r()),channel(color.g()),channel(color.b()),static_cast<unsigned char>(std::lround(255*out)));
 }
 NXFloat finiteProposal(NXFloat value){return std::isfinite(value)&&value>0?value:1000000.f;}
+// A plain title and a template image share one foreground. Interpolate
+// their cached pixels together without reshaping text on every frame.
+class ButtonContentLayer final : public CALayer {
+public:
+    ButtonContentLayer() = default;
+    explicit ButtonContentLayer(ButtonContentLayer* model)
+        : CALayer(model), foreground(model->foreground) {}
+    std::shared_ptr<CALayer> copy() override { return new_shared<ButtonContentLayer>(this); }
+
+    void setForeground(std::optional<UIColor> color) {
+        if (foreground == color) return;
+        if (foreground && color && UIView::currentAnimationPrototype)
+            onWillSet("buttonForeground");
+        foreground = color;
+    }
+    std::optional<AnimatableProperty> value(std::string key) override {
+        if (key == "buttonForeground" && foreground) return *foreground;
+        return CALayer::value(key);
+    }
+    void update(std::shared_ptr<CALayer> presentation,
+                std::shared_ptr<CABasicAnimation> animation, float progress) override {
+        if (animation->keyPath != "buttonForeground")
+            return CALayer::update(presentation, animation, progress);
+        if (!foreground || !animation->fromValue) return;
+        auto& frame = static_cast<ButtonContentLayer&>(*presentation);
+        const auto* start = std::any_cast<UIColor>(&*animation->fromValue);
+        if (!start) return;
+        frame.foreground = start->interpolationTo(*foreground, std::clamp(progress, 0.f, 1.f));
+        frame.recolor = true;
+    }
+    void renderSublayers(SkCanvas* canvas) override {
+        if (!recolor) return CALayer::renderSublayers(canvas);
+        // Keep the glyph coverage and button state opacity already present
+        // in the content. Only the RGB channels follow the transition.
+        SkPaint paint;
+        paint.setColorFilter(SkColorFilters::Blend(SkColorSetA(foreground->raw(), 255),
+                                                   SkBlendMode::kSrcIn));
+        const auto rect = SkRect::MakeWH(bounds().width(), bounds().height());
+        canvas->saveLayer(&rect, &paint);
+        CALayer::renderSublayers(canvas);
+        canvas->restore();
+    }
+private:
+    std::optional<UIColor> foreground;
+    bool recolor = false;
+};
+
 class ActivityLayer final:public CALayer {
 public:
     ActivityLayer()=default;
@@ -125,7 +174,7 @@ UIButton::UIButton(NXRect frame,std::optional<UIAction> action):UIControl(frame)
 UIButton::UIButton(const UIButtonConfiguration& configuration,std::optional<UIAction> action):UIControl(),_button(std::make_unique<State>()){_button->configuration=configuration;_button->type=UIButtonType::system;initialize(std::move(action));}
 UIButton::~UIButton(){Internal::setPointerHidden(this,false);if(_button->link)_button->link->invalidate();if(const auto overlay=_button->overlay.lock())overlay->close(false);}
 void UIButton::initialize(std::optional<UIAction> action){
-    auto& s=*_button;s.content=new_shared<UIView>();s.content->setUserInteractionEnabled(false);
+    auto& s=*_button;s.content=new_shared<UIView>(NXRect{},new_shared<ButtonContentLayer>());s.content->setUserInteractionEnabled(false);
     s.title=new_shared<UILabel>();s.subtitle=new_shared<UILabel>();s.image=new_shared<UIImageView>();s.indicator=new_shared<UIImageView>();
     s.title->setFont(UIFont::systemFontOfSize(s.type==UIButtonType::system?15:17));s.legacyTitleFont=s.title->font();
     s.activity=new_shared<UIView>(NXRect{},new_shared<ActivityLayer>());s.activity->setUserInteractionEnabled(false);
@@ -363,8 +412,19 @@ void UIButton::applyConfiguration(){
     }
     s.image->setImage(s.displayImage);s.image->setTintColor(c.imageColorTransformer()?c.imageColorTransformer()(color):color);s.image->setHidden(s.custom||!s.displayImage||c.showsActivityIndicator());
     auto activity=std::static_pointer_cast<ActivityLayer>(s.activity->layer());activity->color=c.activityIndicatorColorTransformer()?c.activityIndicatorColorTransformer()(color):color;activity->setNeedsDisplay();s.activity->setHidden(s.custom||!c.showsActivityIndicator());
-    const bool indicator=c.indicator()==UIButtonConfigurationIndicator::popup||(c.indicator()==UIButtonConfigurationIndicator::automatic&&s.menu&&s.primaryMenu);
+    // A primary menu can present ordinary actions, including checked ones.
+    // Only a selection button gets the automatic pop-up indicator.
+    const bool indicator = c.indicator() == UIButtonConfigurationIndicator::popup ||
+        (c.indicator() == UIButtonConfigurationIndicator::automatic &&
+         s.menu && s.primaryMenu && s.changesSelection);
     s.indicator->setImage(indicator?UIImage::systemImageNamed("chevron.up.chevron.down",12,600,traitCollection()?traitCollection()->displayScale():1):nullptr);s.indicator->setTintColor(c.indicatorColorTransformer()?c.indicatorColorTransformer()(color):color);s.indicator->setHidden(!indicator);
+    const bool uniform = s.configuration && !s.custom && !s.previousImage &&
+        !s.title->attributedText() && !s.subtitle->attributedText() &&
+        !c.imageColorTransformer() && !c.indicatorColorTransformer() &&
+        !c.activityIndicatorColorTransformer() &&
+        (s.image->isHidden() || s.image->layer()->isContentsTemplateMode());
+    std::static_pointer_cast<ButtonContentLayer>(s.content->layer())->setForeground(
+        uniform ? c.resolvedForegroundColor() : std::nullopt);
     s.content->setTintColor(color);if(!s.custom)s.content->setAlpha(1.f);
     if(s.pointerPreview->superview().lock()!=s.surface)s.surface->addSubview(s.pointerPreview);updatePointerAppearance();
     s.initialized=true;invalidateIntrinsicContentSize();updateFeedback();
@@ -407,11 +467,30 @@ void UIButton::setText(const std::string& text){auto c=configuration().value_or(
 void UIButton::setImage(const std::shared_ptr<UIImage>& image){auto c=configuration().value_or(UIButtonConfiguration::plainButtonConfiguration());c.setImage(image);setConfiguration(c);}
 void UIButton::applyStyle(UIButtonStyle style){auto next=configurationForStyle(style);if(const auto old=configuration()){next.setTitle(old->title());next.setSubtitle(old->subtitle());next.setImage(old->image());}setConfiguration(next);}
 NXSize UIButton::layoutContent(NXSize proposed,bool apply){
-    auto& s=*_button;const auto& c=s.resolved;const auto inset=c.contentInsets();const auto width=std::max(0.f,finiteProposal(proposed.width)-inset.leading-inset.trailing),height=std::max(0.f,finiteProposal(proposed.height)-inset.top-inset.bottom);
+    auto& s = *_button;
+    const auto& c = s.resolved;
+    auto inset = c.contentInsets();
+    const bool hasImage = !s.image->isHidden() && s.displayImage;
+    const bool hasText = !s.title->isHidden() || !s.subtitle->isHidden();
+    // Insets contribute to fitting size. In a fixed frame a centered icon
+    // can use the symmetric padding, preserving any directional offset.
+    if (apply && s.configuration && hasImage && !hasText && s.indicator->isHidden() &&
+        !s.menuImageColumnWidth) {
+        const auto relax = [](NXFloat& start, NXFloat& end) {
+            const auto padding = std::max(0.f, std::min(start, end));
+            start -= padding;
+            end -= padding;
+        };
+        if (effectiveContentHorizontalAlignment() == UIControlContentHorizontalAlignment::center)
+            relax(inset.leading, inset.trailing);
+        if (contentVerticalAlignment() == UIControlContentVerticalAlignment::center)
+            relax(inset.top, inset.bottom);
+    }
+    const auto width = std::max(0.f, finiteProposal(proposed.width) - inset.leading - inset.trailing);
+    const auto height = std::max(0.f, finiteProposal(proposed.height) - inset.top - inset.bottom);
     const auto placement=c.imagePlacement();const bool horizontal=placement==NSDirectionalRectEdge::leading||placement==NSDirectionalRectEdge::trailing;
     const auto indicator=s.indicator->isHidden()?NXSize{}:s.indicator->sizeThatFits({width,height});
     const auto indicatorPadding=indicator.width>0?8.f:0.f;const auto available=std::max(0.f,width-indicator.width-indicatorPadding);
-    const bool hasImage=!s.image->isHidden()&&s.displayImage;
     const auto rawImage=hasImage?s.displayImage->size():NXSize{};
     const auto imageInsets=hasImage?s.displayImage->alignmentRectInsets():UIEdgeInsets{};
     auto image=NXSize{std::max(0.f,rawImage.width-imageInsets.left-imageInsets.right),std::max(0.f,rawImage.height-imageInsets.top-imageInsets.bottom)};
@@ -421,7 +500,7 @@ NXSize UIButton::layoutContent(NXSize proposed,bool apply){
     if(!s.activity->isHidden())image={20,20};
     else if(hasImage){if(image.width>imageLimit)imageScale=std::min(imageScale,imageLimit/image.width);if(image.height>imageHeightLimit)imageScale=std::min(imageScale,imageHeightLimit/image.height);image=image*imageScale;}
     const auto imageColumn = hasImage && s.menuImageColumnWidth ? imageLimit : image.width;
-    const bool hasText=!s.title->isHidden()||!s.subtitle->isHidden();const auto imagePadding=hasText&&image.width>0?c.imagePadding():0.f;
+    const auto imagePadding=hasText&&image.width>0?c.imagePadding():0.f;
     const auto textWidth=std::max(0.f,available-(horizontal?imageColumn+imagePadding:0));
     const auto title=s.title->isHidden()?NXSize{}:s.title->sizeThatFits({textWidth,height}),subtitle=s.subtitle->isHidden()?NXSize{}:s.subtitle->sizeThatFits({textWidth,height});
     const auto titlePadding=title.height>0&&subtitle.height>0?c.titlePadding():0.f;
@@ -525,10 +604,29 @@ bool UIButton::beginTracking(const std::shared_ptr<UITouch>& touch,const std::sh
     auto& s=*_button;s.contactOrigin=touch->locationIn(shared_from_this());const auto generation=++s.contactGeneration;
     const auto weak=weak_from_base<UIButton>();
     const auto contact = std::weak_ptr(touch);
-    if(s.menu&&s.primaryMenu){DispatchQueue::main()->async([weak,generation,contact]{if(const auto self=weak.lock();self&&self->_button->contactGeneration==generation&&self->isEnabled())self->presentMenu(contact.lock());});return false;}
+    const auto material = std::dynamic_pointer_cast<BackdropEffectView>(s.surface);
+    if (s.menu && s.primaryMenu && (!material || !material->glassEffect())) {
+        DispatchQueue::main()->async([weak, generation, contact] {
+            if (const auto self = weak.lock(); self && self->_button->contactGeneration == generation)
+                self->presentMenu(contact.lock());
+        });
+        return false;
+    }
     s.trackingTouch=touch;
-    if(const auto material=std::dynamic_pointer_cast<BackdropEffectView>(s.surface))Internal::BackdropInteractionAccess::handleTouch(*material,UITouchPhase::began,touch);
-    if(s.menu)DispatchQueue::main()->asyncAfter(.5,[weak,generation,contact]{if(const auto self=weak.lock();self&&self->_button->contactGeneration==generation&&self->isTracking()&&self->isTouchInside()){self->cancelTracking();self->presentMenu(contact.lock());}});
+    if (material) Internal::BackdropInteractionAccess::handleTouch(*material, UITouchPhase::began, touch);
+    // Glass menu buttons inflate with their group until release or a hold.
+    // A tap goes through performPrimaryAction. A hold hands the live touch
+    // to the menu so the user can drag directly onto an action.
+    if (s.menu) {
+        const auto delay = s.primaryMenu ? .4 : .5;
+        DispatchQueue::main()->asyncAfter(delay, [weak, generation, contact] {
+            const auto self = weak.lock();
+            if (!self || self->_button->contactGeneration != generation ||
+                !self->isTracking() || !self->isTouchInside() || !self->menu()) return;
+            self->cancelTracking();
+            self->presentMenu(contact.lock());
+        });
+    }
     return UIControl::beginTracking(touch,event);
 }
 
@@ -569,7 +667,11 @@ void UIButton::performPrimaryActionFromPress(){
 }
 void UIButton::performPrimaryAction(){
     const auto retained=shared_from_this();
-    if(_button->menu&&_button->primaryMenu){presentMenu();return;}
+    if (_button->menu && _button->primaryMenu) {
+        _button->activatingHighlight = false;
+        presentMenu();
+        return;
+    }
     UIControl::performPrimaryAction();if(_button->activatingHighlight){_button->activatingHighlight=false;setHighlighted(false);}
 }
 void UIButton::interactionDidBecomeUnavailable(){
@@ -635,12 +737,13 @@ void UIButton::setMenuImageColumnWidth(std::optional<NXFloat> width) {
 void UIButton::setMenuPresentationAnchor(const std::shared_ptr<UIView>& anchor,
                                          const std::shared_ptr<UIView>& sourceVisual,
                                          const std::shared_ptr<UIView>& sharedGlass,
-                                         const std::shared_ptr<GlassContainerView>& glassContainer) {
+                                         const std::shared_ptr<GlassContainerView>& glassContainer,
+                                         bool trailing) {
     _button->menuAnchor = anchor;
     _button->menuSourceVisual = sourceVisual;
     _button->sharedMenuGlass = sharedGlass;
     _button->menuGlassContainer = glassContainer;
-    _button->menuUsesTrailingAnchor = true;
+    _button->menuUsesTrailingAnchor = trailing;
 }
 
 void UIButton::dismissMenu(bool animated) {
@@ -660,7 +763,21 @@ void UIButton::presentMenu(const std::shared_ptr<UITouch>& source) {
     auto anchor = _button->menuAnchor.lock();
     auto visual = _button->menuSourceVisual.lock();
     const auto surface = Internal::glassSurface(_button->surface);
-    const auto buttonInk = !anchor && surface ? _button->content : nullptr;
+    auto buttonInk = !anchor && surface ? _button->content : nullptr;
+    auto order = _button->menuOrder;
+    // A plain toolbar button borrows its item's glass, including when a
+    // custom view wraps the button. Only consume a live enclosing capsule.
+    if (!anchor && !surface) {
+        for (auto view = shared_from_this(); view; view = view->superview().lock()) {
+            const auto glass = Internal::PresentationViewAccess::presentationGlassSurface(*view);
+            if (!glass || view->superview().lock() != glass) continue;
+            anchor = visual = glass;
+            buttonInk = _button->content;
+            if (order == UIContextMenuConfigurationElementOrder::automatic)
+                order = UIContextMenuConfigurationElementOrder::priority;
+            break;
+        }
+    }
     const bool trailing = _button->menuUsesTrailingAnchor;
     if (!anchor) anchor = surface ? std::static_pointer_cast<UIView>(surface) : shared_from_this();
     if (!visual && surface) visual = shared_from_this();
@@ -668,7 +785,7 @@ void UIButton::presentMenu(const std::shared_ptr<UITouch>& source) {
     const auto presentation = new_shared<Internal::MenuPresentation>(
         _button->menu, anchor, visual, _button->sharedMenuGlass.lock(), _button->menuGlassContainer.lock(), buttonInk,
         trailing, bool(visual),
-        _button->changesSelection, _button->menuOrder,
+        _button->changesSelection, order,
         [weak](const auto& action) {
             const auto self = weak.lock();
             if (!self) return;

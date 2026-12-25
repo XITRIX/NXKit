@@ -7,6 +7,7 @@
 #include "NavigationBarMotion.hpp"
 #include "TVFocusAppearance.hpp"
 #include <UIGlassEffect.h>
+#include <UIMenu.h>
 #include <CABasicAnimation.h>
 #include <UITouch.h>
 #include <UIWindow.h>
@@ -262,6 +263,55 @@ void UINavigationBar::install(std::vector<std::shared_ptr<UINavigationItem>> val
     for(const auto& item:_state->items)Internal::NavigationItemAccess::observe(*item,shared_from_this(),[weak](bool animated){if(const auto bar=weak.lock()){bar->refresh(animated);if(bar->_state->metricsChanged)bar->_state->metricsChanged();}});
     refresh(animated,direction);
 }
+void UINavigationBar::updateBackMenu(bool showsBack) {
+    const auto previous = _state->backButton->menu();
+    if (!showsBack || !_state->backAction) {
+        if (previous) _state->backButton->setMenu(nullptr);
+        return;
+    }
+
+    // Back survives pushes and interactive pops. Keep its menu stable on
+    // unrelated refreshes, but never reuse destinations from another stack.
+    const auto weak = weak_from_base<UINavigationBar>();
+    const auto revision = _state->revision;
+    const auto& items = _state->items;
+    const auto count = items.size() - 1;
+    const auto historyTitle = [](const UINavigationItem& item) -> const std::string& {
+        if (const auto custom = item.backBarButtonItem()) return custom->title();
+        return item.backButtonTitle() ? *item.backButtonTitle() : item.title();
+    };
+    bool rebuild = !previous || _state->historyRevision != revision || previous->children().size() != count;
+    for (size_t i = 0; i < count; ++i) {
+        if (const auto custom = items[i]->backBarButtonItem())
+            Internal::BarItemAccess::observe(*custom, shared_from_this(), [weak] {
+                if (const auto bar = weak.lock()) bar->refresh();
+            });
+        if (!rebuild && previous->children()[count - i - 1]->title() != historyTitle(*items[i]))
+            rebuild = true;
+    }
+    if (!rebuild) return;
+
+    UIMenu::Children actions;
+    actions.reserve(count);
+    for (auto it = std::next(items.rbegin()); it != items.rend(); ++it) {
+        actions.push_back(std::make_shared<UIAction>(historyTitle(**it),
+            [weak, revision, target = std::weak_ptr(*it)] {
+                const auto bar = weak.lock();
+                const auto destination = target.lock();
+                if (!bar || !destination || !bar->isActionDispatchAllowed()) return;
+                const auto& state = *bar->_state;
+                if (state.revision != revision || state.transitioning || state.left.buttons.empty()) return;
+                const auto& back = state.left.buttons.front();
+                if (!back->back || !back->menuButton) return;
+                // Start the glass return before the pop replaces this menu.
+                back->menuButton->dismissMenu(true);
+                state.backAction(destination);
+            }));
+    }
+    _state->historyRevision = revision;
+    _state->backButton->setMenu(UIMenu::menuWithChildren(std::move(actions)));
+}
+
 void UINavigationBar::refresh(bool animated,int direction) {
     if(!_state||_state->refreshing||_state->interactiveSource)return;
     _state->refreshing=true;
@@ -304,7 +354,10 @@ void UINavigationBar::refresh(bool animated,int direction) {
     std::map<const UIView*,std::shared_ptr<UIView>> splitReceivers;
     auto left=top?top->leftBarButtonItems():std::vector<std::shared_ptr<UIBarButtonItem>>{};
     auto right=top?top->rightBarButtonItems():std::vector<std::shared_ptr<UIBarButtonItem>>{};
-    if(top&&backItem()&&!top->hidesBackButton()&&(left.empty()||top->leftItemsSupplementBackButton()))left.insert(left.begin(),_state->backButton);
+    const bool showsBack = top && backItem() && !top->hidesBackButton() &&
+                           (left.empty() || top->leftItemsSupplementBackButton());
+    if (showsBack) left.insert(left.begin(), _state->backButton);
+    updateBackMenu(showsBack);
     auto configureSide=[&](Internal::NavigationSide& side,const auto& values,bool rightSide) {
         auto old=side.buttons;side.buttons.clear();auto previous=side.groups;side.groups.clear();side.backgrounds.clear();std::shared_ptr<UIView> fallbackReceiver;
         for(const auto& item:values) {
@@ -333,7 +386,7 @@ void UINavigationBar::refresh(bool animated,int direction) {
                     entry->configuredMenu = menu;
                 }
                 const auto primary = item->primaryAction();
-                entry->menuButton->setShowsMenuAsPrimaryAction(!primary);
+                entry->menuButton->setShowsMenuAsPrimaryAction(!back && !primary);
                 entry->menuButton->primaryAction = primary;
             } else if (entry->menuButton) {
                 entry->menuButton->removeFromSuperview();
@@ -366,6 +419,7 @@ void UINavigationBar::refresh(bool animated,int direction) {
             if(entry->custom!=item->customView()) {if(entry->custom)entry->custom->removeFromSuperview();entry->custom=item->customView();if(entry->custom){if(entry->custom.get()==this||isDescendantOf(entry->custom))throw std::invalid_argument("Bar custom view forms a cycle");entry->ink->addSubview(entry->custom);}}
             entry->label->setHidden(bool(entry->custom));entry->image->setHidden(bool(entry->custom));
             entry->control->primaryAction=UIAction(title,[weak,item,back=entry->back]{if(const auto bar=weak.lock())bar->activate(item,back);});
+            if (back && entry->menuButton) entry->menuButton->primaryAction = entry->control->primaryAction;
             Internal::BarItemAccess::observe(*item,shared_from_this(),[weak]{if(const auto bar=weak.lock())bar->refresh();});
             side.buttons.push_back(entry);
             if(entry->spacer)continue;
@@ -570,7 +624,16 @@ void UINavigationBar::refresh(bool animated,int direction) {
         std::shared_ptr<UIView> receiver;
         NXFloat distance=std::numeric_limits<NXFloat>::max();
         for(const auto* side:{&_state->left,&_state->right})for(const auto& group:side->groups){const auto target=targets.at(group.view).frame;if((target.midX()<bounds().width()*.5f)!=(from.midX()<bounds().width()*.5f))continue;const auto d=std::abs(target.midX()-from.midX());if(d<distance){distance=d;receiver=group.view;}}
-        if(!receiver){UIView::animate(.15,0,animationOptions,[&]{view->setAlpha(0);});continue;}const auto to=targets.at(receiver).frame,source=before.at(receiver).frame;const NXPoint start{from.midX(),from.midY()},end{to.midX(),to.midY()};
+        if (!receiver) {
+            // The closing menu can still write its source opacity after the
+            // fade. Keep the retiring anchor for geometry only until cleanup.
+            UIView::animate(.15, 0, animationOptions, [&] { view->setAlpha(0); },
+                [weakView = std::weak_ptr(view)](bool) {
+                    if (const auto retired = weakView.lock()) retired->setHidden(true);
+                });
+            continue;
+        }
+        const auto to=targets.at(receiver).frame,source=before.at(receiver).frame;const NXPoint start{from.midX(),from.midY()},end{to.midX(),to.midY()};
         UIView::performWithoutAnimation([&]{view->setAlpha(1);view->setFrame({end.x-from.width()*.5f,end.y-from.height()*.5f,from.width(),from.height()});});
         auto motion=Internal::navigationAnimation("position");motion->duration=.85;motion->fromValue=start;motion->toValue=end;
         const auto first=source.midX();
@@ -711,12 +774,13 @@ void UINavigationBar::arrange() {
                 Internal::PresentationViewAccess::setPresentationGlass(*presentationSource,
                     group.hiddenBackground ? nullptr : group.view);
                 if (entry->menuButton) {
-                    entry->menuButton->setFrame(entry->control->bounds());
+                    entry->menuButton->setFrame(entry->back ? entry->control->bounds().insetBy({0, padding, 0, padding})
+                                                           : entry->control->bounds());
                     const bool individual = group.buttons.size() == 1;
                     entry->menuButton->setMenuPresentationAnchor(individual ? group.view : entry->control,
                         group.hiddenBackground ? nullptr : individual ? group.view : entry->ink,
                         !individual && !group.hiddenBackground ? group.view : nullptr,
-                        group.hiddenBackground ? nullptr : s.glass);
+                        group.hiddenBackground ? nullptr : s.glass, right);
                 }
                 entry->ink->setFrame({0,0,entry->width,44});
                 entry->label->setFrame({0,0,entry->width,44});if(entry->back)entry->label->setFontSize(30);
@@ -764,7 +828,7 @@ void UINavigationBar::arrange() {
 }
 void UINavigationBar::activate(const std::shared_ptr<UIBarButtonItem>& item,bool back) {
     if(_state->transitioning||!isActionDispatchAllowed()||!item->isEnabled())return;
-    if(back){if(_state->backAction){const auto action=_state->backAction;action();}else popNavigationItem(true);return;}
+    if(back){if(_state->backAction){const auto action=_state->backAction;action(nullptr);}else popNavigationItem(true);return;}
     const auto present=[&](const auto& side){return std::any_of(side.buttons.begin(),side.buttons.end(),[&](const auto& button){return button->item==item;});};
     if(!present(_state->left)&&!present(_state->right))return;
     if(item->menu()) {

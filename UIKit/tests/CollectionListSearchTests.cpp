@@ -386,6 +386,27 @@ void toolbar() {
   expect(!left->isUserInteractionEnabled(),
          "toolbar live item metadata updates a custom control");
 }
+std::vector<std::shared_ptr<UIButton>>
+swipeButtons(const std::shared_ptr<UICollectionViewCell> &row) {
+  std::vector<std::shared_ptr<UIButton>> result;
+  for (const auto &strip : row->subviews()) {
+    if (strip == row->contentView())
+      break;
+    for (const auto &child : strip->subviews())
+      if (auto b = std::dynamic_pointer_cast<UIButton>(child);
+          b && !b->isHidden()) {
+        const auto dx = row->contentView()->transform().tX;
+        const auto exposed = strip->frame();
+        expect(strip->clipsToBounds() &&
+                   std::abs(exposed.width() - std::abs(dx)) < .01f &&
+                   std::abs(exposed.minX() -
+                            (dx > 0 ? 0 : row->bounds().width() + dx)) < .01f,
+               "actions are clipped below the cell to the exposed edge");
+        result.push_back(b);
+      }
+  }
+  return result;
+}
 void swipe() {
   auto window = new_shared<UIWindow>();
   window->setFrame({0, 0, 402, 300});
@@ -428,19 +449,301 @@ void swipe() {
                                        {150, 40});
   UIGestureRecognizerTestHarness::send(window, touch, UITouchPhase::ended,
                                        {150, 40});
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  DispatchQueueTestHarness::drain();
   auto cell = collection->cellForItemAtIndexPath({0, 0});
-  std::shared_ptr<UIButton> action;
-  for (auto v : cell->subviews())
-    if (auto b = std::dynamic_pointer_cast<UIButton>(v); b && !b->isHidden())
-      action = b;
-  expect(bool(action),
+  auto actions = swipeButtons(cell);
+  expect(actions.size() == 1,
          "horizontal row swipe reveals its configured UIKit action");
-  if (action)
-    action->performPrimaryAction();
+  if (!actions.empty())
+    actions.front()->performPrimaryAction();
   expect(performed == 1, "revealed swipe action dispatches once and completes");
   cell->prepareForReuse();
   expect(cell->contentView()->transform().isIdentity(),
          "reused list cell clears its swipe translation");
+}
+void directionalSwipes() {
+  using namespace std::chrono_literals;
+  using Send = UIGestureRecognizerTestHarness;
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  using List = UICollectionLayoutListConfiguration;
+  struct Delegate : UICollectionViewDelegate {
+    bool editable = true;
+    int selected = 0, highlights = 0;
+    void collectionViewDidHighlightItemAtIndexPath(
+        const std::shared_ptr<UICollectionView> &, IndexPath) override {
+      ++highlights;
+    }
+    bool collectionViewCanEditItemAtIndexPath(
+        const std::shared_ptr<UICollectionView> &, IndexPath) override {
+      return editable;
+    }
+    void collectionViewDidSelectItemAtIndexPath(
+        const std::shared_ptr<UICollectionView> &, IndexPath) override {
+      ++selected;
+    }
+  };
+  auto delegate = std::make_shared<Delegate>();
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 402, 400});
+  int left = 0, right = 0, performed = 0;
+  std::function<void(bool)> completion;
+  UIContextualActionHandler handler = [&](auto action, auto source, auto done) {
+    expect(action->title() == "Delete" &&
+               bool(std::dynamic_pointer_cast<UIButton>(source)),
+           "action and source are the selected contextual button");
+    ++performed;
+    completion = done;
+  };
+  auto remove = UIContextualAction::contextualActionWithStyle(
+      UIContextualAction::Style::destructive, std::nullopt, handler);
+  expect(!remove->title() && bool(remove->handler()),
+         "nullable title and public handler");
+  remove->setTitle("Delete");
+  remove->setBackgroundColor(UIColor::blue);
+  expect(remove->backgroundColor() == UIColor::blue,
+         "custom contextual background");
+  remove->setBackgroundColor(std::nullopt);
+  expect(remove->backgroundColor() == UIColor::systemRed,
+         "reset to destructive color");
+  int secondary = 0;
+  auto more = UIContextualAction::contextualActionWithStyle(
+      UIContextualActionStyle::normal, "More",
+      [&](auto action, auto source, auto done) {
+        ++secondary;
+        done(true);
+      });
+  const auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(16, 16));
+  const auto icon = std::make_shared<UIImage>(
+      std::make_shared<NXKit::CGImage>(surface->makeImageSnapshot()), 1);
+  more->setImage(icon);
+  expect(more->image() == icon, "image assignment is retained");
+  auto leading =
+      UISwipeActionsConfiguration::configurationWithActions({remove, more});
+  expect(leading->performsFirstActionWithFullSwipe(), "full swipe defaults on");
+  leading->setPerformsFirstActionWithFullSwipe(false);
+  List list(List::Appearance::plain);
+  list.leadingSwipeActionsConfigurationProvider = [&](IndexPath path) {
+    ++left;
+    return path.item() == 0 ? leading : nullptr;
+  };
+  list.trailingSwipeActionsConfigurationProvider = [&](IndexPath path) {
+    ++right;
+    if (path.item() == 1)
+      return UISwipeActionsConfiguration::configurationWithActions({});
+    return UISwipeActionsConfiguration::configurationWithActions(
+        {remove, more});
+  };
+  auto c = new_shared<UICollectionView>(
+      window->bounds(), UICollectionViewCompositionalLayout::list(list));
+  window->addSubview(c);
+  c->delegate = delegate;
+  c->registerClass([] { return new_shared<UICollectionViewListCell>(); },
+                   "row");
+  auto source = std::make_shared<Source>(c, [](auto c, auto p, int) {
+    return c->dequeueReusableCellWithReuseIdentifier("row", p);
+  });
+  c->dataSource = source;
+  Source::Snapshot snapshot;
+  snapshot.appendSections({0});
+  snapshot.appendItems({1, 2, 3, 4});
+  source->apply(snapshot, false);
+  window->layoutIfNeeded();
+  auto row = c->cellForItemAtIndexPath({0, 0});
+  auto visibleSeparator = [&](int item) {
+    auto cell = c->cellForItemAtIndexPath({item, 0});
+    cell->layoutIfNeeded();
+    for (auto &view : cell->subviews())
+      if (view->frame().height() > 0 && view->frame().height() <= 1 &&
+          view->frame().maxY() == cell->bounds().maxY())
+        return !view->isHidden() && view->alpha() > 0;
+    return false;
+  };
+  auto drag = [&](float start, float end, float y,
+                  UITouchPhase phase = UITouchPhase::ended) {
+    auto touch = new_shared<UITouch>(600, NXPoint{start, y}, Timer());
+    Send::send(window, touch, UITouchPhase::began, {start, y});
+    Send::send(window, touch, UITouchPhase::moved,
+               {start + (end > start ? 16 : -16), y});
+    Send::send(window, touch, UITouchPhase::moved, {end, y});
+    Send::send(window, touch, phase, {end, y});
+  };
+  auto settle = [] {
+    DispatchQueueTestHarness::drain();
+    std::this_thread::sleep_for(950ms);
+    DispatchQueueTestHarness::drain();
+  };
+  expect(left == 0 && right == 0,
+         "providers remain lazy during sizing and display");
+  delegate->editable = false;
+  drag(20, 360, 22);
+  expect(!left && !performed, "edit gate rejects before requesting actions");
+  delegate->editable = true;
+  drag(20, 360, 66);
+  drag(360, 20, 66);
+  expect(left == 1 && right == 1 && !performed,
+         "nil and empty configurations do not activate");
+  expect(visibleSeparator(0) && visibleSeparator(1) && visibleSeparator(2) &&
+             !visibleSeparator(3), "only interior lines start visible");
+  drag(360, 260, 110);
+  settle();
+  expect(visibleSeparator(0) && !visibleSeparator(1) && !visibleSeparator(2),
+         "open middle row hides only the two adjoining separators");
+  drag(360, 260, 154);
+  settle();
+  expect(visibleSeparator(1) && !visibleSeparator(2) && !visibleSeparator(3),
+         "closing the previous swipe keeps the shared separator suppressed");
+  c->setEditing(true);
+  c->setEditing(false);
+  expect(visibleSeparator(2) && !visibleSeparator(3),
+         "clearing the swipe restores only configured separators");
+  drag(20, 360, 22);
+  settle();
+  auto buttons = swipeButtons(row);
+  expect(left == 2 && !performed && buttons.size() == 2 && !visibleSeparator(0) &&
+             row->contentView()->transform().tX > 0,
+         "disabled full swipe settles leading actions");
+  if (buttons.size() != 2)
+    return;
+  expect(buttons.front()->frame().minX() < buttons.back()->frame().minX(),
+         "first leading action nearest edge");
+  for (auto height : {44.f, 64.f, 100.f, 160.f, 44.f}) {
+    row->setFrame({0, 0, 402, height});
+    row->layoutIfNeeded();
+    auto b = buttons.front()->frame();
+    const auto &symbol = buttons.back();
+    const auto configuration = symbol->configuration();
+    const auto metrics = configuration
+                             ? configuration->preferredSymbolConfigurationForImage()
+                             : std::nullopt;
+    expect(metrics && metrics->scale() == UIImageSymbolScale::medium &&
+               metrics->pointSize() == (height == 44 ? 13 : 18),
+           "action symbol metrics follow the live caption placement");
+    expect(configuration && configuration->image() == icon &&
+               configuration->title().has_value() == (height == 44),
+           "compact action moves caption inline and restores it on resize");
+    expect(std::abs(symbol->frame().midY() - height / 2) < .1f &&
+               symbol->frame().height() <= height,
+           "symbol and caption remain centered inside resized row");
+    expect(std::abs(b.midY() - height / 2) < .1f &&
+               std::abs(b.height() - std::min(80.f, height - 8)) < .1f,
+           "open action fits live height and stays centered");
+  }
+  // Reverse before the scale spring can follow. The second button is
+  // still full-sized but must no longer paint or receive touches here.
+  auto reversal = new_shared<UITouch>(609, NXPoint{300, 22}, Timer());
+  Send::send(window, reversal, UITouchPhase::began, {300, 22});
+  Send::send(window, reversal, UITouchPhase::moved, {280, 22});
+  Send::send(window, reversal, UITouchPhase::moved, {190, 22});
+  DispatchQueueTestHarness::drain();
+  auto strip = buttons.back()->superview().lock();
+  auto center = buttons.back()->center();
+  expect(swipeButtons(row).size() == 2 && strip &&
+             center.x > strip->bounds().width() &&
+             !strip->hitTest(center, nullptr),
+         "reversal clips the spring and its hit region on the next frame");
+  Send::send(window, reversal, UITouchPhase::cancelled, {190, 22});
+  expect(!visibleSeparator(0), "separator stays hidden during spring return");
+  settle();
+  expect(strip && !strip->superview().lock() && visibleSeparator(0),
+         "dismissal detaches the action strip");
+  drag(20, 100, 22);
+  settle();
+  auto tap = [&](NXPoint p, bool expectHighlight = false) {
+    const auto previous = delegate->highlights;
+    auto touch = new_shared<UITouch>(610, p, Timer());
+    Send::send(window, touch, UITouchPhase::began, p);
+    expect(row->isHighlighted() == expectHighlight &&
+               delegate->highlights == previous + int(expectHighlight),
+           "only a resting row starts a selection highlight on touch down");
+    Send::send(window, touch, UITouchPhase::ended, p);
+    DispatchQueueTestHarness::drain();
+  };
+  tap({260, 22});
+  settle();
+  expect(row->contentView()->transform().isIdentity() && !delegate->selected,
+         "content tap dismisses leading actions without selecting");
+  drag(360, 260, 22);
+  settle();
+  expect(row->contentView()->transform().tX < 0, "trailing actions are open");
+  tap({100, 22});
+  settle();
+  expect(row->contentView()->transform().isIdentity() && !delegate->selected,
+         "content tap dismisses trailing actions without selecting");
+  tap({100, 22}, true);
+  expect(!row->isHighlighted() && delegate->selected == 1,
+         "a fresh tap after dismissal selects normally");
+  c->deselectItemAtIndexPath({0, 0}, false);
+  drag(20, 100, 22);
+  settle();
+  for (auto &b : swipeButtons(row))
+    if (b->configuration()->image() == icon)
+      tap(b->superview().lock()->convertToView(b->center(), window));
+  expect(secondary == 1 && !performed,
+         "tapping the second action dispatches its own handler");
+  settle();
+  drag(360, 20, 22, UITouchPhase::cancelled);
+  settle();
+  expect(!performed && row->contentView()->transform().isIdentity(),
+         "cancelled full swipe cannot commit");
+  const auto initialInteractions = row->interactions().size();
+  auto retreat = new_shared<UITouch>(611, NXPoint{360, 22}, Timer());
+  Send::send(window, retreat, UITouchPhase::began, {360, 22});
+  Send::send(window, retreat, UITouchPhase::moved, {300, 22});
+  Send::send(window, retreat, UITouchPhase::moved, {20, 22});
+  settle();
+  const auto expanded = -row->contentView()->transform().tX;
+  expect(expanded > 360, "holding an armed action expands the row");
+  Send::send(window, retreat, UITouchPhase::moved, {185, 22});
+  DispatchQueueTestHarness::drain();
+  const auto first = -row->contentView()->transform().tX;
+  std::this_thread::sleep_for(35ms);
+  DispatchQueueTestHarness::drain();
+  const auto intermediate = -row->contentView()->transform().tX;
+  expect(first > expanded - 15 && intermediate < first && intermediate > 150,
+         "disarming springs from the displayed position toward the finger");
+  settle();
+  expect(std::abs(row->contentView()->transform().tX + 150) < .1f,
+         "disarmed swipe catches up to the held finger");
+  Send::send(window, retreat, UITouchPhase::moved, {20, 22});
+  settle();
+  Send::send(window, retreat, UITouchPhase::moved, {360, 22});
+  Send::send(window, retreat, UITouchPhase::ended, {360, 22});
+  settle();
+  expect(!performed && row->contentView()->transform().isIdentity() &&
+             row->interactions().size() == initialInteractions,
+         "release during return uses finger travel and leaves no feedback behind");
+  drag(360, 20, 22);
+  expect(performed == 1, "full swipe performs first action once");
+  if (!completion)
+    return;
+  auto stale = completion;
+  c->reloadData();
+  window->layoutIfNeeded();
+  row = c->cellForItemAtIndexPath({0, 0});
+  c->setSemanticContentAttribute(UISemanticContentAttribute::forceRightToLeft);
+  drag(20, 360, 22);
+  expect(performed == 2, "RTL maps a rightward swipe to trailing");
+  stale(true);
+  DispatchQueueTestHarness::drain();
+  drag(20, 360, 22);
+  expect(performed == 2,
+         "stale completion cannot release pending action on reused row");
+  completion(false);
+  completion(true);
+  settle();
+  expect(row->contentView()->transform().isIdentity(),
+         "unsuccessful action returns to rest and ignores second completion");
+  c->setEditing(true);
+  drag(20, 360, 22);
+  expect(performed == 2, "editing suppresses swipe");
+  c->setEditing(false);
+  drag(20, 360, 22);
+  expect(performed == 3, "leaving editing restores provider");
+  if (completion)
+    completion(true);
+  row->prepareForReuse();
+  DispatchQueueTestHarness::drain();
 }
 void rejectedControlAdmission() {
   class RejectingControl : public UIControl {
@@ -1169,6 +1472,7 @@ int main() {
   rejectedControlAdmission();
   listAccessoryGeometry();
   swipe();
+  directionalSwipes();
   lists();
   collectionBackgroundControls();
   delegateSizedFlowSpacing();

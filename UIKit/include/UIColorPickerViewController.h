@@ -1,21 +1,24 @@
 #pragma once
-#include <UIButton.h>
-#include <UISlider.h>
+
 #include <UIViewController.h>
-#include <array>
+
 namespace NXKit {
 class UIColorPickerViewController;
+
 class UIColorPickerViewControllerDelegate {
 public:
   virtual ~UIColorPickerViewControllerDelegate() = default;
   virtual void colorPickerViewControllerDidSelectColor(
-      const std::shared_ptr<UIColorPickerViewController> &, UIColor, bool) {}
+      const std::shared_ptr<UIColorPickerViewController> &) {}
+  virtual void colorPickerViewControllerDidSelectColor(
+      const std::shared_ptr<UIColorPickerViewController> &picker, UIColor,
+      bool continuously) {
+    colorPickerViewControllerDidSelectColor(picker);
+  }
   virtual void colorPickerViewControllerDidFinish(
       const std::shared_ptr<UIColorPickerViewController> &) {}
 };
-/** Minimum portable picker: RGBA sliders, preview, continuous delegate updates
-    and finish. Native grid/spectrum/eyedropper/saved-color UI is not
-   implemented. */
+
 class UIColorPickerViewController : public UIViewController {
 public:
   std::weak_ptr<UIColorPickerViewControllerDelegate> delegate;
@@ -23,17 +26,24 @@ public:
   void setSelectedColor(UIColor value);
   bool supportsAlpha() const { return _supportsAlpha; }
   void setSupportsAlpha(bool value);
+  bool supportsEyedropper() const { return _supportsEyedropper; }
+  void setSupportsEyedropper(bool value);
+  NXFloat maximumLinearExposure() const { return _maximumLinearExposure; }
+  void setMaximumLinearExposure(NXFloat value);
+
   void viewDidLoad() override;
   void viewDidLayoutSubviews() override;
+  void viewWillDisappear(bool animated) override;
+  void traitCollectionDidChange(std::shared_ptr<UITraitCollection>) override;
 
 private:
-  UIColor _color = UIColor::white;
+  struct State;
+  std::shared_ptr<State> _state;
+  UIColor _color = UIColor::black;
   bool _supportsAlpha = true;
-  std::shared_ptr<UIView> _preview;
-  std::array<std::shared_ptr<UISlider>, 4> _sliders;
-  std::array<std::shared_ptr<UILabel>, 4> _labels;
-  std::shared_ptr<UIButton> _done;
-  void updateComponents();
-  void colorChanged();
+  bool _supportsEyedropper = true;
+  NXFloat _maximumLinearExposure = 1;
+  void select(UIColor color, bool continuous);
+  void refresh();
 };
 } // namespace NXKit

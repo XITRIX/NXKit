@@ -41,6 +41,14 @@ double CABasicAnimation::elapsedMilliseconds(Timer now) const {
     if (_interactiveElapsed) return _interactiveElapsed(now);
     if (animationGroup && animationGroup->_keyboardStart)
         return animationGroup->_keyboardStart->advance(now);
+    if (animationGroup && animationGroup->_synchronizeFirstFrame) {
+        auto& start = animationGroup->_firstFrame;
+        if (!start) {
+            // Explicit completion and a long suspension must still expire.
+            start = now - creationTime >= (duration + delay) * 1000 ? creationTime : now;
+        }
+        return now - *start;
+    }
     return now - creationTime;
 }
 

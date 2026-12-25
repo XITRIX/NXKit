@@ -6,6 +6,7 @@
 #include <string>
 
 namespace NXKit {
+namespace Internal { class CollectionCellPan; }
 class UICollectionView;
 class UICollectionReusableView : public UIView {
 public:
@@ -26,10 +27,7 @@ public:
   explicit UICollectionViewCell(NXRect frame = {});
   std::shared_ptr<UIView> contentView() const { return _contentView; }
   bool isEditing() const { return _editing; }
-  virtual void setEditing(bool value) {
-    _editing = value;
-    setNeedsLayout();
-  }
+  virtual void setEditing(bool value);
   void invalidateIntrinsicContentSize() override;
   bool isSelected() const { return _selected; }
   virtual void setSelected(bool value);
@@ -44,6 +42,7 @@ public:
   }
   void prepareForReuse() override;
   void layoutSubviews() override;
+  std::shared_ptr<UIView> hitTest(NXPoint, UIEvent *) override;
   bool canBecomeFocused() override;
   void didUpdateFocusIn(UIFocusUpdateContext, UIFocusAnimationCoordinator *) override;
   void pressesBegan(std::set<std::shared_ptr<UIPress>>,
@@ -58,6 +57,8 @@ protected:
 
 private:
   friend class UICollectionView;
+  friend class Internal::CollectionCellPan;
+  std::weak_ptr<Internal::CollectionCellPan> _layoutPan;
   class SelectionGesture;
   bool beginInteractionHighlight();
   void endInteractionHighlight();
@@ -67,6 +68,7 @@ private:
   std::optional<IndexPath> _indexPath, _interactionHighlightPath;
   bool _highlightNotificationSent = false;
   std::shared_ptr<std::function<void()>> _selectPressAction;
+  bool _disappearing = false;
   bool _editing = false;
   bool _selected = false, _highlighted = false, _selectPress = false;
 };

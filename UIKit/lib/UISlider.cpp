@@ -47,6 +47,8 @@ struct UISlider::Tracking {
     std::shared_ptr<CADisplayLink> thumbLink;
     std::chrono::steady_clock::time_point lastThumbFrame;
     Internal::SliderThumbTransition thumb;
+    std::shared_ptr<UIView> colorTrack;
+    Internal::GlassSpring pull;
     bool pendingUnlift=false;
     std::chrono::steady_clock::time_point lastFrame;
     Internal::GlassSpring spring;
@@ -168,15 +170,30 @@ NXRect UISlider::maximumValueImageRectForBounds(NXRect bounds)const {
     const auto image=maximumValueImage();if(!image)return {};
     const auto size=image->size();return {bounds.maxX()-size.width,bounds.midY()-size.height*.5f,size.width,size.height};
 }
+void UISlider::setColorTrack(const std::shared_ptr<UIView>& gradient) {
+    if(!gradient)return;
+    if(_interaction->colorTrack)_interaction->colorTrack->removeFromSuperview();
+    _interaction->colorTrack=gradient;
+    gradient->setAutolayoutEnabled(false);
+    gradient->setUserInteractionEnabled(false);
+    _track->addSubview(gradient);
+    _maximumTrack->setHidden(true);
+    _minimumTrack->setHidden(true);
+    // Keep the normal slider backdrop policy. Only the glass refracts on
+    // release, and a solid capsule shadow would tint the sample.
+    _lens->setRestingShadowProperties(nullptr);
+    _lens->setRestingBorderColor(UIColor::white);
+    updateAppearance();
+}
 NXRect UISlider::trackRectForBounds(NXRect bounds)const {
     geometry(bounds);
     const auto left=minimumValueImage()?minimumValueImage()->size().width+11:0;
     const auto right=maximumValueImage()?maximumValueImage()->size().width+11:0;
-    const auto height=_style==UISliderStyle::thumbless?7.f:6.f;
+    const auto height=_interaction->colorTrack?34.f:_style==UISliderStyle::thumbless?7.f:6.f;
     return {bounds.minX()+left,bounds.midY()-height*.5f,std::max<NXFloat>(0,bounds.width()-left-right),height};
 }
 NXRect UISlider::thumbRectForBounds(NXRect bounds,NXRect track,NXFloat value)const {
-    geometry(bounds);geometry(track);finite(value);const auto image=currentThumbImage();const auto size=image?image->size():NXSize{37,24};
+    geometry(bounds);geometry(track);finite(value);const auto image=currentThumbImage();const auto size=image?image->size():_interaction->colorTrack?NXSize{34,34}:NXSize{37,24};
     return {std::round(track.minX()+fraction(value)*std::max<NXFloat>(0,track.width()-size.width)),std::round(bounds.midY()-size.height*.5f),size.width,size.height};
 }
 NXSize UISlider::sizeThatFits(NXSize size){return {std::max<NXFloat>(0,size.width),34};}
@@ -200,7 +217,7 @@ void UISlider::updateAppearance() {
     _thumbImage->setImage(currentThumbImage());
     _thumbImage->setHidden(_style==UISliderStyle::thumbless || !_thumbImage->image());
     _lens->setHidden(_style==UISliderStyle::thumbless || bool(currentThumbImage()));
-    _lens->setRestingBackgroundColor(_thumbTint.value_or(UIColor::white));
+    _lens->setRestingBackgroundColor(_interaction->colorTrack?UIColor::clear:_thumbTint.value_or(UIColor::white));
     const auto alpha=isEnabled()?1.f:.5f;
     _visuals->setAlpha(alpha);
     _minimumImage->setTintColor(UIColor::secondaryLabel);_maximumImage->setTintColor(UIColor::secondaryLabel);
@@ -208,28 +225,46 @@ void UISlider::updateAppearance() {
 }
 void UISlider::updateThumb() {
     if(!_lens)return;
-    auto rect=thumbRectForBounds(bounds(),trackRectForBounds(bounds()),_value);
+    const auto track=trackRectForBounds(bounds());
+    auto rect=thumbRectForBounds(bounds(),track,_value);
     _thumbImage->setFrame(rect);
-    const auto materialReferenceSize=rect.size*1.55f;
+    const float growth=_interaction->colorTrack?.75f:.55f;
+    const auto materialReferenceSize=rect.size*(1+growth);
     const bool hasLens=_style==UISliderStyle::defaultStyle && !currentThumbImage();
     const auto progress=hasLens?NXFloat(_interaction->thumb.size.value):0.f;
     if(progress!=0) {
-        const auto size=rect.size*(1+.55f*progress);
-        const auto track=trackRectForBounds(bounds());
+        const auto size=rect.size*(1+growth*progress);
         const auto center=track.minX()+rect.width()*.5f+fraction(_value)*std::max(0.f,track.width()-rect.width());
         const auto x=rect.midX()+(center-rect.midX())*progress;
         const auto y=rect.midY()+(bounds().midY()-rect.midY())*progress;
         rect={x-size.width*.5f,y-size.height*.5f,size.width,size.height};
     }
     const auto glass=hasLens?std::clamp(NXFloat(_interaction->thumb.glass.value),0.f,1.f):0.f;
+    const NXFloat pull=NXFloat(_interaction->pull.value);
+    rect.origin.x+=pull;
+    layoutTrack(track,pull);
     _lens->setFrame(rect);
     _lens->setControlLift(_interaction->thumb.lifted&&hasLens,hasLens?NXFloat(_interaction->thumb.glass.value):0,1-glass,
         NXFloat(_interaction->thumb.optics.value),materialReferenceSize);
 }
-void UISlider::layoutSubviews() {
-    UIView::layoutSubviews();if(!_lens)return;
-    _visuals->setFrame(bounds());_visuals->setBounds(bounds());
-    const auto track=trackRectForBounds(bounds());_track->setFrame(track);_track->layer()->setCornerRadius(track.height()*.5f);
+void UISlider::layoutTrack(NXRect track,NXFloat pull) {
+    // Stretch the visual rail only. The control bounds, input coordinate
+    // system and value range stay fixed throughout the drag and rebound.
+    if(pull!=0) {
+        const auto distance=std::abs(pull);
+        const auto trailing=distance/2.8f;
+        const auto compression=distance*(_interaction->colorTrack?.0706f:.294f);
+        track.origin.x+=pull>0?trailing:-distance;
+        track.origin.y+=compression*.5f;
+        track.size.width+=distance-trailing;
+        track.size.height=std::max(1.f,track.height()-compression);
+    }
+    _track->setFrame(track);
+    _track->layer()->setCornerRadius(track.height()*.5f);
+    if(_interaction->colorTrack) {
+        _interaction->colorTrack->setFrame(_track->bounds());
+        return;
+    }
     _maximumTrack->setFrame({0,0,track.width(),track.height()});
     const auto thumb=thumbRectForBounds(bounds(),track,_value);
     const auto amount=fraction(_value);
@@ -241,6 +276,11 @@ void UISlider::layoutSubviews() {
     _minimumTrack->setFrame({0,0,fill,track.height()});
     _minimumTrack->layer()->setCornerRadius(track.height()*.5f);
     _minimumTrackImage->setFrame(_minimumTrack->bounds());_maximumTrackImage->setFrame(_maximumTrack->bounds());
+}
+void UISlider::layoutSubviews() {
+    UIView::layoutSubviews();if(!_lens)return;
+    _visuals->setFrame(bounds());_visuals->setBounds(bounds());
+    const auto track=trackRectForBounds(bounds());
     _minimumImage->setFrame(minimumValueImageRectForBounds(bounds()));_maximumImage->setFrame(maximumValueImageRectForBounds(bounds()));
     updateThumb();
     if(isTracking() && _lastLayoutSize!=bounds().size) {
@@ -265,7 +305,7 @@ void UISlider::setPressed(bool pressed,bool animated) {
     else if(!lifted && motion.thumb.lifted && motion.thumb.elapsed<.22)motion.pendingUnlift=true;
     else {motion.pendingUnlift=false;motion.thumb.retarget(lifted);}
     updateThumb();
-    if((motion.thumb.atRest()&&!motion.pendingUnlift) || motion.thumbLink)return;
+    if((motion.thumb.atRest()&&!motion.pendingUnlift&&motion.pull.atRest(0)) || motion.thumbLink)return;
     motion.lastThumbFrame=std::chrono::steady_clock::now();
     const auto weak=weak_from_base<UISlider>();
     motion.thumbLink=std::make_shared<CADisplayLink>([weak] {
@@ -280,6 +320,13 @@ void UISlider::setPressed(bool pressed,bool animated) {
 void UISlider::advanceThumb(double seconds) {
     if(!std::isfinite(seconds)||seconds<=0)return;
     auto& motion=*_interaction;
+    // The rail relaxes separately from the lens. A second touch may lift
+    // the lens during the rebound without holding the rail in midair.
+    if((!_pressed||!_dragging)&&!motion.pull.atRest(0)) {
+        const auto initial=motion.pull.value;
+        motion.pull.advance(0,seconds,.56,.11);
+        if(initial*motion.pull.value<=0||std::abs(motion.pull.value)<.04)motion.pull={};
+    }
     if(motion.pendingUnlift) {
         const auto held=std::min(seconds,std::max(0.,.22-motion.thumb.elapsed));
         motion.thumb.advance(held);seconds-=held;
@@ -289,7 +336,7 @@ void UISlider::advanceThumb(double seconds) {
     CATransaction::begin();CATransaction::setDisableActions(true);
     updateThumb();
     CATransaction::commit();
-    if(motion.thumb.atRest()&&!motion.pendingUnlift) {
+    if(motion.thumb.atRest()&&!motion.pendingUnlift&&((_pressed&&_dragging)||motion.pull.atRest(0))) {
         if(motion.thumbLink)motion.thumbLink->invalidate();
         motion.thumbLink.reset();
     } else CALayer::requestFramerate(120);
@@ -355,7 +402,19 @@ void UISlider::updateFromTouch(const std::shared_ptr<UITouch>& touch) {
         }
         if(track.width()>0)candidate=NXFloat(double(_trackingBaseValue)+(double(_maximumValue)-_minimumValue)*(p.x-_dragOrigin.x)/track.width());
     }
+    // Continued travel past a value limit moves the lens against a
+    // bounded resistance. The response is in points, independent of width.
+    const auto pullBefore=motion.pull.value;
+    if(_style==UISliderStyle::defaultStyle && !currentThumbImage() && track.width()>0) {
+        const auto span=double(_maximumValue)-_minimumValue;
+        const auto offset=span>0?(double(_trackingBaseValue)-_minimumValue)/span*track.width():0.;
+        const auto position=offset+(p.x-_dragOrigin.x);
+        const auto beyond=position-std::clamp(position,0.,double(track.width()));
+        const auto limit=_interaction->colorTrack?56.75f:13.6f;
+        motion.pull={.625f*beyond/(1+.625f*std::abs(beyond)/limit),0};
+    }
     candidate=constrainedValue(candidate,true);
+    if(candidate==_value&&pullBefore!=motion.pull.value)updateThumb();
     const bool changed=candidate!=_value;setValue(candidate);_lens->updateInteraction(p);
     if(changed && _continuous)sendActions(UIControlEvent::valueChanged);
 }
@@ -412,6 +471,7 @@ void UISlider::trackingDidEnd() {
 }
 void UISlider::cancelTracking(const std::shared_ptr<UIEvent>& event) {
     _contactFeedback=false;
+    if(_interaction)_interaction->pull={};
     if(_interaction && _interaction->link){_interaction->link->invalidate();_interaction->link.reset();}
     if(_lens){
         _lens->endInteraction({},true);

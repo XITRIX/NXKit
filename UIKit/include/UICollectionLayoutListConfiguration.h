@@ -4,15 +4,17 @@
 #include <UISwipeActionsConfiguration.h>
 #include <optional>
 namespace NXKit {
-/** Initial portable list configuration. Swipe actions and footer presentation
-    are not yet implemented; appearances, separators and headers are usable. */
+using UICollectionLayoutListSwipeActionsConfigurationProvider =
+    std::function<std::shared_ptr<UISwipeActionsConfiguration>(IndexPath)>;
 class UICollectionLayoutListConfiguration {
 public:
   enum class Appearance { plain, grouped, insetGrouped, sidebar, sidebarPlain };
   enum class HeaderMode { none, supplementary, firstItemInSection };
   explicit UICollectionLayoutListConfiguration(Appearance appearance)
       : _appearance(appearance) {}
-  std::function<std::shared_ptr<UISwipeActionsConfiguration>(IndexPath)>
+  using SwipeActionsConfigurationProvider =
+      UICollectionLayoutListSwipeActionsConfigurationProvider;
+  SwipeActionsConfigurationProvider leadingSwipeActionsConfigurationProvider,
       trailingSwipeActionsConfigurationProvider;
   Appearance appearance() const { return _appearance; }
   HeaderMode headerMode() const { return _headerMode; }

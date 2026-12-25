@@ -32,6 +32,7 @@ public:
     // Fade the sampled backdrop independently of the content it carries.
     void setBackdropOpacity(NXFloat opacity);
     NXFloat backdropOpacity() const { return _backdropOpacity; }
+    using CALayer::renderingCornerRadius;
     std::optional<AnimatableProperty> value(std::string keyPath) override;
     [[nodiscard]] bool samplesOnlyLocalBackdrop() const {
         return !_variableBlur&&!_glassMaterial&&_effect&&_effect->maximumSampleRadius()==0
@@ -42,6 +43,7 @@ public:
     void setMaterialization(NXFloat amount);
     NXFloat materialization() const { return _materialization; }
     void setGlassInteraction(const Internal::GlassInteraction& interaction);
+    const Internal::GlassInteraction& glassInteraction() const { return *_interaction; }
 
     // Resolve both visible materials from the original endpoints on each frame.
     void syncMorphTint(CABackdropEffectLayer& pane, NXFloat progress,

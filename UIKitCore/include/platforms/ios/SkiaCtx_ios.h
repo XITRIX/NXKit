@@ -51,6 +51,7 @@ private:
     static bool SDLCALL watchWindowGeometry(void* userdata, SDL_Event* event);
     bool beginScheduledFrame(FrameClock::time_point now) override;
     void prepareFrame() override;
+    const Internal::WindowResize* windowResize() const override;
     void invalidateGeometryFrame();
     void displayTick(double targetTimestamp);
     void metalDisplayTick(CFTypeRef drawable);

@@ -161,6 +161,32 @@ void barCases(const std::shared_ptr<Context>& ctx) {
     expect(std::dynamic_pointer_cast<UIImageView>(state._normalSymbols[1])->image()==image
            &&std::dynamic_pointer_cast<UIImageView>(state._selectedSymbols[1])->image()==selected,
            "normal and selected item images have independent live sources");
+    // Two variants with the same aligned body but different overhangs.
+    // Use a portable symbol so the test doesn't depend on a particular SF release.
+    UIImage::setPortableSystemSymbolProvider([](const std::string& name, const auto&, NXFloat density) {
+        const int top = name == "test.tab.arrow" ? 6 : 4;
+        const auto raster = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(
+            int(26 * density), int((27 + top) * density)));
+        const auto icon = std::make_shared<UIImage>(
+            std::make_shared<NXKit::CGImage>(raster->makeImageSnapshot()), density);
+        return icon->imageWithAlignmentRectInsets({NXFloat(top), 0, 0, 0});
+    });
+    const auto custom = UIImageSymbolConfiguration::configurationWithPointSize(
+        16, UIImageSymbolWeight::bold, UIImageSymbolScale::small);
+    b->setImage(UIImage::systemImageNamed("test.tab.arrow"));
+    b->setSelectedImage(UIImage::systemImageNamed("test.tab.arrow.fill", custom));
+    const auto normal = std::static_pointer_cast<UIImageView>(state._normalSymbols[1]);
+    const auto filled = std::static_pointer_cast<UIImageView>(state._selectedSymbols[1]);
+    expect(normal->image()->symbolConfiguration() == UIImageSymbolConfiguration::configurationWithPointSize(
+               18, UIImageSymbolWeight::medium, UIImageSymbolScale::large)
+           && filled->image()->symbolConfiguration() == custom,
+           "tab symbols use native defaults and preserve an explicit configuration");
+    expect(normal->frame().height() == 33 && filled->frame().height() == 31 &&
+           normal->frame().maxY() == filled->frame().maxY(),
+           "the aligned body fits without shrinking or shifting a tall symbol");
+    b->setImage(image);
+    b->setSelectedImage(selected);
+    UIImage::setPortableSystemSymbolProvider(nullptr);
     bar->setItems({b,a},true);expect(bar->selectedItem()==a,"item reorder preserves selection by identity");settle();
     expect(rejects([&]{bar->setItems({a,a});})&&bar->items().size()==2,"duplicate items are rejected atomically");
     expect(rejects([&]{bar->setSelectedItem(std::make_shared<UITabBarItem>());}),"foreign selected items are rejected");

@@ -1,4 +1,5 @@
 #include "ViewTraitAccess.hpp"
+#include "ListSwipeActions.hpp"
 #include <UICollectionView.h>
 #include <UICollectionViewCompositionalLayout.h>
 #include <UICollectionViewListCell.h>
@@ -192,9 +193,8 @@ void UICollectionViewListCell::setHighlighted(bool value) {
   updateAppearance();
 }
 void UICollectionViewListCell::prepareForReuse() {
-  closeSwipe();
-  _performingSwipe = false;
   UICollectionViewCell::prepareForReuse();
+  _separator->setAlpha(1);
 }
 NXSize UICollectionViewListCell::sizeThatFits(NXSize size) {
   if (!_configuration)
@@ -264,7 +264,6 @@ void UICollectionViewListCell::layoutSubviews() {
       {separatorLeading, b.height() - separatorHeight,
        std::max(0.f, b.width() - separatorLeading - (insetGrouped || sidebar ? m.right : 0.f)),
        separatorHeight});
-  arrangeSwipe();
 }
 void UICollectionViewCompositionalLayout::prepareLayout() {
   _attributes.clear();
@@ -360,18 +359,14 @@ void UICollectionViewCompositionalLayout::configureCell(
   if (path.section() < 0 || size_t(path.section()) >= _sections.size())
     return;
   cell->setLayoutMargins({0, 16, 0, 16});
+  auto &c = _sections[path.section()];
+  auto collection = collectionView();
+  configureListSwipe(cell, c, path, collection);
   auto list = std::dynamic_pointer_cast<UICollectionViewListCell>(cell);
   if (!list)
     return;
-  auto &c = _sections[path.section()];
   list->_isListHeader = path.item() == 0 &&
       c.headerMode() == UICollectionLayoutListConfiguration::HeaderMode::firstItemInSection;
-  list->setTrailingSwipeActionsConfigurationProvider(
-      c.trailingSwipeActionsConfigurationProvider
-          ? [provider = c.trailingSwipeActionsConfigurationProvider,
-             path] { return provider(path); }
-          : std::function<std::shared_ptr<UISwipeActionsConfiguration>()>{});
-  auto collection = collectionView();
   const auto count =
       collection ? collection->numberOfItemsInSection(path.section()) : 0;
   if (auto source = collection ? collection->dataSource.lock() : nullptr)
@@ -395,142 +390,5 @@ UICollectionViewCompositionalLayout::layoutAttributesForItemAtIndexPath(
     if (a.representedElementKind.empty() && a.indexPath == path)
       return a;
   return {};
-}
-} // namespace NXKit
-
-namespace NXKit {
-class UICollectionViewListCell::SwipeDelegate
-    : public UIGestureRecognizerDelegate {
-public:
-  std::weak_ptr<UICollectionViewListCell> cell;
-  bool gestureRecognizerShouldBegin(
-      std::shared_ptr<UIGestureRecognizer> gesture) override {
-    auto self = cell.lock();
-    auto pan = std::dynamic_pointer_cast<UIPanGestureRecognizer>(gesture);
-    if (!self || !pan || self->isEditing() || self->_performingSwipe)
-      return false;
-    const auto v = pan->velocityIn(self);
-    return std::abs(v.x) > std::abs(v.y) &&
-           (v.x < 0 || self->_swipeOffset < 0) && self->prepareSwipe();
-  }
-};
-void UICollectionViewListCell::setTrailingSwipeActionsConfigurationProvider(
-    std::function<std::shared_ptr<UISwipeActionsConfiguration>()> provider) {
-  _swipeProvider = std::move(provider);
-  if (!_swipeProvider) {
-    closeSwipe();
-    return;
-  }
-  if (_swipePan)
-    return;
-  _swipeDelegate = std::make_shared<SwipeDelegate>();
-  _swipeDelegate->cell = weak_from_base<UICollectionViewListCell>();
-  _swipePan = new_shared<UIPanGestureRecognizer>();
-  _swipePan->setMaximumNumberOfTouches(1);
-  _swipePan->delegate = _swipeDelegate;
-  _swipePan->onStateChanged =
-      [weak = weak_from_base<UICollectionViewListCell>()](auto) {
-        if (auto self = weak.lock())
-          self->swipeChanged();
-      };
-  addGestureRecognizer(_swipePan);
-}
-bool UICollectionViewListCell::prepareSwipe() {
-  if (!_swipeProvider)
-    return false;
-  auto config = _swipeProvider();
-  if (!config || config->actions().empty())
-    return false;
-  for (auto button : _swipeButtons)
-    button->removeFromSuperview();
-  _swipeButtons.clear();
-  _swipeConfiguration = config;
-  _swipeWidth = 0;
-  for (size_t i = 0; i < config->actions().size(); ++i) {
-    auto action = config->actions()[i];
-    auto c = UIButtonConfiguration::filledButtonConfiguration();
-    c.setTitle(action->title());
-    c.setImage(action->image());
-    c.setBaseBackgroundColor(action->backgroundColor());
-    c.setBaseForegroundColor(UIColor::white);
-    c.setCornerStyle(UIButtonConfigurationCornerStyle::fixed);
-    c.setContentInsets({8, 16, 8, 16});
-    auto button = UIButton::buttonWithConfiguration(
-        c, UIAction("", [weak = weak_from_base<UICollectionViewListCell>(), i] {
-          if (auto self = weak.lock())
-            self->performSwipe(i);
-        }));
-    button->setHidden(true);
-    addSubview(button);
-    _swipeWidth +=
-        button->sizeThatFits({bounds().width(), bounds().height()}).width;
-    _swipeButtons.push_back(button);
-  }
-  return _swipeWidth > 0;
-}
-void UICollectionViewListCell::arrangeSwipe() {
-  if (_swipeButtons.empty())
-    return;
-  NXFloat x = bounds().width();
-  for (auto button : _swipeButtons) {
-    const auto width =
-        button->sizeThatFits({bounds().width(), bounds().height()}).width;
-    x -= width;
-    button->setFrame({x, 0, width, bounds().height()});
-    button->setHidden(_swipeOffset >= 0);
-  }
-  contentView()->setTransform(
-      NXAffineTransform::translationBy(_swipeOffset, 0));
-  for (auto accessory : _accessoryViews)
-    accessory->setHidden(_swipeOffset < 0);
-}
-void UICollectionViewListCell::closeSwipe() {
-  _swipeOffset = 0;
-  _swipeStart = 0;
-  contentView()->setTransform(NXAffineTransform::identity);
-  for (auto button : _swipeButtons)
-    button->setHidden(true);
-  for (auto accessory : _accessoryViews)
-    accessory->setHidden(false);
-}
-void UICollectionViewListCell::swipeChanged() {
-  const auto state = _swipePan->state();
-  if (state == UIGestureRecognizerState::began)
-    _swipeStart = _swipeOffset;
-  else if (state == UIGestureRecognizerState::changed) {
-    _swipeOffset = std::clamp(
-        _swipeStart + _swipePan->translationInView(shared_from_this()).x,
-        -bounds().width(), 0.f);
-    arrangeSwipe();
-  } else if (state == UIGestureRecognizerState::ended) {
-    if (_swipeConfiguration &&
-        _swipeConfiguration->performsFirstActionWithFullSwipe() &&
-        -_swipeOffset > bounds().width() * .7f) {
-      performSwipe(0);
-      return;
-    }
-    _swipeOffset = _swipeOffset < -_swipeWidth / 2 ? -_swipeWidth : 0;
-    arrangeSwipe();
-  } else if (state == UIGestureRecognizerState::cancelled ||
-             state == UIGestureRecognizerState::failed)
-    closeSwipe();
-}
-void UICollectionViewListCell::performSwipe(size_t index) {
-  if (_performingSwipe || !_swipeConfiguration ||
-      index >= _swipeConfiguration->actions().size())
-    return;
-  _performingSwipe = true;
-  for (auto button : _swipeButtons)
-    button->setEnabled(false);
-  _swipeConfiguration->actions()[index]->perform(
-      _swipeButtons[index],
-      [weak = weak_from_base<UICollectionViewListCell>()](bool) {
-        if (auto self = weak.lock()) {
-          self->_performingSwipe = false;
-          self->closeSwipe();
-          for (auto button : self->_swipeButtons)
-            button->setEnabled(true);
-        }
-      });
 }
 } // namespace NXKit

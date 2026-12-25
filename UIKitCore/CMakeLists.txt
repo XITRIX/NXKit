@@ -4,7 +4,9 @@ set_source_files_properties(lib/platforms/apple/ios/IOSFrameDiagnostics.mm PROPE
 
 add_library(UIKitCore
         include/UILayoutGuide.h
+        include/UIStackView.h
         lib/UILayoutGuide.cpp
+        lib/UIStackView.cpp
         include/UIBezierPath.h
         include/CAShapeLayer.h
         lib/CAShapeLayer.cpp
@@ -24,6 +26,7 @@ add_library(UIKitCore
         include/NSLineBreakStrategy.h
         include/UISearchControllerInterface.h
         lib/UICollectionView.cpp
+        lib/UICollectionViewUpdates.cpp
         include/UICollectionView.h
         include/UICollectionViewCell.h
         include/UICollectionViewLayout.h

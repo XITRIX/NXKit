@@ -26,6 +26,10 @@ struct GlassPresentationFrame {
     NXFloat presenterContentOpacity = 1;
     NXFloat progress = 0;
     NXFloat presenterProgress = 0;
+    NXFloat presenterSizeFraction = 1;
+
+    // Keep the two surfaces connected when the pane travels away from its source.
+    void joinPresenterToPane();
 };
 
 inline constexpr NXFloat glassPresentationTravelDuration = .36f;

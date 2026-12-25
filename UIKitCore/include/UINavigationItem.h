@@ -25,6 +25,11 @@ public:
     [[nodiscard]] std::shared_ptr<UIBarButtonItem> rightBarButtonItem() const { return _right.empty()?nullptr:_right.front(); }
     void setLeftBarButtonItem(std::shared_ptr<UIBarButtonItem> item,bool animated=false);
     void setRightBarButtonItem(std::shared_ptr<UIBarButtonItem> item,bool animated=false);
+    // The automatic chevron uses these titles in its navigation history.
+    [[nodiscard]] const std::optional<std::string>& backButtonTitle() const { return _backButtonTitle; }
+    void setBackButtonTitle(std::optional<std::string> title);
+    [[nodiscard]] std::shared_ptr<UIBarButtonItem> backBarButtonItem() const { return _backBarButtonItem; }
+    void setBackBarButtonItem(std::shared_ptr<UIBarButtonItem> item);
     [[nodiscard]] bool hidesBackButton() const { return _hidesBack; }
     void setHidesBackButton(bool hidden,bool animated=false);
     [[nodiscard]] bool leftItemsSupplementBackButton() const { return _supplementsBack; }
@@ -46,6 +51,8 @@ private:
     struct Observer {std::weak_ptr<void> owner;std::function<void(bool)> changed;};
     std::vector<Observer> _observers;
     std::string _title;
+    std::optional<std::string> _backButtonTitle;
+    std::shared_ptr<UIBarButtonItem> _backBarButtonItem;
     std::shared_ptr<UIView> _titleView;
     std::vector<std::shared_ptr<UIBarButtonItem>> _left,_right;
     bool _hidesBack=false,_supplementsBack=false,_explicitTitle=false;

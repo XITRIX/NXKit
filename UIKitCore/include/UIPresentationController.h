@@ -67,6 +67,8 @@ public:
   virtual void containerViewDidLayoutSubviews() {}
 
 protected:
+  virtual UIUserInterfaceLevel presentedInterfaceLevel() const;
+  void refreshPresentedTraits();
   virtual void applyPresentedFrame(UIView& view, NXRect frame);
   [[nodiscard]] virtual bool permitsInteractiveDismissal() const;
   bool requestInteractiveDismissal(std::function<void()> completion = {});

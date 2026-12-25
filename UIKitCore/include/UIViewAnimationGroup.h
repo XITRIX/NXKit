@@ -21,6 +21,11 @@ public:
 private:
     friend class Internal::PresentationViewAccess;
     friend class CABasicAnimation;
+    friend class UICollectionView;
+    // A collection commits many properties between display ticks. Start
+    // them on a common rendered frame, independent of layout duration.
+    bool _synchronizeFirstFrame = false;
+    std::optional<Timer> _firstFrame;
     struct KeyboardStart {
         Timer last;
         double elapsed = 0;

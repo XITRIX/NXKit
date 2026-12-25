@@ -38,6 +38,9 @@ REGISTER_XIB_ATTRIBUTE(strname##End, parcer, setter##End) \
 REGISTER_XIB_ATTRIBUTE(strname##Horizontal, parcer, setter##Horizontal) \
 REGISTER_XIB_ATTRIBUTE(strname##Vertical, parcer, setter##Vertical)
 
+enum class UIUserInterfaceLayoutDirection { leftToRight, rightToLeft };
+enum class UISemanticContentAttribute { unspecified, playback, spatial, forceLeftToRight, forceRightToLeft };
+
 class UIWindow;
 class UIViewController;
 class UIGestureRecognizer;
@@ -45,6 +48,18 @@ class UIScrollView;
 class UIScrollViewIndicatorTestHarness;
 class UIView: public UIResponder, public UITraitEnvironment, public CALayerDelegate, public UIFocusItem, public enable_shared_from_this<UIView> {
 public:
+    UISemanticContentAttribute semanticContentAttribute() const { return _semanticContentAttribute; }
+    void setSemanticContentAttribute(UISemanticContentAttribute value) {
+        _semanticContentAttribute = value;
+        setNeedsLayout();
+    }
+    UIUserInterfaceLayoutDirection effectiveUserInterfaceLayoutDirection() const {
+        if (_semanticContentAttribute == UISemanticContentAttribute::unspecified)
+            if (auto parent = superview().lock()) return parent->effectiveUserInterfaceLayoutDirection();
+        return _semanticContentAttribute == UISemanticContentAttribute::forceRightToLeft
+            ? UIUserInterfaceLayoutDirection::rightToLeft : UIUserInterfaceLayoutDirection::leftToRight;
+    }
+
     std::map<std::string, std::shared_ptr<UIView>> idStorage;
 
     static std::shared_ptr<UIView> init() { return new_shared<UIView>(); }
@@ -115,6 +130,7 @@ public:
     void addInteraction(const std::shared_ptr<UIInteraction>& interaction);
     void removeInteraction(const std::shared_ptr<UIInteraction>& interaction);
 
+    virtual void willRemoveSubview(const std::shared_ptr<UIView>&) {}
     virtual void addSubview(const std::shared_ptr<UIView>& view);
     void insertSubviewAt(const std::shared_ptr<UIView>& view, int index);
     void insertSubviewBelow(const std::shared_ptr<UIView>& view, const std::shared_ptr<UIView>& belowSubview);
@@ -237,6 +253,7 @@ private:
     void setFocusOutlineVisible(bool visible);
     void updateFocusOutline();
     std::shared_ptr<CALayer> _focusOutline;
+    friend class UICollectionView;
     friend class UIScrollView;
     friend class UIScrollViewIndicatorTestHarness;
     friend class UIWindow;
@@ -262,6 +279,7 @@ private:
     UIViewContentMode _contentMode = UIViewContentMode::scaleToFill;
     UIUserInterfaceStyle _overrideUserInterfaceStyle=UIUserInterfaceStyle::unspecified;
     std::weak_ptr<UIViewController> _parentController;
+    UISemanticContentAttribute _semanticContentAttribute = UISemanticContentAttribute::unspecified;
     bool _isUserInteractionEnabled = true;
     static int _performWithoutAnimationTick;
 

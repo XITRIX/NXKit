@@ -15,6 +15,16 @@ void UINavigationItem::changed(bool animated) {
     const auto observers=_observers;for(const auto& observer:observers)if(const auto owner=observer.owner.lock())observer.changed(animated);
 }
 void UINavigationItem::setTitle(std::string title) {_explicitTitle=true;if(_title==title)return;_title=std::move(title);changed();}
+void UINavigationItem::setBackButtonTitle(std::optional<std::string> title) {
+    if (_backButtonTitle == title) return;
+    _backButtonTitle = std::move(title);
+    changed();
+}
+void UINavigationItem::setBackBarButtonItem(std::shared_ptr<UIBarButtonItem> item) {
+    if (_backBarButtonItem == item) return;
+    _backBarButtonItem = std::move(item);
+    changed();
+}
 void UINavigationItem::setTitleView(std::shared_ptr<UIView> view) {_titleView=std::move(view);changed();}
 void UINavigationItem::setLeftBarButtonItems(std::vector<std::shared_ptr<UIBarButtonItem>> items,bool animated) {validate(items,_right);_left=std::move(items);changed(animated);}
 void UINavigationItem::setRightBarButtonItems(std::vector<std::shared_ptr<UIBarButtonItem>> items,bool animated) {validate(items,_left);_right=std::move(items);changed(animated);}

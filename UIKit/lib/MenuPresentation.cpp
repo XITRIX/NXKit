@@ -23,6 +23,7 @@
 #include <UIPress.h>
 #include <UIScrollView.h>
 #include <UITouch.h>
+#include <UIToolbar.h>
 #include <UIWindow.h>
 #include "include/core/SkCanvas.h"
 #include "include/effects/SkImageFilters.h"
@@ -734,10 +735,15 @@ void MenuPresentation::layoutSubviews() {
     _lastSafeArea = safe;
     _lastAnchorFrame = source;
     const auto viewport = bounds();
-    const auto minX = viewport.minX() + safe.left + screenMargin;
-    const auto maxX = viewport.maxX() - safe.right - screenMargin;
+    const auto toolbar = _parents.empty() && _glassSource
+        ? std::dynamic_pointer_cast<UIToolbar>(anchor->superview().lock()) : nullptr;
+    const auto margins = toolbar ? toolbar->layoutMargins() : UIEdgeInsets{};
+    const auto minX = viewport.minX() + std::max(safe.left + screenMargin, margins.left);
+    const auto maxX = viewport.maxX() - std::max(safe.right + screenMargin, margins.right);
     const auto minY = viewport.minY() + safe.top;
-    const auto maxY = viewport.maxY() - safe.bottom - screenMargin;
+    // A bottom toolbar already respects the safe area. Let the menu cover
+    // its source all the way to the bottom of the glass.
+    const auto maxY = viewport.maxY() - safe.bottom - (toolbar ? 0 : screenMargin);
     const auto width = std::clamp(maxX - minX, 1.f, menuWidth);
 
     const auto previousSubviews = _scroll->subviews();
@@ -803,8 +809,17 @@ void MenuPresentation::layoutSubviews() {
     y += menuPadding;
     const auto height = std::max(1.f, std::min({maxY - minY, maximumMenuHeight, y}));
     const auto carrier = _sharedGlass.lock();
-    const auto trailingEdge = carrier ? boundsInView(*carrier, shared_from_this()).maxX() + 2 : source.midX() + 11;
-    const auto x = !_parents.empty() ? source.minX() : _trailing ? trailingEdge - width : source.midX() - width * .5f;
+    auto x = source.midX() - width * .5f;
+    if (!_parents.empty()) x = source.minX();
+    else if (_trailing || !_glassContainer.expired()) {
+        // Mirror the trailing bar-item anchor for leading glass, including Back.
+        if (carrier) {
+            const auto group = boundsInView(*carrier, shared_from_this());
+            x = _trailing ? group.maxX() + 2 - width : group.minX() - 2;
+        } else {
+            x = _trailing ? source.midX() + 11 - width : source.midX() - 11;
+        }
+    }
     NXFloat top = !_parents.empty() ? source.minY() - menuPadding - 8
         : _glassSource ? source.minY() : source.maxY() + 6;
     if (top + height > maxY) {
@@ -1094,6 +1109,9 @@ void MenuPresentation::prepareStandaloneGlass(const std::shared_ptr<UIView>& anc
     insertSubviewAt(_standaloneGlass, 0);
     _standaloneSource = new_shared<BackdropEffectView>(*effect);
     _standaloneGlass->contentView()->addSubview(_standaloneSource);
+    // The overlay owns input now. Let the original release spring keep
+    // running while its backdrop is hidden so the icon and glass move together.
+    BackdropInteractionAccess::setInputEnabled(*source, false);
     if (const auto material = _sourceContent.lock()) _sourceBackdropOpacity = material->backdropOpacity();
 }
 
@@ -1125,13 +1143,16 @@ void MenuPresentation::updateSourceAppearance(NXRect platter, const GlassPresent
 
     const auto anchor = _anchor.lock();
     if (!anchor || !_standaloneSource || sx <= 0 || sy <= 0) return;
-    const auto radius = foreground->cornerRadius() / std::max(sx, sy);
+    // Configured capsules resolve their radius from the current bounds.
+    const auto radius = foreground->renderingCornerRadius() / std::max(sx, sy);
     const auto curve = foreground->cornerCurve();
     const auto shape = layerCornerPath(movingFrame.size, radius, curve);
     std::static_pointer_cast<MenuGlassOverlayLayer>(_glassOverlay->layer())->setButtonInkShape(
         shape.makeOffset(movingFrame.minX(), movingFrame.minY()), inkBlur, inkOpacity);
     const bool canJoin = sourceFitsClip(*anchor, movingFrame, shared_from_this());
     foreground->setBackdropOpacity(canJoin ? 0 : _sourceBackdropOpacity);
+    std::static_pointer_cast<CABackdropEffectLayer>(_standaloneSource->layer())
+        ->setGlassInteraction(foreground->glassInteraction());
     _standaloneSource->layer()->setFrame(movingFrame);
     _standaloneSource->layer()->setCornerRadius(radius);
     _standaloneSource->layer()->setCornerCurve(curve);
@@ -1143,7 +1164,11 @@ void MenuPresentation::restoreSource() {
     if (const auto foreground = _sourceContent.lock()) {
         foreground->clearMorphTint();
         foreground->setSurfaceTransition(std::nullopt);
-        if (_standaloneSource) foreground->setBackdropOpacity(_sourceBackdropOpacity);
+        if (_standaloneSource) {
+            foreground->setBackdropOpacity(_sourceBackdropOpacity);
+            if (const auto source = std::dynamic_pointer_cast<BackdropEffectView>(_anchor.lock()))
+                BackdropInteractionAccess::setInputEnabled(*source, true);
+        }
     }
     _sourceContent.reset();
     if (_sourceFaded) {
@@ -1256,8 +1281,18 @@ void MenuPresentation::animate(bool presenting) {
             const auto presenter = self->_buttonInk.expired() ? nullptr : self->_sourceVisual.lock();
             const auto geometry = menuSourceGeometry(*anchor, self->_sourceCarrier.lock(), self, presenter);
             const auto elapsed = static_cast<NXFloat>(time) * duration;
-            const auto sample = sampleGlassPresentation(geometry.platter, geometry.bubble, self->_restFrame,
+            auto sample = sampleGlassPresentation(geometry.platter, geometry.bubble, self->_restFrame,
                 panelRadius(self->_restFrame.size), elapsed, presenting, initialProgress, false, initialPresenterProgress);
+            // An upward menu pulls away from its button as it expands. Use
+            // the sheet morph's join while retaining both glass surfaces.
+            if (self->_standaloneSource && self->_restFrame.midY() < geometry.platter.midY()) {
+                sample.joinPresenterToPane();
+                // UIKit begins revealing the rows as the source contracts.
+                // Keep the glyph visible in proportion to the glass carrying
+                // it, including when a dismissal reverses the opening.
+                if (presenting) sample.contentOpacity = ease(sample.presenterProgress);
+                sample.presenterContentOpacity = ease(sample.presenterSizeFraction);
+            }
             const auto seconds = presenting ? openingMenuTime(elapsed) : elapsed;
             const auto ink = presenting ? sample.contentOpacity : initialOpacity * sample.contentOpacity;
             const auto lensSize = presenting ? self->_restFrame.size : geometry.platter.size;

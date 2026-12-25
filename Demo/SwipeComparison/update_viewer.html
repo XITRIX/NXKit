@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collection updates · UIKit and NXKit</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 16px;max-width:920px;background:#eff1f5;color:#182234;font:15px system-ui}
+h1{font-size:clamp(22px,4vw,32px);letter-spacing:-.04em;margin:0}p{color:#495568;line-height:1.5;margin:6px 0 16px}
+nav,section,header,footer{display:flex;align-items:center;gap:8px}nav{flex-wrap:wrap;margin:15px 0}
+button,select{cursor:pointer;background:white;color:inherit;border:1px solid #c9d0dc;border-radius:9px;font:inherit;padding:9px 12px}
+button:first-of-type{background:#154fbe;color:white;border-color:#154fbe;min-width:76px}
+button:disabled{opacity:.45}input{width:100%;accent-color:#154fbe}
+section{align-items:flex-start;gap:12px}article{width:50%;border:1px solid #dfe3eb;border-radius:12px;background:white;overflow:hidden}
+header,footer{justify-content:space-between;font-variant-numeric:tabular-nums;padding:11px 15px}
+header{border-bottom:1px solid #e6e9ef}footer{border-top:1px solid #e6e9ef;color:#39465c}
+img{width:100%;display:block}small{display:block;color:#546079;margin-top:12px;line-height:1.5}
+@media(max-width:600px){header,footer{padding:9px;font-size:12px;flex-wrap:wrap}select{width:100%}section{gap:6px}}
+</style>
+<h1>Collection updates</h1>
+<p>iPhone 18 Pro Max simulator · iOS 27.3 · 440 × 956 pt · 3×</p>
+<nav>
+<select id="action" aria-label="Operation"></select>
+<button id="play">Play</button>
+<button id="back" aria-label="Previous frame">←</button>
+<button id="next" aria-label="Next frame">→</button>
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25" selected>0.25×</option></select>
+<span id="counter"></span>
+<input id="frame" aria-label="Frame" type="range" min="0" value="0">
+</nav>
+<section>
+<article id="UIKit"><header><b>UIKit</b><span></span></header><img alt="UIKit list"><footer></footer></article>
+<article id="NXKit"><header><b>NXKit</b><span></span></header><img alt="NXKit list"><footer></footer></article>
+</section>
+<small>Each black square marks one row. The slider follows UIKit frames paired within 12 ms of NXKit. Arrow keys step through the recording. Times start at the update cue. Contrast ranges from 0 for white to 255 for black. Button size measures the visible red region.</small>
+<script>
+const pairs=/*PAIRS*/;
+const images=/*IMAGES*/;
+const labels={insert:"Insert item",delete:"Delete item",move:"Move item",reload:"Replace item",reconfigure:"Resize in place",batch:"Mixed batch",insertSection:"Insert section",moveSection:"Move section",reloadSection:"Reload section",deleteSection:"Delete section",tap:"Tap Delete",full:"Full swipe"};
+const el=id=>document.getElementById(id);
+const slider=el("frame"),action=el("action");
+let rows=[],timer;
+function show(i){
+  i=Math.max(0,Math.min(rows.length-1,i));
+  slider.value=i;
+  const r=rows[i];
+  el("counter").textContent=(i+1)+" / "+rows.length;
+  el("back").disabled=i===0;
+  el("next").disabled=i===rows.length-1;
+  for(const name of ["UIKit","NXKit"]){
+    const card=el(name);
+    card.querySelector("img").src="data:image/webp;base64,"+images[name][r[name+"Frame"]];
+    card.querySelector("span").textContent=r[name+"Ms"]+" ms";
+    let value=r[name]===""?"Hidden":r.unit==="pt"?"Y "+r[name]+" pt":"Contrast "+r[name];
+    if(+r[name+"Height"])value+=" · "+r[name+"Width"]+" × "+r[name+"Height"]+" pt";
+    card.querySelector("footer").textContent=value;
+  }
+}
+function stop(){clearTimeout(timer);timer=null;el("play").textContent="Play"}
+function play(i){
+  show(i);
+  if(i===rows.length-1)return stop();
+  el("play").textContent="Pause";
+  timer=setTimeout(()=>play(i+1),(rows[i+1].UIKitMs-rows[i].UIKitMs)/el("speed").value);
+}
+function step(n){stop();show(+slider.value+n)}
+el("back").onclick=()=>step(-1);
+el("next").onclick=()=>step(1);
+el("play").onclick=()=>timer?stop():play(+slider.value===rows.length-1?0:+slider.value);
+slider.oninput=()=>step(0);
+document.onkeydown=e=>{
+  if(e.target.tagName==="SELECT"||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+  e.preventDefault();step(e.key==="ArrowLeft"?-1:1);
+};
+for(const [id,title] of Object.entries(labels))action.add(new Option(title,id));
+action.onchange=()=>{
+  stop();rows=pairs.filter(r=>r.action===action.value);
+  slider.max=rows.length-1;show(0);
+};
+action.value="tap";action.onchange();show(4);
+</script>
+</html>

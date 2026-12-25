@@ -276,7 +276,9 @@ IOSWindowGeometry::IOSWindowGeometry(void* nativeWindow, std::function<void()> t
                     }
                 } completion:^(id<UIViewControllerTransitionCoordinatorContext>) {
                     if (const auto current = weak.lock(); current && current->generation == generation)
-                        current->transition->duration = 0;
+                        // A late display link may never deliver another usable
+                        // animation sample. Resume normal frames at the model size.
+                        current->transition.reset();
                 }];
             if (registered) state->started();
             else state->transition.reset();

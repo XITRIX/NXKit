@@ -152,14 +152,36 @@ bool UIColor::operator==(const UIColor& rhs) const {
     if (!_id.empty() || !rhs._id.empty())
         return _id == rhs._id;
 
-    return this->raw() == rhs.raw();
+    return this->raw() == rhs.raw() && _linearExposure == rhs._linearExposure && _baseRGB == rhs._baseRGB;
 }
 
 bool UIColor::operator!=(const UIColor& rhs) const {
     return !(*this == rhs);
 }
 
+UIColor UIColor::colorWithLinearExposure(UIColor base, NXFloat multiplier) {
+    base = base.standardDynamicRangeColor();
+    if (!(multiplier > 1) || !std::isfinite(multiplier)) return base;
+    auto expose = [multiplier](unsigned char channel) {
+        const float c = channel / 255.f;
+        const float linear = c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f);
+        const float value = std::min(1.f, multiplier * linear);
+        const float encoded = value <= .0031308f ? value * 12.92f : 1.055f * std::pow(value, 1.f / 2.4f) - .055f;
+        return static_cast<unsigned char>(std::lround(255 * encoded));
+    };
+    UIColor result(expose(base.r()), expose(base.g()), expose(base.b()), base.a());
+    result._baseRGB = base.raw() & 0xffffff;
+    result._linearExposure = multiplier;
+    return result;
+}
+
+UIColor UIColor::standardDynamicRangeColor() const {
+    return _linearExposure > 1 ? UIColor(int(_baseRGB | (color & 0xff000000))) : *this;
+}
+
 UIColor UIColor::withAlphaComponent(NXFloat alpha) {
+    if (_linearExposure > 1)
+        return colorWithLinearExposure(standardDynamicRangeColor().withAlphaComponent(alpha), _linearExposure);
     UIColor copy(*this);
     auto mixMaxAlpha = std::max(0.0f, std::min(alpha, 1.0f));
 

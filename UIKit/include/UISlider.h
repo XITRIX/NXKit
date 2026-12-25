@@ -78,6 +78,10 @@ protected:
     void trackingDidEnd() override;
 private:
     friend class UISliderTestHarness;
+    friend class UIColorPickerViewController;
+    // Internal color provider, matching the picker-only UIKit slider style.
+    void setColorTrack(const std::shared_ptr<UIView>& gradient);
+    void layoutTrack(NXRect track, NXFloat pull);
     NXFloat _value=0, _minimumValue=0, _maximumValue=1;
     bool _continuous=true, _pressed=false, _contactFeedback=false;
     UISliderStyle _style=UISliderStyle::defaultStyle;

@@ -59,6 +59,28 @@ void UISheetPresentationController::setDetents(
   _interactive.reset();
   invalidateDetents();
 }
+bool UISheetPresentationController::fillsCompactHeight() const {
+  const auto container = containerView();
+  const auto traits = container ? container->traitCollection() : nullptr;
+  return !_edgeAttached && traits && traits->verticalSizeClass() == UIUserInterfaceSizeClass::compact;
+}
+
+UIUserInterfaceLevel UISheetPresentationController::presentedInterfaceLevel() const {
+  // The presentation context stays full-screen even for an elevated card.
+  // Only a sheet adapted to fill compact height loses the card elevation.
+  return fillsCompactHeight() ? UIUserInterfaceLevel::base : UIUserInterfaceLevel::elevated;
+}
+
+void UISheetPresentationController::setPrefersEdgeAttachedInCompactHeight(bool value) {
+  if (_edgeAttached == value)
+    return;
+  const bool wasFull = fillsCompactHeight();
+  _edgeAttached = value;
+  if (wasFull != fillsCompactHeight())
+    refreshPresentedTraits();
+  invalidateDetents();
+}
+
 void UISheetPresentationController::setPrefersGrabberVisible(bool value) {
   if (_grabberVisible == value)
     return;
@@ -180,7 +202,7 @@ UISheetPresentationController::frameOfPresentedViewInContainerView() const {
   const auto traits = container->traitCollection();
   const bool compactHeight = traits && traits->verticalSizeClass() == UIUserInterfaceSizeClass::compact;
   const bool regularWidth = traits && traits->horizontalSizeClass() == UIUserInterfaceSizeClass::regular;
-  if (compactHeight && !_edgeAttached) return bounds;
+  if (fillsCompactHeight()) return bounds;
   const auto usable = bounds.insetBy(UIEdgeInsets::zero - safe);
   const auto target = presentedViewController();
   const auto preferred = target ? target->preferredContentSize() : NXSize{};

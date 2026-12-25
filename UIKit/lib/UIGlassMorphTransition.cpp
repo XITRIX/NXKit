@@ -140,6 +140,14 @@ NXRect glassPresentationSeed(NXRect source, NXRect presenter) {
     return {presenter.midX() - diameter * .5f, presenter.midY() - diameter * .5f, diameter, diameter};
 }
 
+void GlassPresentationFrame::joinPresenterToPane() {
+    if (frame.width() <= 0 || frame.height() <= 0) return;
+    const NXPoint offset{presenter.midX() - frame.midX(), presenter.midY() - frame.midY()};
+    const auto ellipse = std::hypot(2 * offset.x / frame.width(), 2 * offset.y / frame.height());
+    const auto join = std::min(progress / .30f, 1.f);
+    presenter.origin -= offset * (join * (1 - 1 / std::max(1.f, ellipse)));
+}
+
 GlassPresentationFrame sampleGlassPresentation(NXRect source, NXRect seed, NXRect destination,
     NXFloat destinationRadius, NXFloat elapsed, bool presenting, NXFloat initialProgress, bool fillsViewport,
     NXFloat initialPresenterProgress, bool growsAroundAnchor) {
@@ -201,7 +209,7 @@ GlassPresentationFrame sampleGlassPresentation(NXRect source, NXRect seed, NXRec
             std::min(cap, std::lerp(radius, cap, roundness)),
             {sourceX - size.width * .5f, sourceY - size.height * .5f, size.width, size.height},
             1 - ease((sourceVisibility - .68f) / .32f), paneOpacity, ink, sourceInk, sourceVisibility,
-            presenterProgress};
+            presenterProgress, sourceSize};
 }
 
 static std::shared_ptr<BackdropEffectView> glassSurfaceMatchingSize(const std::shared_ptr<UIView>& view,
@@ -369,13 +377,7 @@ bool animateGlassController(const std::shared_ptr<UIView>& source, const std::sh
             const auto target = anchoredPopover && presenting ? modelBoundsInView(*destination, parent) : resting;
             auto sample = sampleGlassPresentation(live, seed, target, radius,
                 static_cast<NXFloat>(time) * duration, presenting, 1, fillsViewport, 1, anchoredPopover);
-            // A sheet can travel farther than a menu. Keep the shrinking
-            // platter inside the pane's curved shoulder as the two merge.
-            const NXPoint offset{sample.presenter.midX() - sample.frame.midX(),
-                                 sample.presenter.midY() - sample.frame.midY()};
-            const auto ellipse = std::hypot(2 * offset.x / sample.frame.width(), 2 * offset.y / sample.frame.height());
-            const auto join = std::min(sample.progress / .30f, 1.f);
-            sample.presenter.origin -= offset * (join * (1 - 1 / std::max(1.f, ellipse)));
+            sample.joinPresenterToPane();
             UIView::performWithoutAnimation([&] {
                 const auto paneFrame = presentationRectInView(sample.frame, *parent, group);
                 pane->layer()->setFrame(paneFrame);

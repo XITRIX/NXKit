@@ -1,8 +1,10 @@
 #include <UIButton.h>
+#include <UIViewController.h>
 #include <UIImpactFeedbackGenerator.h>
 #include <UISelectionFeedbackGenerator.h>
 #include "FeedbackGeneratorTestHarness.hpp"
 #include <UIBarButtonItem.h>
+#include <UIToolbar.h>
 #include <UIScrollView.h>
 #include <UIPanGestureRecognizer.h>
 #include <UITapGestureRecognizer.h>
@@ -236,6 +238,76 @@ void nativeDefaults() {
         expect(button->titleLabel()->fontSize()==(small?15:17) && button->subtitleLabel()->fontSize()==(small?12:13),"size-dependent title and subtitle fonts match native UIKit");
     }
 }
+void inheritedButtonTint() {
+    ++cases;
+    auto host = new_shared<UIView>();
+    auto panel = new_shared<UIView>();
+    host->setTintColor(UIColor::systemGreen);
+    host->addSubview(panel);
+    auto config = UIButtonConfiguration::plainButtonConfiguration();
+    config.setImage(UIImage::systemImageNamed("arrow.up"));
+    auto button = UIButton::buttonWithConfiguration(config);
+    button->setTintColor(UIColor::tint);
+    // Controller roots receive traits through controllers, so reattachment
+    // must not rely on an incidental trait change refreshing the button.
+    auto controller = new_shared<UIViewController>();
+    panel->addSubview(controller->view());
+    controller->view()->addSubview(button);
+    auto check = [&](UIColor expected, const char* message) {
+        DispatchQueueTestHarness::drain();
+        button->layoutIfNeeded();
+        expect(button->tintColor().raw() == expected.raw() &&
+               button->imageView()->tintColor().raw() == expected.raw(), message);
+    };
+    check(UIColor::systemGreen, "semantic button tint resolves through its host");
+    panel->removeFromSuperview();
+    button->setNeedsUpdateConfiguration();
+    check(UIColor::systemBlue, "offscreen configuration resolves the detached default tint");
+    host->addSubview(panel);
+    check(UIColor::systemGreen, "reattached button restores the host tint");
+    host->setTintColor(UIColor::systemOrange);
+    check(UIColor::systemOrange, "semantic tint follows changes to the attached host");
+    button->setTintColor(UIColor::secondaryLabel);
+    host->setTintColor(UIColor::systemGreen);
+    check(UIColor::secondaryLabel, "an explicit secondary color does not follow host tint");
+    button->setTintColor(UIColor::tint);
+    check(UIColor::systemGreen, "switching from an explicit color resumes inheritance");
+}
+void animatedConfiguration() {
+    ++cases;
+    auto tinted = UIButtonConfiguration::tintedButtonConfiguration();
+    auto filled = UIButtonConfiguration::filledButtonConfiguration();
+    for (auto config : {&tinted, &filled}) {
+        config->setTitle("Action");
+        config->setImage(UIImage::systemImageNamed("arrow.down.circle.fill"));
+    }
+    auto button = UIButton::buttonWithConfiguration(filled);
+    button->setTintColor(UIColor::systemBlue);
+    button->sizeToFit();
+    button->layoutIfNeeded();
+    auto content = button->titleLabel()->superview().lock()->layer();
+    auto change = [&](auto config) {
+        UIView::animate(.3, 0, UIViewAnimationOptions::beginFromCurrentState, [&] {
+            button->setConfiguration(config);
+            button->layoutIfNeeded();
+        });
+    };
+    change(tinted);
+    content->animateAt(Timer(100));
+    auto color = content->presentationOrSelf()->value("buttonForeground");
+    auto ink = color ? std::any_cast<UIColor>(&*color) : nullptr;
+    expect(ink && ink->r() > button->currentTitleColor().r() && ink->r() < 255,
+           "template image and title interpolate from white to the tint");
+    change(filled);
+    content->animateAt(Timer());
+    auto reversed = content->presentationOrSelf()->value("buttonForeground");
+    auto start = reversed ? std::any_cast<UIColor>(&*reversed) : nullptr;
+    expect(ink && start && std::abs(int(ink->r()) - start->r()) < 12,
+           "reversing a configuration starts at its displayed color");
+    UIView::completePendingAnimations();
+    expect(!content->presentation() && button->currentTitleColor().raw() == UIColor::white.raw(),
+           "completed configuration restores the ordinary foreground");
+}
 void configuredContent() {
     ++cases;auto configuration=UIButtonConfiguration::filledButtonConfiguration();
     UITextAttributes titleAttributes;titleAttributes.fontSize=23;titleAttributes.fontWeight=600;titleAttributes.foregroundColor=UIColor::systemPink;
@@ -340,6 +412,50 @@ void nativeImageGeometry() {
         expect(button->titleLabel()->textAlignment()==expected && button->subtitleLabel()->textAlignment()==expected,"automatic title alignment follows leading, trailing or vertical image placement");
     }
 }
+void constrainedImageOnlyButton() {
+    auto window = new_shared<ImageWindow>(GlassMaterialTestHarness::traits(false));
+    auto config = UIButtonConfiguration::filledButtonConfiguration();
+    config.setButtonSize(UIButtonConfigurationSize::large);
+    config.setCornerStyle(UIButtonConfigurationCornerStyle::capsule);
+    auto button = UIButton::buttonWithConfiguration(config);
+    window->addSubview(button);
+    auto raster = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(20, 22));
+    auto icon = std::make_shared<UIImage>(std::make_shared<NXKit::CGImage>(raster->makeImageSnapshot()), 1);
+    for (const auto& source : {icon, UIImage::systemImageNamed("play.fill")}) {
+        if (!source) continue;
+        config.setImage(source);
+        button->setConfiguration(config);
+        for (const auto side : {50.f, 36.f}) {
+            ++cases;
+            button->setFrame({0, 0, side, side});
+            button->layoutIfNeeded();
+            const auto image = button->imageView()->image();
+            const auto frame = button->imageView()->frame();
+            const auto insets = image->alignmentRectInsets();
+            expect(frame.size == image->size(), "fixed button gives up padding before shrinking its image");
+            expect(std::abs(frame.midX() + (insets.left - insets.right) / 2 - side / 2) < .01f &&
+                   std::abs(frame.midY() + (insets.top - insets.bottom) / 2 - side / 2) < .01f,
+                   "the image alignment rect stays centered as padding collapses");
+        }
+        config.setImage(nullptr);
+        button->setConfiguration(config);
+        button->layoutIfNeeded();
+        expect(button->imageView()->isHidden(), "clearing the image for loading hides the icon");
+        config.setImage(source);
+        button->setConfiguration(config);
+        button->layoutIfNeeded();
+        expect(!button->imageView()->isHidden() &&
+               button->imageView()->frame().size == button->imageView()->image()->size(),
+               "restoring the image after loading preserves its size");
+    }
+    ++cases;
+    config.setImage(icon);
+    config.setContentInsets({8, 12, 16, 12});
+    button->setConfiguration(config);
+    button->layoutIfNeeded();
+    expect(button->imageView()->frame() == NXRect(8, 3, 20, 22),
+           "collapsing symmetric padding preserves extra space reserved below the image");
+}
 void nativeGlassStateMaterials() {
     const auto rgbaNear=[](const UIColor& color,std::array<int,4> expected){return std::abs(int(color.r())-expected[0])<=1 && std::abs(int(color.g())-expected[1])<=1 && std::abs(int(color.b())-expected[2])<=1 && std::abs(int(color.a())-expected[3])<=1;};
     for(int variant=0;variant<4;++variant){++cases;for(const bool dark:{false,true}){
@@ -411,6 +527,47 @@ void configurationRoundTrips() {
         sized.background().setCornerRadius(9);auto copy=sized;copy.setButtonSize(UIButtonConfigurationSize::mini);
         expect(copy.background().cornerRadius()==9 && sized.background().cornerRadius()==9,"custom corner radius survives configuration copy and size changes");
     }
+}
+void configuredMenuIndicator() {
+    using Indicator = UIButtonConfigurationIndicator;
+    for (bool checked : {false, true}) {
+        ++cases;
+        auto config = UIButtonConfiguration::prominentGlassButtonConfiguration();
+        config.setImage(UIImage::systemImageNamed(checked ? "bookmark.fill" : "bookmark"));
+        auto button = UIButton::buttonWithConfiguration(config);
+        button->setFrame({0, 0, 50, 50});
+        button->layoutIfNeeded();
+        const auto frame = button->imageView()->frame();
+        auto width = [&] { return button->sizeThatFits({500, 500}).width; };
+        const auto iconWidth = width();
+        auto item = std::make_shared<UIAction>("Read");
+        if (checked) item->setState(UIMenuElementState::on);
+        button->setShowsMenuAsPrimaryAction(true);
+        button->setMenu(UIMenu::menuWithChildren({item}));
+        button->layoutIfNeeded();
+        expect(width() == iconWidth && button->imageView()->frame() == frame,
+               "a primary action menu keeps the original image size and position");
+        config.setIndicator(Indicator::popup);
+        button->setConfiguration(config);
+        expect(width() > iconWidth, "explicit popup reserves space for ordinary menus");
+    }
+    ++cases;
+    auto config = UIButtonConfiguration::plainButtonConfiguration();
+    config.setTitle("Read");
+    auto button = UIButton::buttonWithConfiguration(config);
+    auto width = [&] { return button->sizeThatFits({500, 500}).width; };
+    const auto titleWidth = width();
+    button->setChangesSelectionAsPrimaryAction(true);
+    button->setShowsMenuAsPrimaryAction(true);
+    expect(width() == titleWidth, "a toggle without a menu has no popup indicator");
+    button->setMenu(UIMenu::menuWithChildren({std::make_shared<UIAction>("Read")}));
+    expect(width() > titleWidth, "a primary selection menu shows an automatic popup indicator");
+    button->setShowsMenuAsPrimaryAction(false);
+    expect(width() == titleWidth, "a secondary menu drops the automatic indicator");
+    button->setShowsMenuAsPrimaryAction(true);
+    config.setIndicator(Indicator::none);
+    button->setConfiguration(config);
+    expect(width() == titleWidth, "explicit none suppresses the selection indicator");
 }
 void legacyMenuKeepsTitleWidth() {
     ++cases;auto button=UIButton::buttonWithType(UIButtonType::custom);
@@ -1049,6 +1206,42 @@ void persistentMenuCallbacks() {
 }
 
 void menuTouchTracking() {
+    {
+        ++cases;
+        TouchFixture tap(false, false);
+        tap.button->setConfiguration(UIButtonConfiguration::prominentGlassButtonConfiguration());
+        tap.button->setShowsMenuAsPrimaryAction(true);
+        tap.button->setMenu(UIMenu::menuWithChildren({std::make_shared<UIAction>("Read")}));
+        int opens = 0;
+        tap.button->addAction(UIAction("Observe", [&] { ++opens; }), UIControlEvent::menuActionTriggered);
+        tap.window->drawAndLayoutTreeIfNeeded();
+        tap.send(UITouchPhase::began);
+        DispatchQueueTestHarness::drain();
+        expect(GlassInteractionTestHarness::snapshot(tap.button).pressed && opens == 0,
+               "a primary glass menu admits the press before presenting");
+        tap.send(UITouchPhase::cancelled);
+        GlassInteractionTestHarness::advance(tap.button, .016);
+        expect(!GlassInteractionTestHarness::snapshot(tap.button).pressed && opens == 0,
+               "cancelling the press releases the glass without opening the menu");
+        tap.send(UITouchPhase::began);
+        GlassInteractionTestHarness::advance(tap.button, .1);
+        const auto scale = GlassInteractionTestHarness::snapshot(tap.button).inflation.value;
+        tap.send(UITouchPhase::ended);
+        const auto pane = menuMaterial(tap.window->subviews().back());
+        const auto moving = pane ? pane->superview().lock()->subviews().front() : nullptr;
+        expect(scale > 0 && moving && GlassInteractionTestHarness::snapshot(moving).inflation.value == scale,
+               "the menu starts with the button's visible inflation");
+        GlassInteractionTestHarness::advance(tap.button, .016);
+        expect(tap.button->isHeld() && opens == 1 && tap.actions == 0 &&
+               !GlassInteractionTestHarness::snapshot(tap.button).pressed,
+               "a quick release opens the menu immediately and ends physical feedback");
+        tap.button->setMenu(nullptr);
+        tap.send(UITouchPhase::began);
+        GlassInteractionTestHarness::advance(tap.button, .016);
+        expect(GlassInteractionTestHarness::snapshot(tap.button).pressed,
+               "dismissing the menu restores glass input");
+        tap.send(UITouchPhase::cancelled);
+    }
     ++cases;
     TouchFixture fixture(false, false);
     auto glass = UIButtonConfiguration::glassButtonConfiguration();
@@ -1142,9 +1335,14 @@ void menuTouchTracking() {
     const auto source = center(fixture.button);
     auto contact = new_shared<UITouch>(++TouchFixture::next, source, Timer());
     send(contact, UITouchPhase::began, source);
+    expect(fixture.button->isTracking() && !fixture.button->isHeld(),
+           "the glass button tracks the initial contact");
+    waitForMenu(fixture.window);
+    expect(fixture.button->isHeld() && !fixture.button->isTracking(),
+           "a sustained press transfers the contact to the opening menu");
     waitForMenu(fixture.window);
     lastRow = descendantButton(fixture.window, "Last");
-    expect(lastRow && fixture.button->isHeld(), "touch-down on the source opens a menu with a live contact");
+    expect(lastRow && fixture.button->isHeld(), "the held source opens a menu with a live contact");
     if (lastRow) {
         const auto target = center(lastRow);
         send(contact, UITouchPhase::moved, target);
@@ -1278,6 +1476,64 @@ void menuOutsidePan() {
         expect(!fixture.scroll->isDragging() && activations == 0 && taps == 0,
                "the forwarded pan ends normally and the outside control remains untouched");
     }
+}
+
+void toolbarMenuMorph() {
+    using namespace std::chrono_literals;
+    ++cases;
+    TouchFixture f(false, false);
+    auto config = UIButtonConfiguration::plainButtonConfiguration();
+    config.setTitle("Save");
+    config.setIndicator(UIButtonConfigurationIndicator::none);
+    f.button->setConfiguration(config);
+    f.button->setShowsMenuAsPrimaryAction(true);
+    f.button->setMenu(UIMenu::menuWithChildren({std::make_shared<UIAction>("First"),
+                                               std::make_shared<UIAction>("Last")}));
+    auto bar = new_shared<UIToolbar>(NXRect{0, 552, 360, 48});
+    auto item = std::make_shared<UIBarButtonItem>(f.button);
+    bar->setItems({std::make_shared<UIBarButtonItem>(UIBarButtonSystemItem::flexibleSpace), item});
+    f.window->addSubview(bar);
+    f.window->drawAndLayoutTreeIfNeeded();
+    auto capsule = f.button->superview().lock();
+    f.button->performPrimaryAction();
+    auto overlay = std::dynamic_pointer_cast<Internal::MenuPresentation>(f.window->subviews().back());
+    auto pane = overlay ? menuMaterial(overlay) : nullptr;
+    const auto group = pane ? pane->superview().lock() : nullptr;
+    const auto moving = group && group->subviews().size() == 2
+        ? std::dynamic_pointer_cast<BackdropEffectView>(group->subviews().front()) : nullptr;
+    expect(moving && moving != pane && group != overlay,
+           "the menu and moving toolbar glass share a two-surface container");
+    if (!moving || !pane) return;
+    const auto radius = capsule->bounds().height() / 2;
+    const auto seed = pane->frame();
+    expect(moving->frame().size == capsule->bounds().size && moving->layer()->cornerRadius() == radius &&
+           seed.width() == seed.height() && seed.width() < radius && pane->layer()->opacity() == 0,
+           "the source starts as a rounded capsule alongside a hidden circular menu seed");
+    std::this_thread::sleep_for(70ms);
+    DispatchQueueTestHarness::drain();
+    expect(moving->frame().width() < capsule->bounds().width() && moving->layer()->opacity() > 0 &&
+           pane->frame().width() > seed.width() && pane->layer()->opacity() > 0,
+           "both members are visible as the source shrinks and the menu grows");
+    waitForMenu(f.window);
+    auto first = descendantButton(overlay, "First");
+    auto last = descendantButton(overlay, "Last");
+    expect(capsule->layer()->opacity() == 0 && pane->frame().maxY() == bar->frame().maxY() &&
+           pane->frame().maxX() == capsule->frame().maxX(),
+           "a bottom menu replaces the toolbar capsule at the safe edge");
+    expect(first && last && first->frame().midY() > last->frame().midY(),
+           "automatic toolbar ordering keeps the first action closest to the source");
+    if (first) first->performPrimaryAction();
+    item->setTintColor(UIColor::systemGreen);
+    expect(!f.button->isHeld() && overlay->window() == f.window && f.button->superview().lock() == capsule,
+           "selection can retint the item during its return without replacing the capsule");
+    std::this_thread::sleep_for(150ms);
+    DispatchQueueTestHarness::drain();
+    expect(moving->layer()->cornerRadius() == radius && moving->layer()->opacity() > 0 &&
+           moving->frame().width() > seed.width() && pane->layer()->opacity() > 0,
+           "the returning bubble keeps the resolved capsule radius during the merge");
+    waitForMenu(f.window);
+    expect(!overlay->window() && capsule->layer()->opacity() == 1 && f.button->tintColor() == UIColor::systemGreen,
+           "closing restores the same live toolbar button");
 }
 
 void standaloneMenuForegroundAndMovingTarget() {
@@ -1559,4 +1815,4 @@ void renderGallery(const std::filesystem::path& directory) {
     UITraitCollection::setCurrent(previous);
 }
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();configuredContent();invalidConfiguration();nativeImageGeometry();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();selectedMenuPosition();menuFeedback();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<ButtonRasterContext>();if(argc==3 && std::string(argv[1])=="--render"){renderGallery(argv[2]);return failures?1:0;}configurationAndLayout();legacySystemTitles();legacyTitleLabelFont();nativeDefaults();inheritedButtonTint();animatedConfiguration();configuredContent();invalidConfiguration();nativeImageGeometry();constrainedImageOnlyButton();nativeGlassStateMaterials();primaryActionFactory();configurationRoundTrips();measuredLargeCorner();configuredMenuIndicator();legacyMenuKeepsTitleWidth();pointerValuesAndColorTransformers();updateHandler();drawingDoesNotInvalidateConfiguration();routedInput();routedPressedStyleMatrix();sharedGlassAdmissionAndLifecycle();nativePressedColorRules();routedTrackingAllowance();nativeCombinedStateOracle();selectionAndContentOwnership();customContentProvider();selectedMenuPosition();menuFeedback();menuValueSemantics();glassTintEndpoints();menuMorphTint(true);menuMorphTint(false);menus();persistentMenuCallbacks();menuTouchTracking();menuGlassWhileScrolling();menuOutsidePan();toolbarMenuMorph();standaloneMenuForegroundAndMovingTarget();glassBackedControllerTransition();deferredMenus();routedPointer();heldGlassAndKeyboard();if(!failures)std::cout<<"UIButton tests passed ("<<cases<<" cases)\n";return failures?1:0;}

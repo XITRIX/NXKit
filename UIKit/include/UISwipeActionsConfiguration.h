@@ -1,8 +1,13 @@
 #pragma once
 #include <UIContextualAction.h>
+#include <vector>
 namespace NXKit {
 class UISwipeActionsConfiguration {
 public:
+  static std::shared_ptr<UISwipeActionsConfiguration> configurationWithActions(
+      std::vector<std::shared_ptr<UIContextualAction>> actions) {
+    return std::make_shared<UISwipeActionsConfiguration>(std::move(actions));
+  }
   explicit UISwipeActionsConfiguration(
       std::vector<std::shared_ptr<UIContextualAction>> actions = {})
       : _actions(std::move(actions)) {

@@ -141,6 +141,26 @@ void valuesAndImages() {
  registerUIKitViews();auto xml=UINib::fromString("<UISlider minimumValue=\"-2\" maximumValue=\"2\" value=\"1\" continuous=\"false\"/>")->instantiate<UISlider>();
  expect(xml&&xml->minimumValue()==-2&&xml->maximumValue()==2&&xml->value()==1&&!xml->isContinuous(),"UIKit XML registration instantiates usable sliders");
 }
+void elasticTrack() {
+ auto slider=new_shared<UISlider>(NXRect(0,0,316,34));
+ slider->setValue(.65f);
+ const auto rail=UISliderTestHarness::track(slider)->superview().lock();
+ const auto base=slider->trackRectForBounds(slider->bounds());
+ auto touch=new_shared<UITouch>(1,NXKit::NXPoint{200,17},Timer());
+ slider->touchesBegan({touch},nullptr);
+ UISliderTestHarness::advance(slider,.5);
+ touch->updateAbsoluteLocation({401,17});
+ slider->touchesMoved({touch},nullptr);
+ const auto stretched=rail->frame();
+ expect(std::abs(stretched.minX()-3.82)<.1&&std::abs(stretched.width()-322.89)<.1&&
+        std::abs(stretched.height()-2.85)<.1,"default slider matches the native 80.4pt overdrag");
+ expect(slider->value()==1&&slider->trackRectForBounds(slider->bounds())==base,
+        "elastic visuals do not change slider input geometry");
+ touch->updateAbsoluteLocation({300,17});
+ slider->touchesMoved({touch},nullptr);
+ expect(rail->frame()==base&&slider->value()<1,"dragging back into range restores the rail");
+ slider->cancelTracking();
+}
 void tracking() {
  auto window=new_shared<UIWindow>();window->setFrame({0,0,400,600});auto scroll=new_shared<UIScrollView>();scroll->setFrame(window->bounds());scroll->setContentSize({400,1000});window->addSubview(scroll);
  auto s=new_shared<UISlider>(NXRect(40,200,300,44));s->setValue(.25);scroll->addSubview(s);
@@ -467,4 +487,4 @@ void render(const std::filesystem::path& directory) {
 }
 
 }
-int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<Internal::RasterTestContext>();if(argc==3&&std::string(argv[1])=="--release-timing"){nativeReleaseTiming(argv[2]);return failures?1:0;}if(argc==3&&std::string(argv[1])=="--endpoints"){renderEndpoints(argv[2]);return 0;}if(argc==3&&std::string(argv[1])=="--motion"){renderMotion(argv[2]);return 0;}if(argc==3&&std::string(argv[1])=="--render"){render(argv[2]);return 0;}nativeGeometry();nativeLiftMotion();valuesAndImages();tracking();nativeOpticalMotion();nativeMaterialInputs();loweringSurfaceRegression();nativeEndpoints();endpointContinuity();nativeTouchReplay();nativeReleaseTiming();filledTrackCap();if(!failures)std::cout<<"UISlider tests passed\n";return failures?1:0;}
+int main(int argc,char** argv){SkiaCtx::_main=std::make_shared<Internal::RasterTestContext>();if(argc==3&&std::string(argv[1])=="--release-timing"){nativeReleaseTiming(argv[2]);return failures?1:0;}if(argc==3&&std::string(argv[1])=="--endpoints"){renderEndpoints(argv[2]);return 0;}if(argc==3&&std::string(argv[1])=="--motion"){renderMotion(argv[2]);return 0;}if(argc==3&&std::string(argv[1])=="--render"){render(argv[2]);return 0;}nativeGeometry();nativeLiftMotion();valuesAndImages();elasticTrack();tracking();nativeOpticalMotion();nativeMaterialInputs();loweringSurfaceRegression();nativeEndpoints();endpointContinuity();nativeTouchReplay();nativeReleaseTiming();filledTrackCap();if(!failures)std::cout<<"UISlider tests passed\n";return failures?1:0;}

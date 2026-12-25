@@ -1,3 +1,4 @@
+#include "CollectionCellInteraction.hpp"
 #include "RenderPerformance.hpp"
 #include "LiveBlurGroup.hpp"
 #include "ViewTraitAccess.hpp"
@@ -89,11 +90,16 @@ public:
   gestureRecognizerShouldReceiveTouch(std::shared_ptr<UIGestureRecognizer>,
                                       std::shared_ptr<UITouch> touch) override {
     auto cell = _cell.lock();
+    if (!cell)
+      return false;
+    // Dismissal wins on release, but selection would highlight on touch down.
+    if (auto pan = cell->_layoutPan.lock(); pan && pan->suppressesSelectionTap())
+      return false;
     for (auto hit = touch->view().lock(); hit && hit != cell;
          hit = hit->superview().lock())
       if (std::dynamic_pointer_cast<UIControl>(hit))
         return false;
-    return cell != nullptr;
+    return true;
   }
   bool gestureRecognizerShouldReceivePress(std::shared_ptr<UIGestureRecognizer>,
                                            std::shared_ptr<UIPress>) override {
@@ -211,10 +217,30 @@ void UICollectionViewCell::invalidateIntrinsicContentSize() {
 void UICollectionViewCell::layoutSubviews() {
   UICollectionReusableView::layoutSubviews();
   _contentView->setFrame(bounds());
+  if (auto pan = _layoutPan.lock()) pan->layout();
+}
+std::shared_ptr<UIView> UICollectionViewCell::hitTest(NXPoint point,
+                                                     UIEvent *event) {
+  if (_disappearing) return nullptr;
+  auto hit = UICollectionReusableView::hitTest(point, event);
+  // UIView converts through layout frames, which omit the translation of
+  // the content layer. Respect normal interaction eligibility first.
+  if (hit)
+    if (auto pan = _layoutPan.lock())
+      if (auto exposed = pan->hitTestExposedArea(point, event))
+        return exposed;
+  return hit;
+}
+void UICollectionViewCell::setEditing(bool value) {
+  _editing = value;
+  if (value)
+    if (auto pan = _layoutPan.lock()) pan->clear();
+  setNeedsLayout();
 }
 void UICollectionViewCell::setSelected(bool value) { _selected = value; }
 void UICollectionViewCell::setHighlighted(bool value) { _highlighted = value; }
 void UICollectionViewCell::prepareForReuse() {
+  Internal::CollectionCellPan::detach(*this);
   endInteractionHighlight();
   _selectPressAction.reset();
   setSelected(false);
@@ -353,6 +379,12 @@ void UICollectionView::registerClass(CellFactory factory,
 std::shared_ptr<UICollectionViewCell>
 UICollectionView::dequeueReusableCellWithReuseIdentifier(
     const std::string &identifier, IndexPath path) {
+  if (_reconfiguring && *_reconfiguring == key(path)) {
+    auto cell = cellForItemAtIndexPath(path);
+    if (!cell || cell->reuseIdentifier() != identifier)
+      throw std::logic_error("Reconfigure requires the same reuse identifier");
+    return cell;
+  }
   auto factory = _factories.find(identifier);
   if (factory == _factories.end())
     throw std::invalid_argument("Unregistered collection cell: " + identifier);
@@ -449,6 +481,7 @@ void UICollectionView::didUpdateFocusIn(UIFocusUpdateContext context, UIFocusAni
 }
 void UICollectionView::recycle(
     Key k, const std::shared_ptr<UICollectionViewCell> &cell) {
+  cell->_disappearing = false;
   auto action = cell->_activate.lock();
   cell->_activate.reset();
   if (auto it = _activation.find(k);
@@ -470,6 +503,8 @@ void UICollectionView::reloadData() {
     setNeedsLayout();
     return;
   }
+  finishTransition(false);
+  _counts.reset();
   if (auto owner = window())
     if (auto path = indexPathForFocusItem(owner->focusSystem()->focusedItem().lock())) _reloadFocusPath = path;
   for (const auto &[key, view] : _supplementary)
@@ -676,6 +711,8 @@ void UICollectionView::layoutSubviews() {
       reloadData();
       return;
     }
+    _counts = itemCounts();
+    _preparedSource = dataSource;
     const auto size = _layout->collectionViewContentSize();
     _content->setFrame({{}, size});
     setContentSize(size);
@@ -716,7 +753,7 @@ void UICollectionView::layoutSubviews() {
   query.origin.x -= query.width();
   query.size.height *= 3;
   query.size.width *= 3;
-  const auto attributes = _layout->layoutAttributesForElementsInRect(query);
+  auto attributes = _layout->layoutAttributesForElementsInRect(query);
   std::set<Key> wanted;
   std::set<std::tuple<std::string, int, int>> supplementaryWanted;
   for (const auto &item : attributes) {
@@ -726,6 +763,15 @@ void UICollectionView::layoutSubviews() {
       supplementaryWanted.emplace(item.representedElementKind,
                                   item.indexPath.section(),
                                   item.indexPath.item());
+  }
+  // A move can cross the entire viewport. Keep its original cell
+  // mounted until completion, even if the destination is outside prefetch.
+  for (auto k : _transitionItems) {
+    if (!wanted.insert(k).second || !needsPrepare)
+      continue;
+    if (auto item = _layout->layoutAttributesForItemAtIndexPath(
+            {k.second, k.first}))
+      attributes.push_back(*item);
   }
   for (auto it = _supplementary.begin(); it != _supplementary.end();) {
     if (!supplementaryWanted.contains(it->first)) {
@@ -780,13 +826,13 @@ void UICollectionView::layoutSubviews() {
               "Collection data source returned an attached cell");
         auto action = std::make_shared<std::function<void()>>(
             [weak = weak_from_base<UICollectionView>(),
-             weakCell = std::weak_ptr<UICollectionViewCell>(cell),
-             path = item.indexPath] {
+             weakCell = std::weak_ptr<UICollectionViewCell>(cell)] {
               if (auto collection = weak.lock())
                 if (auto cell = weakCell.lock();
-                    cell && collection->cellForItemAtIndexPath(path) == cell &&
+                    cell && cell->_indexPath &&
+                    collection->cellForItemAtIndexPath(*cell->_indexPath) == cell &&
                     cell->superview().lock() == collection->_content)
-                  collection->activate(path);
+                  collection->activate(*cell->_indexPath);
             });
         cell->_activate = action;
         cell->_indexPath = item.indexPath;

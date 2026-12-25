@@ -6,7 +6,7 @@
 #include <UIImageView.h>
 #include <UILabel.h>
 #include <UIListContentConfiguration.h>
-#include <UIPanGestureRecognizer.h>
+
 namespace NXKit {
 /** Reusable standard list cell with contentView, text/image configuration,
     selection, disclosure, multiselect and popup accessories. Editing/reorder
@@ -42,26 +42,16 @@ public:
                          bool separators, bool first, bool last,
                          std::optional<UIColor> background = {});
   void setOutlineExpanded(bool expanded);
-  // Framework bridge for UICollectionLayoutListConfiguration's provider.
+  // Portable convenience for cells outside a compositional layout.
+  void setLeadingSwipeActionsConfigurationProvider(
+      std::function<std::shared_ptr<UISwipeActionsConfiguration>()>);
   void setTrailingSwipeActionsConfigurationProvider(
       std::function<std::shared_ptr<UISwipeActionsConfiguration>()>);
 
 private:
   friend class UICollectionViewCompositionalLayout;
   bool _isListHeader = false;
-  class SwipeDelegate;
-  std::shared_ptr<SwipeDelegate> _swipeDelegate;
-  std::shared_ptr<UIPanGestureRecognizer> _swipePan;
-  std::function<std::shared_ptr<UISwipeActionsConfiguration>()> _swipeProvider;
-  std::shared_ptr<UISwipeActionsConfiguration> _swipeConfiguration;
-  std::vector<std::shared_ptr<UIButton>> _swipeButtons;
-  NXFloat _swipeOffset = 0, _swipeStart = 0, _swipeWidth = 0;
-  bool _performingSwipe = false;
-  bool prepareSwipe();
-  void swipeChanged();
-  void closeSwipe();
-  void arrangeSwipe();
-  void performSwipe(size_t);
+  friend class ListSwipePan;
   std::optional<UIListContentConfiguration> _configuration;
   std::vector<UICellAccessory> _accessories;
   std::shared_ptr<UIView> _background, _separator;

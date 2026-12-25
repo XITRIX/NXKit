@@ -35,13 +35,22 @@ public:
     bool operator==(const UIColor& rhs) const;
     bool operator!=(const UIColor& rhs) const;
 
+    // Eight-bit renderers display the clipped sRGB projection. Keep the
+    // unexposed components for editing and for consumers that support HDR.
+    static UIColor colorWithLinearExposure(UIColor base, NXFloat linearExposure);
+    [[nodiscard]] NXFloat linearExposure() const { return _linearExposure; }
+    [[nodiscard]] UIColor standardDynamicRangeColor() const;
+
     UIColor withAlphaComponent(NXFloat alpha);
 
     [[nodiscard]] UIColor interpolationTo(const UIColor& endResult, NXFloat progress) const;
     [[nodiscard]] uint32_t raw() const;
     [[nodiscard]] UIColor resolvedColorWithTraitCollection(
         const std::shared_ptr<UITraitCollection>& traits
-    ) const { return UIColor(static_cast<int>(resolvedRaw(traits))); }
+    ) const {
+        if (_linearExposure > 1) return *this;
+        return UIColor(static_cast<int>(resolvedRaw(traits)));
+    }
 
     // Transparent
     static UIColor clear;
@@ -129,6 +138,8 @@ private:
     static UIColor _currentTint;
     std::string _id;
     std::optional<std::function<UIColor(std::shared_ptr<UITraitCollection>)>> dynamicProvider;
+    NXFloat _linearExposure = 1;
+    uint32_t _baseRGB = 0;
     uint32_t color = 0xFF600060;
 };
 

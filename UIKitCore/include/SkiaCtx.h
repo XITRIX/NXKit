@@ -27,6 +27,8 @@ struct InsertRecordingInfo;
 
 namespace NXKit {
 
+namespace Internal { struct WindowResize; }
+
 class SkiaCtx {
 public:
     virtual ~SkiaCtx() = default;
@@ -113,6 +115,8 @@ private:
     // Platform frame preparation freezes geometry for layout, traits and the
     // drawable acquired in the same frame. No public resize-animation API.
     virtual void prepareFrame() {}
+    friend struct Internal::WindowResize;
+    virtual const Internal::WindowResize* windowResize() const { return nullptr; }
     std::function<void()> _immediateResizeFrame;
     friend void renderApplicationFrame();
     int targetFrameRate = -1;

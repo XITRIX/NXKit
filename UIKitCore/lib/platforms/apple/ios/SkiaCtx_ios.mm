@@ -266,10 +266,15 @@ void SkiaCtx_ios::metalDisplayTick(CFTypeRef frameDrawable) {
 
 void SkiaCtx_ios::prepareFrame() {
     if (!_frameGeometry) _frameGeometry = std::make_unique<Internal::IOSWindowFrame>();
-    const auto frame = _windowGeometry->sample(_rotationSampleTime);
+    auto frame = _windowGeometry->sample(_rotationSampleTime);
+    if (frame.resize) frame.resize->destination = frame.resize->destination * _extraScaleFactor;
     if (*_frameGeometry == frame) return;
     *_frameGeometry = frame;
     invalidateGeometryFrame();
+}
+
+const Internal::WindowResize* SkiaCtx_ios::windowResize() const {
+    return _frameGeometry && _frameGeometry->resize ? &*_frameGeometry->resize : nullptr;
 }
 
 void SkiaCtx_ios::invalidateGeometryFrame() {
@@ -569,8 +574,12 @@ void SkiaCtx_ios::displayTick(double targetTimestamp) {
         const bool measureTick = Internal::iosRotationDiagnosticsEnabled();
         const auto previousFrame = Internal::RenderPerformance::sequence;
         const bool busy = previous && previous.status < MTLCommandBufferStatusCompleted;
+        // Some display links consistently deliver a just-expired target.
+        // Advance one interval instead of losing every intermediate frame.
+        const double interval = _windowGeometry->displayInterval();
+        if (targetTimestamp <= callbackTime && callbackTime - targetTimestamp < interval)
+            targetTimestamp += interval;
         if (!busy && targetTimestamp > callbackTime) {
-            const double interval = _windowGeometry->displayInterval();
             const auto latest = targetTimestamp + Internal::iosRotationPresentationLead(interval);
             const auto latency = _rotationPresentations ? _rotationPresentations->latency.load() : 0.;
             const auto predicted = latency > 0 ? std::clamp(callbackTime + latency, targetTimestamp, latest) : latest;

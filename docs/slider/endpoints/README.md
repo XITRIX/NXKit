@@ -60,8 +60,9 @@ not be described as matching the LiquidLens endpoint law.
 The [native drag recording and crops](native/drag/) follow one real OS contact
 from minimum to maximum, beyond maximum, back to minimum and beyond minimum in
 each theme. They corroborate the resting-thumb taper while the knob is lifted.
-Native overdrag additionally stretches/thins the track container; this separate
-elastic track deformation is not implemented by this endpoint-fill correction.
+The slider now also stretches and thins its rail on overdrag. The elastic
+transform follows the [separate presentation measurements](../../../Demo/ColorPickerComparison/README.md#slider-assembly)
+and leaves the endpoint calculation in the original input coordinates.
 Ordered setter comparisons are in [ordering-summary.json](ordering-summary.json).
 Continuous configured getter/visual splitting also causes native setter no-op
 quirks; those are recorded, rather than imitated as part of this geometry fix.

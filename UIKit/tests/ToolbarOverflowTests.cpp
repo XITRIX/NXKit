@@ -133,6 +133,27 @@ void nativeReaderGroups() {
   expect(!overflowButton(bar) && !bar->point({200, 24}, nullptr),
          "removing items leaves no visible or hittable overflow control");
 }
+void prominentGlass() {
+  auto bar = new_shared<UIToolbar>();
+  auto control = UIButton::buttonWithConfiguration(
+      UIButtonConfiguration::plainButtonConfiguration());
+  auto item = std::make_shared<UIBarButtonItem>(control);
+  bar->setItems({item});
+  const auto tint = UIColor::systemPink.withAlphaComponent(.3f);
+  auto glass = [&] {
+    return std::dynamic_pointer_cast<BackdropEffectView>(control->superview().lock());
+  };
+  item->setTintColor(tint);
+  item->setStyle(UIBarButtonItemStyle::done);
+  expect(glass() && glass()->glassEffect()->tintColor() == tint &&
+             control->tintColor() == UIColor::white,
+         "done applies the full tint including alpha to glass and keeps ink legible");
+  item->setStyle(UIBarButtonItemStyle::plain);
+  expect(glass() && !glass()->glassEffect()->tintColor() && control->tintColor() == tint,
+         "plain moves the tint back to the control");
+  item->setTintColor(std::nullopt);
+  expect(control->tintColor() == bar->tintColor(), "clearing tint restores inheritance");
+}
 void bareControlsAndLiveSizes() {
   auto bar = new_shared<UIToolbar>();
   auto leading = new_shared<MeasuredButton>(90, "First", [] {});
@@ -170,6 +191,7 @@ void bareControlsAndLiveSizes() {
 int main() {
   SkiaCtx::_main = std::make_shared<Internal::RasterTestContext>();
   nativeReaderGroups();
+  prominentGlass();
   bareControlsAndLiveSizes();
   {
     auto config=UIButtonConfiguration::plainButtonConfiguration();

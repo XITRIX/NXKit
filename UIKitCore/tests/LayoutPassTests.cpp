@@ -1,6 +1,7 @@
 #include <UIApplication.h>
 #include <SkiaCtx.h>
 #include <UIViewController.h>
+#include <UIStackView.h>
 #include <YGLayout.h>
 #include <CABasicAnimation.h>
 #include "../lib/platforms/apple/ios/IOSWindowGeometry.hpp"
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <iostream>
 #include <cstring>
+#include <stdexcept>
 using namespace NXKit;
 namespace NXKit {
 void renderApplicationFrame();
@@ -22,6 +24,45 @@ namespace {
 int failures=0;
 void expect(bool value,const char* text){if(!value){++failures;std::cerr<<"FAIL: "<<text<<'\n';}}
 bool near(float a,float b){return std::abs(a-b)<.002f;}
+void stackLayout() {
+    auto stack = new_shared<UIStackView>(NXRect{0, 0, 220, 90});
+    auto a = new_shared<UIView>();
+    auto b = new_shared<UIView>();
+    auto c = new_shared<UIView>();
+    auto parent = new_shared<UIView>();
+    parent->addSubview(stack);
+    bool rejected = false;
+    try {
+        stack->addArrangedSubview(parent);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected && stack->arrangedSubviews().empty(), "a stack cannot arrange its ancestor");
+    stack->setDistribution(UIStackViewDistribution::fillEqually);
+    stack->setSpacing(10);
+    stack->addArrangedSubview(b);
+    stack->insertArrangedSubview(a, 0);
+    stack->addArrangedSubview(c);
+    stack->layoutIfNeeded();
+    expect(near(a->bounds().width(), 200.f / 3) && near(c->frame().maxX(), 220) &&
+           a->frame().minX() == 0 && stack->subviews().front() == b,
+           "horizontal arrangement is independent of z-order");
+    b->setHidden(true);
+    stack->layoutIfNeeded();
+    expect(a->frame() == NXRect{0, 0, 105, 90} && c->frame().minX() == 115,
+           "hidden arranged subviews consume neither size nor spacing");
+    stack->setAxis(UILayoutConstraintAxis::vertical);
+    stack->layoutIfNeeded();
+    expect(c->frame() == NXRect{0, 50, 220, 40}, "axis change preserves the same children");
+    stack->removeArrangedSubview(a);
+    expect(a->superview().lock() == stack, "removing arrangement retains the subview");
+    c->removeFromSuperview();
+    expect(stack->arrangedSubviews().size() == 1 && stack->arrangedSubviews().front() == b,
+           "removing a subview also removes its arrangement");
+    b->setHidden(false);
+    stack->layoutIfNeeded();
+    expect(b->frame() == stack->bounds(), "remaining arranged view fills the stack");
+}
 class Context final:public SkiaCtx {
 public:
     NXSize size{320,480};float scale=2;UIEdgeInsets safe{20,0,10,0};int presents=0;
@@ -241,6 +282,10 @@ void displayTimedRotation(const std::shared_ptr<Context>& context) {
     const auto middle = transition.frameAt(landscape, start + duration / 2);
     expect(near(middle.width, 460) && near(middle.height, 460) && near(middle.left, 28),
            "rotation evaluates viewport and insets at the same display timestamp");
+    expect(middle.resize && near(middle.resize->progress, .5f) &&
+               middle.resize->destination == NXSize{600, 320} && middle.resize->horizontalInsets == 112 &&
+               !transition.frameAt(landscape, start + duration).resize,
+           "container layout sees the window progress and releases it at the destination");
     const auto raster = transition.drawablePixelSize();
     const IOSWindowTransition retina{{320, 600, 50, 0, 30, 0, 3}, {600, 320}, start, duration};
     expect(near(raster.width, 1.75f * std::sqrt(320.f * 600.f)) &&
@@ -338,6 +383,7 @@ int main(){
     expect(gate.allows(2.11), "a contact inside the status bar remains eligible");
     expect(NXRect(0,0,10,20)!=NXRect(0,0,11,20)&&!(NXRect(0,0,10,20)!=NXRect(0,0,10,20)),"rectangle inequality detects size changes instead of equality");
     auto context=std::make_shared<Context>();SkiaCtx::_main=context;UIApplication::shared=new_shared<UIApplication>();UIApplication::shared->delegate=std::make_shared<UIApplicationDelegate>();
+    stackLayout();
     explicitSubtree();displayScale();cleanDisplayEnvironment();firstPaintAndResize(context);environmentAndMutation(context);nestedLayoutUsesCurrentSafeArea(context);displayTimedRotation(context);animatedBitmap(context);
     UIApplication::shared.reset();SkiaCtx::_main.reset();
     if(!failures)std::cout<<"Layout pass tests passed\n";return failures?1:0;

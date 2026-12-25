@@ -22,6 +22,10 @@ class DispatchQueueTestHarness {
 public:
   static void drain() { DispatchQueue::main()->performAll(); }
 };
+class SizeClassTestHarness {
+public:
+  static void refresh(const std::shared_ptr<UIWindow>& window) { window->updateTraitsFromPlatform(); }
+};
 class KeyboardGuideTestHarness {
 public:
   static void setOverlap(const std::shared_ptr<UIWindow>& window, NXFloat height) {
@@ -892,6 +896,62 @@ int main() {
     popover->dismiss(false);
   }
   barNavigation->dismiss(false);
+  context->size = {844, 390};
+  context->safe = {0, 47, 20, 47};
+  window->setFrame({{}, context->size});
+  SizeClassTestHarness::refresh(window);
+  auto compactPage = new_shared<UIViewController>();
+  compactPage->setModalPresentationStyle(UIModalPresentationStyle::pageSheet);
+  root->present(compactPage, false);
+  window->layoutIfNeeded();
+  const auto pageSheet = compactPage->sheetPresentationController();
+  expect(pageSheet->shouldPresentInFullscreen() &&
+             pageSheet->presentationStyle() == UIModalPresentationStyle::pageSheet &&
+             compactPage->traitCollection()->userInterfaceLevel() == UIUserInterfaceLevel::base,
+         "compact page sheet keeps its style while using base colors");
+  pageSheet->setPrefersEdgeAttachedInCompactHeight(true);
+  window->layoutIfNeeded();
+  expect(pageSheet->shouldPresentInFullscreen() &&
+             compactPage->view()->traitCollection()->userInterfaceLevel() == UIUserInterfaceLevel::elevated,
+         "edge attachment restores elevated colors inside the same presentation context");
+  pageSheet->setPrefersEdgeAttachedInCompactHeight(false);
+  expect(compactPage->traitCollection()->userInterfaceLevel() == UIUserInterfaceLevel::base,
+         "removing edge attachment restores base colors");
+  pageSheet->setOverrideTraitCollection(
+      UITraitCollection::traitCollectionWithUserInterfaceLevel(UIUserInterfaceLevel::elevated));
+  expect(compactPage->traitCollection()->userInterfaceLevel() == UIUserInterfaceLevel::elevated,
+         "explicit interface level takes precedence over compact adaptation");
+  pageSheet->setOverrideTraitCollection(nullptr);
+  expect(compactPage->traitCollection()->userInterfaceLevel() == UIUserInterfaceLevel::base,
+         "clearing the override restores the adapted level");
+  compactPage->dismiss(false);
+
+  auto picker = new_shared<UIColorPickerViewController>();
+  root->present(picker, false);
+  window->layoutIfNeeded();
+  const auto pickerLevelIs = [&](UIUserInterfaceLevel level) {
+    return picker->traitCollection()->userInterfaceLevel() == level &&
+           picker->view()->traitCollection()->userInterfaceLevel() == level &&
+           !picker->children().empty() && picker->children().front()->traitCollection()->userInterfaceLevel() == level;
+  };
+  expect(pickerLevelIs(UIUserInterfaceLevel::base), "compact picker and navigation stack use base colors");
+  auto surface = picker->presentationController()->presentedView();
+  expect(surface->frame() == window->bounds() && surface->layer()->cornerRadius() == 0,
+         "full-screen compact sheet does not expose dimming at the window corners");
+  context->size = {390, 844};
+  context->safe = {47, 0, 34, 0};
+  window->setFrame({{}, context->size});
+  SizeClassTestHarness::refresh(window);
+  window->layoutIfNeeded();
+  expect(surface->layer()->cornerRadius() > 0, "portrait restores the sheet corners");
+  expect(pickerLevelIs(UIUserInterfaceLevel::elevated), "portrait restores elevated picker colors");
+  context->size = {844, 390};
+  context->safe = {0, 47, 20, 47};
+  window->setFrame({{}, context->size});
+  SizeClassTestHarness::refresh(window);
+  window->layoutIfNeeded();
+  expect(pickerLevelIs(UIUserInterfaceLevel::base), "rotating the open picker back clears elevation");
+  picker->dismiss(false);
   if (!failures)
     std::cout << "UIKit sheet presentation tests passed\n";
   return failures ? 1 : 0;

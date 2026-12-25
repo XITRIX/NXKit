@@ -21,6 +21,10 @@ NXKit::Internal::makePresentationController(
 void UIPresentationController::setOverrideTraitCollection(
     std::shared_ptr<UITraitCollection> traits) {
   _overrideTraits = traits ? traits->copy() : nullptr;
+  refreshPresentedTraits();
+}
+
+void UIPresentationController::refreshPresentedTraits() {
   if (!containerView())
     return;
   if (auto target = presentedViewController())
@@ -34,8 +38,7 @@ void UIPresentationController::setOverrideTraitCollection(
 std::shared_ptr<UITraitCollection> UIPresentationController::traitsForPresentedController(
     const std::shared_ptr<UITraitCollection> &inherited) const {
   auto traits = inherited ? inherited : UITraitCollection::current();
-  const auto level = shouldPresentInFullscreen()
-      ? UIUserInterfaceLevel::base : UIUserInterfaceLevel::elevated;
+  const auto level = presentedInterfaceLevel();
   if (traits->userInterfaceLevel() != level)
     traits = traits->traitsByApplyingTraits(UITraitCollection::traitCollectionWithUserInterfaceLevel(level));
   if (_overrideTraits) traits = traits->traitsByApplyingTraits(_overrideTraits);
@@ -84,6 +87,10 @@ void UIPresentationController::applyPresentedFrame(UIView& view, NXRect frame) {
 
 bool UIPresentationController::shouldRemovePresentersView() const {
   return false;
+}
+
+UIUserInterfaceLevel UIPresentationController::presentedInterfaceLevel() const {
+  return shouldPresentInFullscreen() ? UIUserInterfaceLevel::base : UIUserInterfaceLevel::elevated;
 }
 
 bool UIPresentationController::shouldPresentInFullscreen() const {

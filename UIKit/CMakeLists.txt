@@ -22,6 +22,7 @@ add_library(XITRIXUIKit
         include/UIListContentConfiguration.h
         include/UICellAccessory.h
         lib/UICollectionViewList.cpp
+        lib/ListSwipeActions.cpp
         include/UIActivityIndicatorView.h
         lib/UIActivityIndicatorView.cpp
         include/UISearchBar.h
@@ -131,6 +132,9 @@ if (UIKIT_BUILD_TESTS)
     add_executable(UIKitActivityIndicatorTests tests/UIActivityIndicatorViewTests.cpp)
     target_link_libraries(UIKitActivityIndicatorTests PRIVATE Xitrix::UIKit)
     add_test(NAME UIKitActivityIndicatorTests COMMAND UIKitActivityIndicatorTests)
+    add_executable(UIKitColorPickerTests tests/ColorPickerTests.cpp)
+    target_link_libraries(UIKitColorPickerTests PRIVATE Xitrix::UIKit)
+    add_test(NAME UIKitColorPickerTests COMMAND UIKitColorPickerTests)
     add_executable(UIKitSegmentedControlTests tests/SegmentedControlTests.cpp)
     target_link_libraries(UIKitSegmentedControlTests PRIVATE Xitrix::UIKit)
     add_test(NAME UIKitSegmentedControlTests COMMAND UIKitSegmentedControlTests)

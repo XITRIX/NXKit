@@ -1,4 +1,5 @@
 #include "GlassInteraction.hpp"
+#include "BackdropInteractionAccess.hpp"
 #include "LensInteraction.hpp"
 #include "LensMaterial.hpp"
 #include "NativeLensProfile.hpp"
@@ -808,8 +809,11 @@ void LensView::updateMaterial() {
   const auto restingOpacity=_animation->controlledRestingOpacity.value_or(1 - _progress);
   _restingHost->setAlpha(restingOpacity);
   _restingHost->layer()->presentationOrSelf()->setOpacity(restingOpacity);
+  // In the slider trace the border and Gaussian blur share the optical
+  // spring. Restoring a full ring on touch-up outlines the still-raised lens.
+  const auto borderProgress=_animation->controlledOpticalProgress.value_or(_lifted?1.f:0.f);
+  const auto width=_restingBorderColor?3.f*std::max(0.f,1.f-borderProgress):0.f;
   for(const auto& target:{layer(),_optics->layer()}) {
-    const auto width=_restingBorderColor&&!_lifted?3.f:0.f;
     target->setBorderColor(_restingBorderColor);target->setBorderWidth(width);
     target->presentationOrSelf()->setBorderColor(_restingBorderColor);target->presentationOrSelf()->setBorderWidth(width);
   }
@@ -818,6 +822,12 @@ void LensView::updateMaterial() {
   _warpBackdrop->setHidden(_progress==0);
   _warpBackdrop->layer()->presentationOrSelf()->setHidden(_warpBackdrop->isHidden());
   if(!_warpBackdrop->isHidden()) {
+    // Unlike a solid thumb, a clear ring cannot cover the remaining blur.
+    // Fade the last eighth of the glass response into the live gradient so
+    // the checkerboard does not pop back when the backdrop is retired.
+    const auto blend=_restingBorderColor&&_animation->controlledOpticalProgress
+        ?std::min(1.f,8.f*_progress):1.f;
+    Internal::BackdropInteractionAccess::setBackdropOpacity(*_warpBackdrop,blend);
     const auto optical=_animation->controlledOpticalProgress.value_or(_progress);
     std::optional<NXFloat> displacement;
     if(!_warpsContentBelow) {

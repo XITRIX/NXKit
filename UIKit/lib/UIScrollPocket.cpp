@@ -1,7 +1,6 @@
 #include "CABackdropEffectLayer.hpp"
 #include "UIScrollPocket.hpp"
-#include "include/core/SkSurface.h"
-#include <UICollectionView.h>
+#include "include/core/SkCanvas.h"
 #include "ViewControllerContentScrollAccess.hpp"
 #include "LayerContentMask.hpp"
 #include "ProgressiveBlur.hpp"
@@ -330,56 +329,13 @@ public:
         }
     }
 };
-// Render both moving page trees every frame, in their own local coordinates.
-// The card clip and navigation chrome stay at the destination resolution.
-class NavigationCardLayer final : public CALayer {
-public:
-    bool moving = false;
-    NavigationCardLayer() = default;
-    explicit NavigationCardLayer(NavigationCardLayer* source)
-        : CALayer(source), moving(source->moving) {}
-    std::shared_ptr<CALayer> copy() override { return new_shared<NavigationCardLayer>(this); }
-protected:
-    void renderSublayers(SkCanvas* canvas) override {
-        if (!moving) return CALayer::renderSublayers(canvas);
-        constexpr float density = 1.5f;
-        const auto matrix = canvas->getTotalMatrix();
-        const auto size = bounds().size;
-        const auto children = sublayers();
-        if (!matrix.isScaleTranslate() || children.empty() ||
-            matrix.getScaleX() <= 2 || matrix.getScaleY() <= 2 ||
-            !(size.width > 0 && size.height > 0 &&
-              size.width*density <= canvas->imageInfo().width() &&
-              size.height*density <= canvas->imageInfo().height()))
-            return CALayer::renderSublayers(canvas);
-        const auto root = children.front()->presentationOrSelf();
-        const auto background = root->backgroundColor();
-        if (!background || background->a() != 255 || root->opacity() != 1 ||
-            root->isHidden() || root->mask() || root->getFrame() != bounds() ||
-            root->cornerRadius() != 0 || root->transform() != NXTransform3D::identity)
-            return CALayer::renderSublayers(canvas);
-        if (canvas->quickReject(SkRect::MakeWH(size.width, size.height))) return;
-        const auto pixels = SkISize::Make(std::ceil(size.width * density), std::ceil(size.height * density));
-        const auto surface = canvas->makeSurface(canvas->imageInfo().makeDimensions(pixels)
-                                                .makeAlphaType(kPremul_SkAlphaType));
-        if (!surface) return CALayer::renderSublayers(canvas);
-        auto* target = surface->getCanvas();
-        target->clear(SK_ColorTRANSPARENT);
-        target->scale(pixels.width()/size.width, pixels.height()/size.height);
-        CALayer::renderSublayers(target);
-        SkAutoCanvasRestore restore(canvas,true);
-        canvas->scale(size.width/pixels.width(), size.height/pixels.height());
-        surface->draw(canvas, 0, 0, SkSamplingOptions(SkFilterMode::kLinear), nullptr);
-    }
-};
 class ScrollPocketHost final:public UIView {
     std::shared_ptr<ScrollPocketState> state=std::make_shared<ScrollPocketState>();
     std::shared_ptr<UIView> overlay;
     std::weak_ptr<CALayer> boundRootLayer;
     std::shared_ptr<ScrollPocketMask> contentFade;
 public:
-    explicit ScrollPocketHost(const std::shared_ptr<UIViewController>& controller)
-        : UIView(NXRect{}, new_shared<NavigationCardLayer>()) {
+    explicit ScrollPocketHost(const std::shared_ptr<UIViewController>& controller) {
         state->controller=controller;state->host=shared_from_this();
         overlay=new_shared<UIView>(NXRect{},new_shared<ScrollPocketBackdropLayer>(state));overlay->setUserInteractionEnabled(false);
         // Install after content is mounted; the overlay never enters discovery.
@@ -411,17 +367,3 @@ std::shared_ptr<UIView> Internal::makeScrollPocketHost(const std::shared_ptr<UIV
     return new_shared<ScrollPocketHost>(controller);
 }
 void Internal::updateScrollPocketHost(const std::shared_ptr<UIView>& host){if(const auto edge=std::dynamic_pointer_cast<ScrollPocketHost>(host))edge->update();}
-
-void Internal::setNavigationCardMoving(const std::shared_ptr<UIView>& host, bool enabled) {
-    const auto layer = std::dynamic_pointer_cast<NavigationCardLayer>(host->layer());
-    if (!layer) return;
-    if (enabled) {
-        const auto children = host->subviews();
-        if (children.empty()) return;
-        const auto content = children.front()->subviews();
-        if (std::none_of(content.begin(), content.end(), [](const auto& view) {
-            return dynamic_cast<UICollectionView*>(view.get()) != nullptr;
-        })) return;
-    }
-    layer->moving = enabled;
-}

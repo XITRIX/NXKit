@@ -71,7 +71,6 @@ std::optional<UIColor> dimColor(bool dimmed) {
 // Resolve the stationary host before translating it. The entire controller
 // travels as a card with the window's corners, including during a reversal.
 void beginNavigationCard(const std::shared_ptr<UIView>& host) {
-    Internal::setNavigationCardMoving(host, true);
     UIView::performWithoutAnimation([&]{
         host->setCornerConfiguration(UICornerConfiguration::corners(UICornerRadius::containerConcentric()));
         const auto fixed=[&](UIRectCorner corner){return UICornerRadius::fixed(host->effectiveRadius(corner));};
@@ -82,7 +81,6 @@ void beginNavigationCard(const std::shared_ptr<UIView>& host) {
 }
 void endNavigationCard(const std::shared_ptr<UIView>& host) {
     if (!host) return;
-    Internal::setNavigationCardMoving(host, false);
     Internal::ViewCornerAccess::clearConfiguration(*host);
     host->setClipsToBounds(false);
 }
@@ -180,7 +178,19 @@ void UINavigationController::loadView() {
     _bar=new_shared<UINavigationBar>();root->addSubview(_bar);
     auto& state=Internal::NavigationBarAccess::state(*_bar);state.owner=shared_from_this();state.delegate=shared_from_base<UINavigationController>();
     state.metricsChanged=[weak=weak_from_base<UINavigationController>()]{if(const auto self=weak.lock()){if(self->_interactive)self->endInteractivePop(false,0,false);self->layout();}};
-    state.backAction=[weak=weak_from_base<UINavigationController>()]{if(const auto self=weak.lock();self&&!self->_updating)self->popViewController(true);};
+    state.backAction = [weak = weak_from_base<UINavigationController>()](const auto& destination) {
+        const auto self = weak.lock();
+        if (!self || self->_updating || self->_appearanceTransition) return;
+        if (!destination) {
+            self->popViewController(true);
+            return;
+        }
+        const auto& stack = self->_controllers;
+        const auto found = std::find_if(stack.begin(), stack.end(), [&](const auto& controller) {
+            return controller->navigationItem() == destination;
+        });
+        if (found != stack.end()) self->popToViewController(*found, true);
+    };
     auto gesture=new_shared<NavigationPopGesture>([weak=weak_from_base<UINavigationController>()]{const auto self=weak.lock();return self&&self->canBeginInteractivePop();},[weak=weak_from_base<UINavigationController>()](const auto& recognizer){if(const auto self=weak.lock())self->handlePopGesture(recognizer);});
     _popGesture=gesture;root->addGestureRecognizer(gesture);
     setView(root);

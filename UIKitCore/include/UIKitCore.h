@@ -77,3 +77,4 @@ using namespace NXKit::yoga::literals;
 #include <UIBezierPath.h>
 
 #include <UILayoutGuide.h>
+#include <UIStackView.h>

@@ -410,7 +410,14 @@ void UITabBarView::refreshItems() {
     _state->_itemContentWidths.assign(_state->_count,81);
     _state->_minimumItemWidth=0;
     const auto density=traitCollection()?traitCollection()->displayScale():(SkiaCtx::main()?SkiaCtx::main()->getScaleFactor():1);
-    const auto tabImage=[density](const std::shared_ptr<UIImage>& image){if(!image||!image->isSymbolImage())return image;auto config=UIImageSymbolConfiguration::configurationWithPointSize(25).configurationByApplyingConfiguration(image->symbolConfiguration().value_or(UIImageSymbolConfiguration::unspecifiedConfiguration()));return image->imageByApplyingSymbolConfiguration(config,density);};
+    const auto tabImage = [density](const std::shared_ptr<UIImage>& image) {
+        if (!image || !image->isSymbolImage()) return image;
+        const auto defaults = UIImageSymbolConfiguration::configurationWithPointSize(
+            18, UIImageSymbolWeight::medium, UIImageSymbolScale::large);
+        const auto config = defaults.configurationByApplyingConfiguration(
+            image->symbolConfiguration().value_or(UIImageSymbolConfiguration::unspecifiedConfiguration()));
+        return image->imageByApplyingSymbolConfiguration(config, density);
+    };
     for (size_t i = 0; i < _state->_count; ++i) {
         const auto& item = _state->items[i];
         _state->_controls[i]->setEnabled(item->isEnabled());
@@ -595,12 +602,19 @@ void UITabBarView::arrange() {
             const auto offset=selected?0:itemLeft;
             const auto imageView=std::dynamic_pointer_cast<UIImageView>(icon);
             const auto image=imageView?imageView->image():(selected&&s.items[i]->selectedImage()?s.items[i]->selectedImage():s.items[i]->image());
-            const auto original=image?image->size():NXSize{};
-            const auto iconHeight=std::min(28.0f,std::max(0.0f,h-32));
-            const auto ratio=original.height>0?std::min(1.0f,iconHeight/original.height):0;
-            const auto width=std::min(itemWidth,std::max(0.0f,original.width*ratio));
-            const auto imageHeight=std::min(iconHeight,original.height*ratio);
-            icon->setFrame({centerX-offset-width*.5f,(h-14-imageHeight)*.5f,width,imageHeight});
+            // Fit and center the alignment rect. Ascenders such as the shaft
+            // of a download arrow can extend beyond the common symbol body.
+            const auto original = image ? image->size() : NXSize{};
+            const auto insets = image ? image->alignmentRectInsets() : UIEdgeInsets{};
+            const auto bodyWidth = original.width - insets.left - insets.right;
+            const auto bodyHeight = original.height - insets.top - insets.bottom;
+            const auto iconHeight = std::min(28.f, std::max(0.f, h - 32));
+            NXFloat ratio = 1;
+            if (bodyHeight > iconHeight) ratio = iconHeight / bodyHeight;
+            if (bodyWidth > itemWidth) ratio = std::min(ratio, itemWidth / bodyWidth);
+            icon->setFrame({centerX - offset - (bodyWidth * .5f + insets.left) * ratio,
+                            (h - 14) * .5f - (bodyHeight * .5f + insets.top) * ratio,
+                            original.width * ratio, original.height * ratio});
             label->setFrame({centerX-offset-itemWidth*.5f,h-23,itemWidth,12});
         }
         const auto textSize=SkiaCtx::main()?s.badgeLabels[i]->sizeThatFits({1000,16}):NXSize(8,16);

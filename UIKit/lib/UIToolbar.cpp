@@ -1,4 +1,5 @@
 #include "BarItemAccess.hpp"
+#include "PresentationViewAccess.hpp"
 #include <BackdropEffectView.h>
 #include <UIButton.h>
 #include <UIGlassEffect.h>
@@ -10,6 +11,23 @@
 #include <tuple>
 using namespace NXKit;
 namespace {
+void applyItemAppearance(const UIBarButtonItem &item, UIView &control,
+                         const std::shared_ptr<UIView> &capsule, UIColor tint) {
+  control.setUserInteractionEnabled(item.isEnabled());
+  control.setAlpha(item.isEnabled() ? 1 : .4f);
+  const bool prominent = capsule && item.style() == UIBarButtonItemStyle::prominent;
+  control.setTintColor(prominent ? std::optional{UIColor::white} : item.tintColor());
+  if (capsule) {
+    auto glass = std::static_pointer_cast<BackdropEffectView>(capsule);
+    auto effect = *glass->glassEffect();
+    const auto color = prominent ? std::optional{item.tintColor().value_or(tint)} : std::nullopt;
+    if (effect.tintColor() != color) {
+      effect.setTintColor(color);
+      glass->setEffect(effect);
+    }
+  }
+}
+
 // Presentation state stays private: overflow does not replace public bar items.
 class ToolbarOverflowButton : public UIButton {
 public:
@@ -108,10 +126,21 @@ void UIToolbar::setItems(std::vector<std::shared_ptr<UIBarButtonItem>> items,
   }
   _items = std::move(items);
   auto weak = weak_from_base<UIToolbar>();
-  for (auto item : _items)
-    Internal::BarItemAccess::observe(*item, shared_from_this(), [weak] {
-      if (auto self = weak.lock())
-        self->rebuild();
+  for (size_t i = 0; i < _items.size(); ++i)
+    Internal::BarItemAccess::observe(*_items[i], shared_from_this(), [weak, i, item = std::weak_ptr(_items[i])] {
+      auto self = weak.lock();
+      auto changed = item.lock();
+      if (!self || !changed || i >= self->_items.size() || self->_items[i] != changed)
+        return;
+      // An action can change its tint while the menu is returning to this
+      // capsule. Keep the live presentation source for nonstructural edits.
+      if (auto custom = changed->customView(); custom && i < self->_controls.size() &&
+          self->_controls[i] == custom && bool(self->_capsules[i]) == !changed->hidesSharedBackground()) {
+        applyItemAppearance(*changed, *custom, self->_capsules[i], self->tintColor());
+        self->setNeedsLayout();
+        return;
+      }
+      self->rebuild();
     });
   rebuild();
 }
@@ -146,9 +175,6 @@ void UIToolbar::rebuild() {
       b->setEnabled(item->isEnabled());
       control = b;
     }
-    control->setUserInteractionEnabled(item->isEnabled());
-    control->setAlpha(item->isEnabled() ? 1 : .4f);
-    control->setTintColor(item->tintColor());
     std::shared_ptr<UIView> capsule;
     if (!item->hidesSharedBackground()) {
       UIGlassEffect effect;
@@ -160,6 +186,8 @@ void UIToolbar::rebuild() {
       capsule->addSubview(control);
     } else
       addSubview(control);
+    applyItemAppearance(*item, *control, capsule, tintColor());
+    Internal::PresentationViewAccess::setPresentationGlass(*control, capsule);
     _controls.push_back(control);
     _capsules.push_back(capsule);
   }
@@ -171,6 +199,7 @@ void UIToolbar::rebuild() {
   capsule->setHidden(true);
   addSubview(capsule);
   capsule->addSubview(overflow);
+  Internal::PresentationViewAccess::setPresentationGlass(*overflow, capsule);
   _controls.push_back(overflow);
   _capsules.push_back(capsule);
   setNeedsLayout();

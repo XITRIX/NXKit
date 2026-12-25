@@ -1301,6 +1301,98 @@ void landscapeSafeAreas(const std::shared_ptr<UIWindow>& window, const std::shar
            "rotation restores portrait navigation and full-width list geometry");
 }
 }
+void backHistory(const std::shared_ptr<UIWindow>& window) {
+    using namespace std::chrono_literals;
+    auto root = new_shared<Screen>("Library");
+    auto series = new_shared<Screen>("Series");
+    auto chapters = new_shared<Screen>("Chapters");
+    auto reader = new_shared<Screen>("Reader");
+    auto nav = new_shared<UINavigationController>(root);
+    nav->setViewControllers({root, series, chapters, reader});
+    window->setRootViewController(nav);
+    window->makeKeyAndVisible();
+    frame(); settle();
+    auto& state = Internal::NavigationBarAccess::state(*nav->navigationBar());
+    const auto button = state.left.buttons.front()->menuButton;
+    expect(button && button->menu() && !button->showsMenuAsPrimaryAction(),
+           "automatic Back keeps a short tap separate from the history menu");
+    if (!button || !button->menu()) return;
+    const auto history = [&] {
+        std::vector<std::string> titles;
+        for (const auto& action : button->menu()->children()) titles.push_back(action->title());
+        return titles;
+    };
+    expect(history() == std::vector<std::string>{"Chapters", "Series", "Library"},
+           "history excludes the top and lists all earlier controllers nearest first");
+    series->setTitle("Updated");
+    root->navigationItem()->setBackButtonTitle("Home");
+    auto custom = std::make_shared<UIBarButtonItem>("Custom", UIBarButtonItemStyle::plain);
+    root->navigationItem()->setBackBarButtonItem(custom);
+    custom->setTitle("First");
+    expect(history() == std::vector<std::string>{"Chapters", "Updated", "First"},
+           "history observes controller titles and custom Back titles take precedence");
+    root->navigationItem()->setBackBarButtonItem(nullptr);
+    expect(history().back() == "Home", "backButtonTitle takes precedence over the controller title");
+    root->navigationItem()->setBackButtonTitle(std::nullopt);
+    chapters->navigationItem()->setTitle("Updated");
+    const auto stale = std::dynamic_pointer_cast<UIAction>(button->menu()->children().back());
+    const auto point = button->convertToView({button->bounds().midX(), button->bounds().midY()}, window);
+    auto [touch, event] = UIGestureRecognizerTestHarness::begin(window, point);
+    std::this_thread::sleep_for(540ms);
+    DispatchQueueTestHarness::pump();
+    expect(button->isHeld() && nav->topViewController() == reader,
+           "holding Back presents history without popping");
+    UIGestureRecognizerTestHarness::send(window, touch, event, UITouchPhase::ended, point);
+    expect(button->isHeld() && nav->topViewController() == reader, "release does not also perform Back");
+    const auto target = std::dynamic_pointer_cast<UIAction>(button->menu()->children()[1]);
+    target->perform();
+    settle(); frame();
+    expect(!button->isHeld() && nav->topViewController() == series && nav->viewControllers().size() == 2 &&
+               chapters->appearances == 0 && chapters->parent().expired(),
+           "duplicate labels target the selected controller in one pop without showing skipped screens");
+    expect(history() == std::vector<std::string>{"Library"}, "single destination still has a menu");
+    stale->perform();
+    expect(nav->topViewController() == series, "actions from a former stack cannot pop the current one");
+    std::this_thread::sleep_for(580ms);
+    DispatchQueueTestHarness::pump();
+    frame(); settle();
+    auto [tap, tapEvent] = UIGestureRecognizerTestHarness::begin(window, point);
+    UIGestureRecognizerTestHarness::send(window, tap, tapEvent, UITouchPhase::ended, point);
+    settle(); frame();
+    expect(nav->topViewController() == root && state.left.buttons.empty() && !state.backButton->menu(),
+           "a tap pops once and removes the automatic item and history at the root");
+    nav->setViewControllers({root, series, reader});
+    frame(); settle();
+    const auto carrier = state.left.groups.front().view;
+    const auto back = state.left.buttons.front()->menuButton;
+    auto [hold, holdEvent] = UIGestureRecognizerTestHarness::begin(window, point);
+    std::this_thread::sleep_for(540ms);
+    DispatchQueueTestHarness::pump();
+    UIGestureRecognizerTestHarness::send(window, hold, holdEvent, UITouchPhase::ended, point);
+    std::this_thread::sleep_for(560ms);
+    DispatchQueueTestHarness::pump();
+    expect(back->isHeld(), "history reopens on a replacement stack");
+    std::dynamic_pointer_cast<UIAction>(back->menu()->children().back())->perform();
+    std::this_thread::sleep_for(450ms);
+    frame();
+    expect(nav->topViewController() == root &&
+               (carrier->superview().expired() || carrier->isHidden() || carrier->alpha() == 0),
+           "returning menu glass cannot revive the discarded Back button at the root");
+    settle(); frame();
+    reader->navigationItem()->setHidesBackButton(true);
+    nav->pushViewController(reader, false);
+    expect(state.left.buttons.empty() && !state.backButton->menu(), "hidden Back has no history control");
+    reader->navigationItem()->setHidesBackButton(false);
+    reader->navigationItem()->setLeftBarButtonItem(custom);
+    expect(!state.left.buttons.front()->back && !state.left.buttons.front()->menuButton,
+           "custom leading actions do not inherit history");
+    reader->navigationItem()->setLeftItemsSupplementBackButton(true);
+    expect(state.left.buttons.size() == 2 && state.left.buttons.front()->menuButton,
+           "supplemental items preserve history");
+    window->setRootViewController(nullptr);
+    settle();
+}
+
 void navigationMenuGlassLifecycle(const std::shared_ptr<UIWindow>& window) {
     using namespace std::chrono_literals;
     for (const bool sharesBackground : {true, false}) {
@@ -1630,6 +1722,7 @@ int main(int argc,char**argv){
     nav->setNavigationBarHidden(true,true);settle();frame();expect(a->view()->safeAreaInsets().top==69,"hiding chrome removes only the bar reservation");nav->setNavigationBarHidden(false,true);settle();frame();expect(!bar->isHidden()&&bar->alpha()==1,"animated show restores chrome visibility");
     for(float scale:{1.f,2.f,3.f})for(bool dark:{false,true}){ctx->density=scale;ctx->dark=dark;frame();bar->drawAndLayoutTreeIfNeeded();expect(bar->traitCollection()->displayScale()==scale,"bar inherits density and theme");}
     ctx->size={844,390};frame();expect(bar->frame().width()==844&&bar->sizeThatFits({844,390}).height==44,"compact-height layout uses the inline compact bar");
+    backHistory(window);
     navigationMenuGlassLifecycle(window);
     preferredZoomLifecycle(window);
     window->setRootViewController(nullptr);UIApplication::shared->delegate->window.reset();std::weak_ptr<UINavigationController> weak=nav;nav.reset();expect(weak.expired()&&!bar->delegate(),"retaining a managed bar does not retain its controller");

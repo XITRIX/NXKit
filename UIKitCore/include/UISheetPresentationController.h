@@ -71,7 +71,7 @@ public:
   bool prefersPageSizing() const { return _prefersPageSizing.value_or(presentationStyle() == UIModalPresentationStyle::pageSheet); }
   void setPrefersPageSizing(bool value) { _prefersPageSizing = value; invalidateDetents(); }
   bool prefersEdgeAttachedInCompactHeight() const { return _edgeAttached; }
-  void setPrefersEdgeAttachedInCompactHeight(bool value) { _edgeAttached = value; invalidateDetents(); }
+  void setPrefersEdgeAttachedInCompactHeight(bool value);
   bool widthFollowsPreferredContentSizeWhenEdgeAttached() const { return _preferredEdgeWidth; }
   void setWidthFollowsPreferredContentSizeWhenEdgeAttached(bool value) { _preferredEdgeWidth = value; invalidateDetents(); }
   std::shared_ptr<UIView> sourceView() const { return _sourceView; }
@@ -81,12 +81,15 @@ public:
   void invalidateDetents();
   void animateChanges(const std::function<void()> &changes);
   UIModalPresentationStyle presentationStyle() const override;
+  bool shouldPresentInFullscreen() const override { return true; }
   NXRect frameOfPresentedViewInContainerView() const override;
   void containerViewWillLayoutSubviews() override;
   void presentationTransitionDidEnd(bool completed) override;
   void dismissalTransitionDidEnd(bool completed) override;
 
 protected:
+  bool fillsCompactHeight() const;
+  UIUserInterfaceLevel presentedInterfaceLevel() const override;
   void applyPresentedFrame(UIView& view, NXRect frame) override;
   NXFloat maximumDetentValue() const;
   std::vector<NXFloat> resolvedDetentValues() const;

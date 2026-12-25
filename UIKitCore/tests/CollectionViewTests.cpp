@@ -501,6 +501,174 @@ void appendKeepsVisibleCells() {
              view->cellForItemAtIndexPath({3, 0}),
          "appending flat snapshot items preserves mounted cells and selection");
 }
+void collectionUpdates() {
+  struct Data : UICollectionViewDataSource {
+    std::vector<int> counts{4, 1};
+    int calls = 0;
+    int numberOfSectionsInCollectionView(
+        const std::shared_ptr<UICollectionView> &) override {
+      return counts.size();
+    }
+    int collectionViewNumberOfItemsInSection(
+        const std::shared_ptr<UICollectionView> &, int s) override {
+      return counts.at(s);
+    }
+    std::shared_ptr<UICollectionViewCell> collectionViewCellForItemAtIndexPath(
+        const std::shared_ptr<UICollectionView> &view,
+        IndexPath path) override {
+      ++calls;
+      return view->dequeueReusableCellWithReuseIdentifier("Cell", path);
+    }
+  };
+  auto window = new_shared<UIWindow>();
+  window->setFrame({0, 0, 320, 640});
+  auto controller = new_shared<UIViewController>();
+  window->setRootViewController(controller);
+  auto flow = std::make_shared<UICollectionViewFlowLayout>();
+  flow->setItemSize({300, 60});
+  auto list = new_shared<UICollectionView>(NXRect{0, 0, 320, 580}, flow);
+  list->registerClass([] { return new_shared<Cell>(); }, "Cell");
+  auto data = std::make_shared<Data>();
+  list->dataSource = data;
+  controller->view()->addSubview(list);
+  controller->view()->setFrame(window->bounds());
+  window->addSubview(controller->view());
+  window->layoutIfNeeded();
+  auto cell = [&](int i, int s = 0) {
+    return list->cellForItemAtIndexPath({i, s});
+  };
+  auto a = cell(0), b = cell(1), c = cell(2), d = cell(3), e = cell(0, 1);
+  list->selectItemAtIndexPath({1, 0});
+  int completions = 0;
+  auto done = [&](bool ok) {
+    expect(ok, "batch completed normally");
+    ++completions;
+  };
+  list->performBatchUpdates(
+      [&] {
+        data->counts = {3, 2};
+        list->insertItemsAtIndexPaths({{1, 0}});
+        list->performBatchUpdates(
+            [&] {
+              list->moveItemAtIndexPath({1, 0}, {1, 1});
+              list->deleteItemsAtIndexPaths({{0, 0}});
+            },
+            done);
+      },
+      done);
+  expect(cell(0) == c && cell(2) == d && cell(0, 1) == e && cell(1, 1) == b &&
+             b->isSelected() &&
+             list->indexPathsForSelectedItems() ==
+                 std::vector<IndexPath>{{1, 1}},
+         "mixed batch maps old sources and new destinations across sections");
+  expect(a->superview().lock() && a != cell(1) &&
+             !a->hitTest({1, 1}, nullptr) && !completions &&
+             a->layer()->presentation() && b->layer()->presentation() &&
+             cell(1)->layer()->presentation(),
+         "outgoing cell is inert, retained and animated alongside survivors "
+         "and inserts");
+  UIView::completePendingAnimations();
+  expect(!a->superview().lock() && completions == 2 &&
+             !b->layer()->presentation(),
+         "both completions follow retirement of the outgoing cell");
+  auto calls = data->calls;
+  list->reconfigureItemsAtIndexPaths({{1, 1}});
+  expect(data->calls == calls + 1 && cell(1, 1) == b &&
+             std::static_pointer_cast<Cell>(b)->reused == 0,
+         "reconfigure revisits the provider in place without reuse");
+  list->reloadItemsAtIndexPaths({{1, 1}});
+  expect(cell(1, 1) != b && cell(1, 1)->isSelected() && b->superview().lock(),
+         "reload replaces the cell while preserving selection");
+  UIView::completePendingAnimations();
+  int interrupted = 0;
+  list->performBatchUpdates([&] { list->moveItemAtIndexPath({0, 0}, {2, 0}); },
+                            [&](bool ok) {
+                              if (!ok)
+                                ++interrupted;
+                            });
+  list->performBatchUpdates([&] {
+    data->counts = {2, 3};
+    list->moveSection(1, 0);
+  });
+  expect(interrupted == 1 && cell(2, 1) == c && cell(0) == e,
+         "a new update interrupts the old group once");
+  UIView::completePendingAnimations();
+  UIView::performWithoutAnimation([&] {
+    data->counts = {1, 2, 3};
+    list->insertSections({0});
+    expect(cell(2, 2) == c && !c->layer()->presentation(),
+           "disabled animations update synchronously");
+    data->counts = {2, 3};
+    list->deleteSections({0});
+    data->counts = {1, 3};
+    list->reloadSections({0});
+    expect(cell(0) != e && cell(2, 1) == c,
+           "section reload only replaces the requested section");
+  });
+  bool rejected = false;
+  try {
+    list->deleteItemsAtIndexPaths({{0, 1}});
+  } catch (const std::invalid_argument &) {
+    rejected = true;
+  }
+  expect(rejected && cell(2, 1) == c,
+         "unbalanced batch leaves mounted state intact");
+
+  using Source = UICollectionViewDiffableDataSource<int, int>;
+  auto source = std::make_shared<Source>(list, [](auto v, auto p, int) {
+    return v->dequeueReusableCellWithReuseIdentifier("Cell", p);
+  });
+  list->dataSource = source;
+  Source::Snapshot s;
+  s.appendSections({1, 2});
+  s.appendItems({1, 2, 3}, 1);
+  s.appendItems({4}, 2);
+  source->apply(s, false);
+  window->layoutIfNeeded();
+  a = cell(0);
+  b = cell(1);
+  c = cell(2);
+  d = cell(0, 1);
+  list->selectItemAtIndexPath({1, 0});
+  s.deleteItems({1});
+  s.moveItemAfterItem(2, 4);
+  s.insertItemsBeforeItem({5}, 3);
+  s.reloadItems({3});
+  s.reconfigureItems({4});
+  bool finished = false;
+  source->apply(s, true, [&] { finished = true; });
+  expect(!finished && cell(1, 1) == b && b->isSelected() && cell(1) != c &&
+             cell(0, 1) == d && a->superview().lock(),
+         "diffable mixed changes use the same presentation path");
+  UIView::completePendingAnimations();
+  expect(finished && !a->superview().lock(),
+         "diffable completion runs after deletion");
+  s = source->snapshot();
+  s.moveSectionBeforeSection(2, 1);
+  source->apply(s, false);
+  expect(cell(1) == b && !b->layer()->presentation(),
+         "nonanimated diff still preserves identity");
+  std::vector<int> tail;
+  for (int i = 10; i < 80; ++i)
+    tail.push_back(i);
+  s.appendItems(tail, 2);
+  source->apply(s, false);
+  const auto start = b->layer()->position();
+  s.moveItemAfterItem(2, 79);
+  source->apply(s);
+  expect(cell(71) == b && b->layer()->presentation(),
+         "a move beyond prefetch retains its source");
+  b->layer()->animateAt(Timer());
+  b->layer()->animateAt(Timer(90));
+  auto mid = b->layer()->presentationOrSelf()->position();
+  expect(mid.y > start.y && mid.y < b->layer()->position().y,
+         "an in-flight row has intermediate presentation geometry");
+  UIView::completePendingAnimations();
+  window->layoutIfNeeded();
+  expect(!cell(71) && !b->superview().lock(),
+         "a distant move reenters normal virtualization on completion");
+}
+
 void directionalCollectionFocus() {
   auto window = new_shared<UIWindow>();
   window->setFrame({0, 0, 340, 250});
@@ -578,7 +746,7 @@ void directionalCollectionFocus() {
   press(UIPressType::select);
   expect(delegate->selections == 1, "select explicitly activates the focused cell");
   auto before = list->cellForItemAtIndexPath({2, 0});
-  source->apply(snapshot, false);
+  source->applySnapshotUsingReloadData(snapshot);
   window->layoutIfNeeded();
   expect(focused() == list->cellForItemAtIndexPath({2, 0}) && focused() != before,
          "reloading data keeps the path, without focusing the recycled cell");
@@ -1245,6 +1413,7 @@ int main() {
   resizePosition();
   collection();
   appendKeepsVisibleCells();
+  collectionUpdates();
   directionalCollectionFocus();
   naturalCollectionFocus();
   embeddedCollectionFocus();

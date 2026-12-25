@@ -245,7 +245,8 @@ public:
     NXFloat shorter = 0;
     for (const auto value : resolvedDetentValues())
       if (value < maximum) shorter = std::max(shorter, value);
-    const auto fraction = maximum > shorter ? std::clamp((detent - shorter) / (maximum - shorter), 0.f, 1.f) : 1.f;
+    const bool fullScreen = fillsCompactHeight();
+    const auto fraction = !fullScreen && maximum > shorter ? std::clamp((detent - shorter) / (maximum - shorter), 0.f, 1.f) : 1.f;
     const auto solid = fraction * fraction * (3 - 2 * fraction);
     if (_opaqueBackground) {
       _opaqueBackground->setFrame(bounds);
@@ -278,12 +279,14 @@ public:
         bounds.width() > 0
             ? std::max(0.f, (bounds.width() - inset * 2) / bounds.width())
             : 1.f;
-    const auto radius =
-        std::min({preferredCornerRadius().value_or(36), bounds.width() / 2, bounds.height() / 2});
+    // When the compact-height sheet adapts to full screen, the window
+    // provides the clipping. A second rounded mask exposes the dimmer.
+    const auto radius = std::min({preferredCornerRadius().value_or(fullScreen ? 0 : 36),
+                                  bounds.width() / 2, bounds.height() / 2});
     root->layer()->setCornerRadius(radius);
     root->layer()->setCornerCurve(CALayerCornerCurve::continuous);
     auto cornerConfiguration = UICornerConfiguration::corners(UICornerRadius::fixed(radius));
-    if (!preferredCornerRadius() && scale > 0) {
+    if (!fullScreen && !preferredCornerRadius() && scale > 0) {
       if (const auto window = root->window()) {
         const auto screen = window->bounds();
         const auto bottomLeft = container->convertToView({frame.minX() + inset, frame.maxY() - inset}, window);

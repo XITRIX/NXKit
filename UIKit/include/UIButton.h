@@ -156,7 +156,8 @@ private:
     void setMenuPresentationAnchor(const std::shared_ptr<UIView>& anchor,
                                    const std::shared_ptr<UIView>& sourceVisual,
                                    const std::shared_ptr<UIView>& sharedGlass,
-                                   const std::shared_ptr<GlassContainerView>& glassContainer);
+                                   const std::shared_ptr<GlassContainerView>& glassContainer,
+                                   bool trailing);
     void prepareMenuSelection();
     NXSize layoutContent(NXSize,bool);
 };

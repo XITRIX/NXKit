@@ -45,6 +45,8 @@ private:
 };
 class UICollectionViewDelegate : public UIScrollViewDelegate {
 public:
+  virtual bool collectionViewCanEditItemAtIndexPath(
+      const std::shared_ptr<UICollectionView> &, IndexPath) { return true; }
   virtual std::optional<bool> collectionViewCanFocusItemAtIndexPath(
       const std::shared_ptr<UICollectionView> &, IndexPath) { return {}; }
   virtual std::optional<IndexPath> indexPathForPreferredFocusedViewInCollectionView(
@@ -73,7 +75,7 @@ public:
 };
 /** Minimum UIKit-compatible reusable collection path: data source, layout,
     viewport virtualization, reuse, selection and scroll delegate delivery.
-    Batch animations, editing, supplementaries and accessibility are pending. */
+    Supports item and section updates with stable mounted cell identity. */
 class UICollectionView : public UIScrollView {
 public:
   static std::shared_ptr<UIView> init();
@@ -115,6 +117,17 @@ public:
   int numberOfSections();
   int numberOfItemsInSection(int section);
   void reloadData();
+  void performBatchUpdates(const std::function<void()> &updates,
+                           std::function<void(bool)> completion = {});
+  void insertSections(const std::set<int> &);
+  void deleteSections(const std::set<int> &);
+  void reloadSections(const std::set<int> &);
+  void moveSection(int section, int newSection);
+  void insertItemsAtIndexPaths(const std::vector<IndexPath> &);
+  void deleteItemsAtIndexPaths(const std::vector<IndexPath> &);
+  void reloadItemsAtIndexPaths(const std::vector<IndexPath> &);
+  void reconfigureItemsAtIndexPaths(const std::vector<IndexPath> &);
+  void moveItemAtIndexPath(IndexPath from, IndexPath to);
   std::shared_ptr<UIView> backgroundView() const { return _backgroundView; }
   void setBackgroundView(std::shared_ptr<UIView>);
   bool isEditing() const { return _editing; }
@@ -156,6 +169,25 @@ private:
   friend class UICollectionViewCell;
   using Key = std::pair<int, int>;
   static Key key(IndexPath p) { return {p.section(), p.item()}; }
+  template <class S, class I> friend class UICollectionViewDiffableDataSource;
+  struct UpdateMap {
+    std::map<int, int> sections;
+    std::map<Key, Key> items;
+    std::set<Key> reload, reconfigure;
+    std::set<int> reloadSections;
+  };
+  struct Batch;
+  struct Transition;
+  std::shared_ptr<Batch> _batch;
+  std::shared_ptr<Transition> _transition;
+  std::set<Key> _transitionItems;
+  std::optional<Key> _reconfiguring;
+  std::optional<std::vector<int>> _counts;
+  std::weak_ptr<UICollectionViewDataSource> _preparedSource;
+  std::vector<int> itemCounts();
+  void recordUpdate(const std::function<void(Batch &)> &);
+  void applyUpdates(const UpdateMap &, bool, std::function<void(bool)>);
+  void finishTransition(bool);
   std::shared_ptr<UICollectionViewLayout> _layout;
   std::shared_ptr<UIView> _content, _backgroundView;
   bool _editing = false, _multipleDuringEditing = false;

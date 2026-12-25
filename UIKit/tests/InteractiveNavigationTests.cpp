@@ -121,15 +121,30 @@ static void scrollDuringSlide(Slide slide) {
     drag.send(UITouchPhase::ended,{finger,200},200);
 }
 
+class PageScaleProbe final : public CALayer {
+public:
+    float scaleX = 0, scaleY = 0;
+    void draw(SkCanvas* canvas) override {
+        const auto matrix = canvas->getTotalMatrix();
+        scaleX = matrix.getScaleX();
+        scaleY = matrix.getScaleY();
+    }
+};
+
 static void livePagesDuringPop() {
     Fixture f;
     const auto size = f.window->bounds().size;
+    std::vector<std::shared_ptr<PageScaleProbe>> probes;
     const auto addPage = [&](const auto& screen, UIColor color) {
         auto root = screen->view();
         root->setBackgroundColor(UIColor::white);
         auto grid = new_shared<UICollectionView>(NXRect{{}, size}, std::make_shared<UICollectionViewFlowLayout>());
         grid->setBackgroundColor(color);
         root->addSubview(grid);
+        auto probe = new_shared<PageScaleProbe>();
+        probe->setFrame(root->bounds());
+        root->layer()->addSublayer(probe);
+        probes.push_back(probe);
         return grid;
     };
     auto previous = addPage(f.target, UIColor(255, 0, 0));
@@ -148,7 +163,15 @@ static void livePagesDuringPop() {
         return std::pair{pixels.getColor(surface->width()/4, 0),
                          pixels.getColor(3*surface->width()/4, 0)};
     };
-    const auto before = render();
+    const auto renderMovingPages = [&] {
+        for (const auto& probe : probes) probe->scaleX = probe->scaleY = 0;
+        auto colors = render();
+        for (const auto& probe : probes)
+            expect(close(probe->scaleX, 3) && close(probe->scaleY, 3),
+                   "both moving collection pages draw at the destination canvas scale");
+        return colors;
+    };
+    const auto before = renderMovingPages();
     UIView::performWithoutAnimation([&] {
         previous->setBackgroundColor(UIColor(0, 255, 0));
         current->setBackgroundColor(UIColor(255, 0, 0));
@@ -163,6 +186,17 @@ static void livePagesDuringPop() {
     settle();
     expect(f.nav->topViewController() == f.source && SkColorGetR(render().first) > 200,
            "cancelling keeps the updated source visible");
+    for (bool push : {false, true}) {
+        if (push) f.nav->pushViewController(f.source, true);
+        else f.nav->popViewController(true);
+        f.window->drawAndLayoutTreeIfNeeded();
+        const Timer now(110);
+        for (const auto& screen : {f.source, f.target})
+            screen->view()->superview().lock()->layer()->animateAt(now);
+        expect(x(f.source) > 0 && x(f.source) < size.width, "sample an active slide");
+        renderMovingPages();
+        settle();
+    }
 }
 void tracking(bool commit,bool cancellation=false) {
     Fixture f;f.source->onAppear=[&]{expect(f.nav->topViewController()==f.source&&f.nav->viewControllers().size()==3,"cancelled appearance callbacks observe the restored logical stack");};auto recognizer=f.nav->interactivePopGestureRecognizer();expect(recognizer&&recognizer->isEnabled()&&recognizer->view().lock()==f.nav->view(),"UIKit installs an enabled gesture on its container");

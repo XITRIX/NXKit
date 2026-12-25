@@ -1,6 +1,209 @@
 # UIKit core API progress
 
+Navigation history (2026-12-26, working tree after `7fbd564`) · **Partial**
+
+Holding the automatic Back button of a `UINavigationController` presents a
+glass `UIMenu` of the preceding controllers, nearest first. Drag to select
+or release and tap a row. A short tap still pops one controller. The menu
+tracks stack replacements, interactive pops and title changes. It uses
+`backBarButtonItem.title`, `backButtonTitle` and the navigation item's title
+in that order. Custom Back item support here covers the history title only.
+Custom Back visuals, actions and display modes remain incomplete. Standalone
+bars do not synthesize controller history. `UIKitNavigationTests` covers
+automatic and supplemental Back, duplicate titles, live renaming, obsolete
+actions, tap, hold, direct pop and retirement of the glass at the root.
+
+Sheet interface levels (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+`UISheetPresentationController` resolves base traits when the sheet fills
+compact height. Cards and edge-attached sheets use elevated traits even
+though `shouldPresentInFullscreen()` reports true. Recompute the level on
+rotation and live edge-attachment changes, then apply explicit overrides.
+`UIKitSheetPresentationTests` checks the picker, child navigation controller
+and a standard page sheet. The native comparison covers iPhone compact
+height. Other adaptive environments have not been compared.
+
+Color picker navigation (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+`UIColorPickerViewController` embeds a `UINavigationController`. Its screen
+owns the title, close and eyedropper bar items and registers the picker body
+as its content scroll view. The automatic soft scroll pocket now covers the
+bar. The full-screen canvas uses the base system background, and landscape
+fields intentionally use a contrasting secondary background. The UIKit
+reference leaves those fields flush with the canvas. `UIKitColorPickerTests`
+checks item visibility, top inset, pocket activation and dark-mode fields.
+Blur strength and numeric keyboard accessories still differ.
+
+Adaptive color picker (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+One `UIStackView` arranges the editor and palette. Both sections survive axis
+changes. The iOS window sample supplies timing and destination geometry to
+the portable layout. The palette moves around the editor at the axis change,
+including on reversal. Keyboard layout between ticks uses the last sample.
+Other platforms without a timed resize use the final arrangement immediately.
+The motion is specific to the picker. General implicit animation of stack
+axis changes remains open. `UIView::willRemoveSubview` keeps the arrangement in sync when a
+child moves, and hidden state invalidates its parent's layout. The picker
+uses the keyboard guide for content and indicator insets and reveals the
+active field. Its Spectrum marker projects chromatic interior selections
+by hue and peak brightness without changing the model. Compact full-screen
+sheets drop their default rounded mask. iOS rotation completion releases
+the intermediate geometry even if every remaining display tick is late.
+See `UIKitColorPickerTests`, `UIKitSheetPresentationTests`, `NXKitLayoutPassTests`
+and the [comparison procedure](Demo/ColorPickerComparison/README.md#rotation-and-keyboard).
+Header blur, numeric keyboard accessories and editing selection still differ.
+
+Color picker glass and tint (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+Color sliders retain the standard slider's zero backdrop displacement during
+release. The white border follows the optical spring, and the remaining blur
+fades over the clear ring. The Hex Color menu inherits live tint in both
+color spaces. The header glass samples the scrolling content during stretch.
+See `UIKitColorPickerTests` and the [reference trace](Demo/ColorPickerComparison/README.md#release).
+The final checkerboard reveal is earlier than the native recording.
+
+Toolbar menu presentation (2026-12-25) · **Partial**
+
+A plain menu button hosted in a toolbar capsule uses the shared glass
+menu animation. The moving source uses the rendered corner radius, so
+capsules keep rounded edges while the second surface grows and recedes.
+Upward standalone glass menus share the sheet's geometry correction and
+fade artwork with the source size. Updating a custom item's tint keeps
+its presentation source attached. Automatic ordering puts the first
+action by the source for upward menus. Explicit order remains supported.
+UIButtonTests covers both surfaces, capsule corners, placement, action
+order and retinting during dismissal. The UIKit reader XIB was checked
+in portrait. Exact optics, timing and grouped backgrounds remain open.
+
+Toolbar item styles (2026-12-25) · **Partial**
+
+Prominent and done items with shared glass use the item's tint, including
+alpha, on the capsule and white foreground content. Plain items tint the
+control itself. ToolbarOverflowTests covers switching styles and clearing
+the tint on a custom button. This covers individual capsules only. Native
+material blending and transitions between styles remain unverified.
+
 This document tracks NXKit against the portable, application-facing core of Apple's UIKit. It is both a compatibility audit and an implementation roadmap.
+
+Fixed-size image buttons (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+Configured image-only buttons use available symmetric padding on centered
+axes before shrinking the artwork. Fitting measurements, text, menu columns
+and visible indicators retain their existing rules. A native large filled
+capsule on the iPhone 18 Pro Max simulator (iOS 27.3, 24C5049d) kept its
+19⅓ × 22 point Play image at both 36 and 50 points. UIButton tests cover
+fixed frames, asymmetric padding and image restoration. NXKit still scales
+oversized images to fit the available alignment rect. Native clipping of
+oversized artwork and intrinsic capsule sizing remain separate gaps.
+
+Swipe dismissal feedback (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+While a list swipe owns the cell tint, the cell selection recognizer
+declines new touches. The collection still handles dismissal and the
+contextual buttons still receive taps. `CollectionListSearchTests` checks
+both edges, highlight callbacks and normal selection after the spring
+finishes. Programmatic highlighting and controller presses are unchanged.
+
+Tab bar symbol sizing (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+The stacked tab bar defaults to 18-point medium-weight symbols at large
+scale, as measured in a four-item UIKit tab bar on iPhone 18 Pro Max
+(iOS 27.3 simulator, 24C5049d). Item configurations can override these
+defaults. Both rows fit and center the image alignment rect, allowing
+asymmetric artwork to extend above the common body. The tab controller
+regressions cover independent configurations and unequal overhangs.
+Compact horizontal arrangements and other idioms remain unverified.
+
+Configured button menus (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+The automatic pop-up indicator requires a menu with both
+`showsMenuAsPrimaryAction` and `changesSelectionAsPrimaryAction`. Checked
+actions alone leave image geometry unchanged. Explicit indicators still
+take precedence. Glass primary menus track the press in their original
+glass group, open on release or after a sustained press (about 0.4 seconds
+in the iOS 27.3 simulator), and carry the release spring into the menu.
+`UIButtonTests.cpp` covers indicator sizing, cancellation, tap, the first
+menu frame, input restoration and selection by dragging from a held button.
+Non-glass primary menus retain their existing touch-down presentation.
+Timing across input devices and exact glass contours remain unverified.
+
+Inherited view tint (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+`UIView::setTintColor(UIColor::tint)` clears the local override. The getter,
+reparenting and ancestor-change notifications now agree about inheritance.
+`UIButtonTests.cpp` checks configured image tint after an offscreen update,
+reattachment through a controller root, live tint changes and switching
+between a secondary color and the inherited tint. This covers inheritance
+only. Tint adjustment and dimming remain separate.
+
+Nested view animations and button configuration (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+Both regular and spring `UIView::animate` restore the enclosing animation
+when an inner block returns. A control losing its highlight during a fade
+no longer cancels subsequent changes to sibling views. For a configured
+`UIButton` laid out inside the block, a plain title and template image
+interpolate their RGB color alongside the background. Reversals can start
+at the current presentation color. State opacity remains separate. Custom
+content, attributed runs, original-color images and independently transformed
+colors keep their existing rendering. See `UIControlTests.cpp` and
+`UIButtonTests.cpp` for the nested highlight and reversal cases.
+
+Collection updates (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+UIKitCore implements nestable `performBatchUpdates`, item and section
+insertion, deletion, moves and reloads, and in-place item reconfiguration.
+Use sets of section indices and vectors of index paths. Reload replaces
+the cell. Reconfigure returns the original cell from dequeue. Survivors
+follow their identifiers through flat and visible hierarchical snapshot
+diffs. Nonanimated diffs preserve identity. `applySnapshotUsingReloadData`
+explicitly rebuilds cells. A new batch interrupts the previous completion
+with false. The list kit keeps an invoked swipe underlay live until removal.
+
+`CollectionViewTests.cpp` exercises mixed and nested operations, interrupted
+completion, selection, reuse and nonanimated updates. The independent
+UIKit reference and paired frame measurements are in
+[Demo/SwipeComparison](Demo/SwipeComparison/README.md#collection-data-source-updates).
+Custom layout update callbacks, decoration views, interactive reordering
+and exact timing for arbitrary layouts are still open.
+
+Collection list swipe actions (2026-12-25, working tree after `7fbd564`) · **Partial**
+
+Both lazy providers, the list provider and handler aliases, the delegate
+edit gate, action and configuration factories, mutable optional title and
+image, resettable background, read-only style, handler and action order,
+and full-swipe opt-out follow the iOS 27.1 public headers. C++ callers of
+`UIContextualAction::title()` now receive an optional string. Pass
+`std::nullopt` to clear the title or reset the color. The direct cell
+provider setters remain portable conveniences.
+
+UIKitCore manages layout, editing and reuse for a layout-installed pan.
+UIKit supplies the contextual buttons, height-dependent inline or stacked
+content, moving accessories, spring motion, dismissal and completion.
+The action strip clips drawing and hit testing to the uncovered portion
+of each row. Secondary buttons have their own reveal spring. Full swipe
+retains some row travel under the finger until release. Inline and stacked
+symbols use medium scale with different default point sizes. The gesture
+tests cover a rapid reversal with the second button still expanded.
+Both bordering separators stay hidden through reveal, open and return.
+Adjacent swipes share a suppressed line until both strips have closed.
+Tests cover both edges, changing rows, editing and cancellation.
+`UIView` inherits explicit semantic direction for swipe mapping. Roots
+default to LTR. Automatic locale direction, general RTL layout, VoiceOver
+actions, keyboard equivalents and exact animation matching remain open.
+`UIKitCollectionListSearchTests` covers both edges, opt-out, cancellation,
+delayed completion, resizing and forced RTL. `Demo/SwipeComparison`
+compares iOS 27.3 UIKit and NXKit on iPhone 18 Pro Max simulator with
+five row heights. It measures full expansion, secondary button bounds
+and 3× glyphs.
+
+Reversing an armed swipe springs the extra expansion back to the moving
+finger. Release uses finger travel even during that return. Input samples
+share a display-link layout and the springs request the high refresh rate
+until settled. Tests cover rearming, immediate release during return and
+feedback cleanup. Four scripted History swipes on iPhone 15 Pro Max,
+iOS 27.3 (24C65), reduced the first disarm step from 170–172 to 4.5–5.2
+points. Median presented intervals during settling fell from 33.3 to
+8.3 ms. Manual touch latency, haptic feel and other platforms are unverified.
 
 Multiline selection (2026-12-24, working tree after `42093ff`) · **Partial**
 
@@ -19,8 +222,8 @@ the same radius. Core CollectionTests measure both circles at three line
 heights. The native iPhone 17 Pro iOS 27.0 (24A434) reference shows about
 50 pixels across at 3×. Exact touch thresholds remain unverified.
 
-- Last audited **2026-12-24** (live glass rendering, sheet geometry and keyboard avoidance)
-- NXKit revision **working tree after `42093ff`**
+- Last audited **2026-12-25** (collection list swipe actions)
+- NXKit revision **working tree after `7fbd564`**
 - **Partial** — Pixel-aligned native glass can render blur reductions
   directly into their output textures using the preceding level. Animated
   fractional transforms and complex clips retain the deferred path.
@@ -194,15 +397,15 @@ to the application. ButtonTests checks the shader inputs for two accent
 colors, a neutral menu, interruption and restoration. Exact native color
 timing and pixel parity remain unverified.
 
-Live navigation rendering (2026-12-23) **Partial**.
-During push, pop and interactive pop, opaque full-size roots with a direct
-collection view child redraw at 1.5 pixels per point on canvases above 2×.
-Each frame uses current sublayers. Navigation chrome and the outer card clip
-retain native resolution. Completion and cancellation end the override.
-`InteractiveNavigationTests::livePagesDuringPop` checks both pages for updates
-during a held swipe, partial dimming and the visible page after cancellation.
-Moving text may soften. ReManga device traces still show missed 120 Hz frames,
-and the existing glass extent check fails even on the baseline.
+Live navigation rendering (2026-12-25) **Partial**.
+Push, pop and interactive pop draw the live page trees at the canvas
+scale. The 1.5× page surfaces and final upscaling pass have been removed.
+`InteractiveNavigationTests::livePagesDuringPop` samples both page scales
+during all three transitions on a 3× canvas. It also checks live content
+updates, partial dimming and cancellation. The navigation and interactive
+navigation suites passed on the iOS simulator. The iPhone 15 Pro Max
+replay still shows occasional missed refreshes. Other backends and exact
+native visual parity remain unverified.
 
 Collection cell live blur (2026-12-23): **Partial**.
 The focus-lift backing layer now participates in the existing grouped blur
@@ -874,7 +1077,7 @@ deferred. These tab APIs remain Partial pending the broader behavior listed belo
 | `UIResponder` and responder chain | Partial | Touch and press forwarding exists, hardware presses start at the focused responder or the active presentation root when focus is empty, and responders can register semantic, input-grouped executable actions with enabled state, input matchers, dynamic `canPerform` availability, same-responder priority, and explicit repeat policy through their `UIAction`. Repeated input skips automatic/non-repeatable actions and may fall through to a lower-priority or later-responder repeatable action; regular unavailable matches likewise fall through, while an available disabled regular match still consumes the press so parent fallbacks cannot run accidentally. Ancestor responders can temporarily gate action dispatch for their subtree without changing the responders' own enabled state; `NXNavigationController` uses this during transitions, and `NXResponderAction` supplies typed console-button registration and collection without placing console button types in `UIKitCore`. `UIViewController::show` also propagates primary-context presentation requests through parent containers before falling back to modal presentation. String selector discovery/dispatch now bridges control targets to named responder commands with cycle protection during nil-target lookup. First-responder management, detail-context presentation and broader chain semantics remain incomplete. |
 | `UIAction` and menu-leaf repeat policy | Partial | Closure-backed actions provide stable identifiers, title/image mutation, weak sender-aware dispatch copies, attributes and selection state. Copies retain identifiers; same-ID control registrations replace handlers and union event masks. Style-independent UIMenuElement/UIMenu metadata supports immutable nested children, inline/single-selection groups and preferred element size. Repeat policy remains directly on UIAction rather than a separate UIMenuLeaf class. Commands/validation, accessibility, platform context previews and full system-menu APIs remain outside this subset. |
 | `UIEvent`, `UITouch`, presses and keys | Partial | Touch and gamepad/press events exist. UITouch now exposes tapCount; explicitly supplied counts survive window routing, and SDL receives a same-view 300ms/22pt isolated-tap fallback for touchDownRepeat (portable policy, not measured Apple thresholds). Held keyboard and gamepad presses use Borealis's 250 ms initial threshold and 100 ms repeat interval; repeat deliveries carry `UIPress::isRepeat()`, directional focus always accepts them, and actions must explicitly opt in. SDL's platform keyboard repeats are ignored so supported backends share one cadence. Physical key and gamepad-button downs are idempotent, thumbstick direction changes and direct returns to neutral balance their press lifecycle, and held presses are cancelled on controller removal, backgrounding, or window focus loss so a missed release cannot leave a repeating command behind. `UIPressPhase::cancelled` now reaches the responder chain without performing release actions. Keyboard and gamepad dispatch no longer depends on renderer geometry that is only needed for pointer translation. SDL finger-cancel events now carry a distinct cancelled phase through recognizers and the hit view instead of being treated as successful touch endings. The SDL3 Switch backend preserves finger identity across polls and emits balanced down/motion/up events; the full Switch Demo `.nro` build verifies backend integration, but repeat cadence and touch behavior still need manual hardware confirmation. Recognizer terminal cleanup now tolerates a touch already removed by callback-driven reset/disable, covered by live tab-list replacement during routed touch-up. Complete timestamps, multi-touch identity, modifier/key semantics, mouse input, broader cancellation cases, and deterministic tests. |
-| `UIView` geometry and hierarchy | Partial | `removeFromSuperview()` retains its receiver through hierarchy/mask detachment and final invalidation, including a first child owned only by its parent; focused removal/discovery regressions pass.  Frame/bounds/center, subviews, superview, hit testing, conversion, alpha, hidden state, backgrounds, alpha masks, tint and content modes exist. Newly attached views now inherit their superview's trait collection before receiving trait-change callbacks, including subtrees created dynamically after the window is visible; mask views participate in display/layout and trait/tint propagation, descendant traversal correctly advances through each ancestor, and removal now detaches the Yoga node immediately so reparenting before the next layout is safe. Fix index validation, remaining hierarchy-cycle checks, invalidation, conversion through transforms, and insertion parity. |
+| `UIView` geometry and hierarchy | Partial | `willRemoveSubview` receives the child before detachment. `removeFromSuperview()` retains its receiver through hierarchy/mask detachment and final invalidation, including a first child owned only by its parent; focused removal/discovery regressions pass.  Frame/bounds/center, subviews, superview, hit testing, conversion, alpha, hidden state, backgrounds, alpha masks, tint and content modes exist. Newly attached views now inherit their superview's trait collection before receiving trait-change callbacks, including subtrees created dynamically after the window is visible; mask views participate in display/layout and trait/tint propagation, descendant traversal correctly advances through each ancestor, and removal now detaches the Yoga node immediately so reparenting before the next layout is safe. Fix index validation, remaining hierarchy-cycle checks, invalidation, conversion through transforms, and insertion parity. |
 | `UIView` display and invalidation | Partial | Normal application loops skip drawable acquisition, GPU rendering and presentation when the retained layer tree is unchanged, following the renewed user request. Event/dispatch delivery, layout, animation advancement and backdrop-read completion continue; visual changes and platform exposes resume rendering immediately. `NXKIT_CONTINUOUS_RENDERING=1` or `NXKIT_UNCAPPED=1` preserves continuous benchmark compositing. `setNeedsDisplay()` still controls view/layer content regeneration, and missing content invalidation is not repaired by continuous compositing. Layout settles before view contents regenerate; newly generated contents/density reach an active presentation in the same frame while explicitly animated density retains its interpolated value. Clean view visits no longer copy tint/trait drawing environments; layout refreshes configured corners once per visited view. Dirty descendants, draw-time sibling invalidation, inherited tints and caller environment restoration are covered. The startup regression verifies zero acquisitions/presents over 120 clean iterations, active animation wakeup/settling, visual mutations, unavailable-drawable retry, exposes and current display-link pacing at 2×/3× in both orientations; continuous/uncapped variants verify every-frame presentation. Audit remaining setters and display callbacks before treating this as usable. |
 | `UIView` layout lifecycle | Partial | `setNeedsLayout`, `layoutIfNeeded`, `invalidateIntrinsicContentSize`, margins, safe areas, sizing, and controller layout callbacks exist. `sizeToFit` now dispatches virtually so fixed-size controls preserve their UIKit sizing through UIView pointers. Intrinsic invalidation dirties Yoga's cached measurement for measured leaf views. Layout now resolves the complete subtree before display, guards reentry, snapshots hierarchy membership and settles callback/style/safe-area/margin invalidations with bounded retries. Reading layout margins during a parent's layout callback now resolves the child's pending safe area before returning, so wrapping content and self-sizing cells use the same available width. Yoga applies changed bounds through UIView, preserves nonparticipating manual children and uses per-node current-scale pixel rounding. Initial window layout precedes root did-appear/focus; an animation resample at the same timestamp keeps current layout in active presentation layers. Actual framebuffer tests verify identical first/second startup pixels, 24 consecutive resize samples, fractional UI scale changes, 1x/2x/3x rounding, visible fades, hidden/revealed views, inherited environments and callback mutation. Full constraint-layout compatibility and broader intrinsic/lifecycle edge cases remain incomplete. See `docs/layout-pass`. |
 | Auto Layout (`NSLayoutConstraint`, anchors, guides) | Alternative | Yoga flex layout is the current portable layout system. Document the intentional incompatibility. Add `UILayoutGuide`-like safe/readable guides only if they improve portable layout; do not claim Auto Layout compatibility. |
@@ -923,12 +1126,12 @@ deferred. These tab APIs remain Partial pending the broader behavior listed belo
 | `UIScreen`-like display information | Missing | Expose logical bounds, pixel scale, refresh rate/range, and display identity through a portable facade rather than requiring application code to access `SkiaCtx`. |
 | `IndexPath` | Partial | A two-component section/item value now has const access and equality and is exercised by tab-controller tests. Add ordering/hash, arbitrary components if needed, negative-component policy, and focused value tests before using it as the stable public list index type. |
 | `UITableView`, cells, data source and delegate | Missing | High-value foundation for settings, lists, menus, and feeds. Start with vertical reusable cells, headers/footers, selection, scrolling, insert/delete/reload, stable reuse, focus, accessibility, and keyboard/gamepad navigation. |
-| `UICollectionView`, cells and basic layouts | Partial | Data source/delegate, vertical/horizontal variable-size flow, spacing justification and pixel alignment, viewport reuse, selection/controller activation, identifier-preserving snapshot reloads, hierarchical sections and supplementary headers. Background controls can receive touches through noninteractive cells and gaps. Delegate-sized final flow rows retain minimum spacing. UIKit adds self-sizing compositional lists, editing accessories and initial trailing swipe actions. Arbitrary compositions, animated batch/diffs, reordering, accessibility and broad invalidation fidelity remain pending. |
-| Reuse and diffable data model | Missing | Define stable identifiers and snapshot/diff behavior shared by table and collection views. A simpler C++ API is acceptable if lifecycle and update semantics are documented. |
-| `UIStackView` | Alternative | Yoga covers most stack-layout needs, but there is no UIKit-compatible arranged-subview API. Add only if UIKit familiarity materially improves common layout code. |
+| `UICollectionView`, cells and basic layouts | Partial | Data source/delegate, vertical/horizontal variable-size flow, spacing justification and pixel alignment, viewport reuse, selection/controller activation, identifier-preserving snapshot reloads, hierarchical sections and supplementary headers. Background controls can receive touches through noninteractive cells and gaps. Delegate-sized final flow rows retain minimum spacing. UIKit adds self-sizing compositional lists, editing accessories and bidirectional swipe actions. Item and section updates animate. Arbitrary compositions, interactive reordering, accessibility and broad invalidation fidelity remain pending. |
+| Reuse and diffable data model | Partial | Collection snapshots preserve cell identity through animated and nonanimated diffs. Shared table support and tree reparenting are pending. |
+| `UIStackView` | Partial | UIKitCore supports programmatic arranged subviews, both axes, uniform spacing, fill alignment, fill and equal distribution. Hidden items collapse. See `NXKitLayoutPassTests`. Fill uses `sizeThatFits` and gives extra space to the final item. Constraint priorities, other alignments and distributions, custom spacing, baselines, margins and XML support remain open. |
 | `UITextView` display/editing subset | Partial | `UITextView` subclasses `UIScrollView` and provides UTF-8 multiline text, viewport-constrained wrapping by default, opt-in unwrapped horizontal scrolling through `horizontalScrollEnabled`, explicit measured content sizing, dynamic color, numeric size/weight, paragraph alignment, UIKit's default `(8, 0, 8, 0)` text-container inset, measurement, safe-area-adjusted scrolling, XML construction, and a long-text Demo. SkParagraph shapes and lays out the document once per width/style change; only visible 1024-point retained drawing tiles plus one-tile overdraw are mounted, offscreen tiles are released, and each tile paints its clipped paragraph slice directly into the platform canvas without an intermediate bitmap upload. Font resolution, normal tracking and Apple grayscale coverage now share the corrected label/text-layer path; retained same-font coverage matches the label path. See `docs/text-rendering`. Add attributed runs, incremental/viewport text layout, advanced IME handling, links/data detection, scroll-to-range behavior, accessibility, and visual/performance regression coverage. |
 | `UISwitch` | Partial | Optional UIKit control built on Core UIControl and shared LensView: on/setOn(animated), nullable on/thumb tints, retained modern-provider on/off images, preferred/concrete styles, value events, tap/drag/cancel, disabled interruption, console/portable accessibility activation and XML registration. Shared responder admission now delays pickup only for competing scroll gestures, yields early swipes to the scroll view, preserves ownership after admission, rejects already-ended delayed pans, and retains native held-vertical commit behavior without setting UIControl tracking/highlight flags. Native captures establish 63×28 actual / 61×28 fitting size, 37×24 resting / 58×38⅓ lifted knob, no resting shadow, programmatic movement without lift/actions, tap valueChanged-before-touchUpInside and drag valueChanged-only delivery. Short taps now complete the shared lens minimum animated lift before geometry lowers; value/action delivery remains immediate. Thirty-eight additional 60/120Hz timing, cancellation and independent-clock cases accompany four real-touch native switch and eight direct lens captures (see `docs/switch/tap-hang`). Native lift/position/lowering regression data, reentrant actions and cancellation/reparenting tests are retained under `docs/switch`. Exact track-well optics, arbitrary drag velocity/reversal, RTL and OS accessibility remain partial. Catalyst-only title/checkbox UI is excluded; requested checkbox resolves sliding as observed on iOS. Fullscreen Demo now exposes System UI elements → Slider/Switch with live settings/events; Glass appearance retains its slider and switch preview. See `docs/controls/UISwitch.md`. |
-| `UISlider` | Partial | UIKit component now provides silent finite range/value setters, animated values, continuous/final events, per-state thumb/track images, tints, endpoint images, public geometry overrides, default/thumbless styles, copied track configurations, XML registration, keyboard/controller and portable accessibility adjustment. Thumb contact feedback begins independently of delayed UIControl tracking; thumb movement captures either axis while track swipes yield to scroll, preserving the original down point through replay. LiquidLens knob uses native profiles, measured 37×24pt resting / 1.55× contact geometry, pickup deadband, release projection and delayed terminal event ordering. Native geometry/touch replay and Raster/Metal comparisons are retained in `docs/slider`; Glass appearance Demo uses it instead of percentage buttons. Press/release geometry and resting-fill curves now follow recovered native small-lens springs with independent frame-curve regression data; short taps retain minimum lift, moving release overlaps lowering with deceleration, and stationary tracking ends independently from the visual tail. Slider optics respect native `warpsContentBelow=false` without suppressing its independent Gaussian transition; direct CAFilter inputs drive its optical spring and completion window; the visual host no longer cancels flex each frame. Filled-track endpoints use the native 2% cap taper, with 608 native measurements and explicit thumbless behavior. Public neutral configurations preserve minimum-origin fill. Exact interrupted-contact timing, full tick visuals, native configured getter/visual snapping, legacy track-image provider geometry, platform accessibility/haptics and physical-device parity remain unverified. |
+| `UISlider` | Partial | UIKit component now provides silent finite range/value setters, animated values, continuous/final events, per-state thumb/track images, tints, endpoint images, public geometry overrides, default/thumbless styles, copied track configurations, XML registration, keyboard/controller and portable accessibility adjustment. Thumb contact feedback begins independently of delayed UIControl tracking; thumb movement captures either axis while track swipes yield to scroll, preserving the original down point through replay. LiquidLens knob uses native profiles, measured 37×24pt resting / 1.55× contact geometry, pickup deadband, release projection and delayed terminal event ordering. Native geometry/touch replay and Raster/Metal comparisons are retained in `docs/slider`; Glass appearance Demo uses it instead of percentage buttons. Press/release geometry and resting-fill curves now follow recovered native small-lens springs with independent frame-curve regression data; short taps retain minimum lift, moving release overlaps lowering with deceleration, and stationary tracking ends independently from the visual tail. Standard slider optics respect native `warpsContentBelow=false` without suppressing its independent Gaussian transition; direct CAFilter inputs drive its optical spring and completion window; the visual host no longer cancels flex each frame. Filled-track endpoints use the native 2% cap taper, with 608 native measurements and explicit thumbless behavior. Public neutral configurations preserve minimum-origin fill. Glass sliders stretch and compress the track past both endpoints and spring back independently of value changes. The picker uses an internal gradient track with a 34pt ring and a 59.5pt refracting lens. See [measurements](Demo/ColorPickerComparison/README.md#slider-assembly). Exact interrupted-contact timing, full tick visuals, native configured getter/visual snapping, legacy track-image provider geometry, platform accessibility/haptics and physical-device parity remain unverified. |
 | `UISegmentedControl` | Partial | Title, image and action items, mutation, selection, momentary mode, equal and proportional widths, per-segment offsets and enablement, focus and control events. Appearance includes state-dependent title and shadow attributes, background and divider overrides and a moving LiquidLens selector. iOS 27.3 fixtures checked defaults and fitting. Portable tests exercise touch drag, commit, cancel and action delivery. NSCoder, OS drag spring loading, accessibility, RTL and general UIImage cap-inset metadata remain pending. |
 | `UIActivityIndicatorView` | Partial | Five modern and legacy style values, frame and style constructors, intrinsic fitting, resettable color, start/stop visibility, and portable XML. Eight constant-width radial blades and a sweeping opacity trail render at 1×/2×/3×. Visible, mounted playback requests frame updates without relayout. Native iOS 27.3 fixtures verify sizing, color defaults and visibility transitions. NSCoder, UIAppearance, accessibility and Reduce Motion remain pending. |
 | `UIProgressView` | Missing | Determinate progress API and rendering remain pending. |
@@ -1538,7 +1741,8 @@ from UIKit defaults. Pixel parity is not yet established. Apple sources:
 - `UITextView` editing remains **Partial**. Tiled rendering supports editable ranges, multiline input, composition, a movable caret and selection handles. Rich text and full bidirectional editing remain open.
 - `UIFont::boldSystemFontOfSize`: system-size/700-weight convenience on the existing portable descriptor.
 - `UIToolbar`: **Partial**, initial custom/bar-item layout, live metadata, fixed/flexible spaces, enabled/action/menu delivery, glass capsules and UIBarPositioningDelegate surface. Appearance objects, joined grouping, animated mutation and full position-dependent backgrounds remain pending; source Reader integration is the regression scenario.
-- `UISegmentedControl`, `UIColorPickerViewController`: **Partial**. Segments support measured layout, state and user valueChanged events. Picker is a minimum portable RGBA-slider scenario prototype, not Apple's full grid/spectrum/eyedropper.
+- `UISegmentedControl` remains **Partial**. Segments support measured layout, state and user valueChanged events.
+- `UIColorPickerViewController` implements the iOS 27 public picker settings, weak delegate, legacy selection fallback, live and final selection, and close-button completion. The portable UI includes a 12 × 10 grid, continuous spectrum, RGB and hex in sRGB or Display P3, opacity, optional HDR boost, persisted swatches and an app-content sampling loupe. RGB, opacity and exposure use shared `UISlider` tracking, elastic endpoints and LiquidLens. Refraction near the numeric field and shadow appearance still differ. `UIColor::colorWithLinearExposure(base, multiplier)` retains the source color for `standardDynamicRangeColor()` and `linearExposure()`. Status remains **Partial** for rendering and platform integration. The renderer projects to 8-bit sRGB, the eyedropper samples the presenting NXKit scene, preferences use SDL storage, and the C++ API has no Objective-C KVO. See `Demo/ColorPickerComparison` and `UIKitColorPickerTests`.
 - Collection additions remain **Partial**: horizontal flow, hierarchical visible snapshots, supplementary list headers, editing accessories, selection by identifier and self-sizing; atomic reload replaces animated diffs. Unlimited UILabel lines now wrap even with default tail mode; short two-line plain captions use the initial balanced-line strategy.
 
 - `UIPinchGestureRecognizer`: **Partial**, two-touch scale/centroid/velocity, scale rebasing, terminal cancellation and gesture-arena integration. Exact UIKit activation threshold, pair replacement and native multi-touch fidelity remain unverified. Gesture `addTarget/removeTarget` is an owner-scoped C++ callback translation, preserves the framework action and tolerates callbacks mutating the target list.
@@ -1553,7 +1757,7 @@ from UIKit defaults. Pixel parity is not yet established. Apple sources:
 
 - `UIImage::setPortableSystemSymbolProvider`: explicit consumer-supplied symbol fallback; Apple's provider retains precedence. Symbol identity/configuration survive fallback and configuration reapplication. This is a portable extension; a consumer must supply appropriately licensed artwork. ReManga uses authored fallback assets on Switch; these are not SF Symbols or pixel-equivalent glyphs.
 
-- List swipe actions: **Partial**, UIContextualAction and UISwipeActionsConfiguration feed a trailing list provider. A horizontal pan reveals measured UIKit buttons, completion prevents repeat dispatch, full swipe can perform the first action, and reuse resets state. Leading actions, spring/interactive native animation, multiple-row coordination, keyboard/context-menu equivalents, accessibility and RTL are pending. ReManga History/Downloads/DownloadDetails are the integration scenarios.
+- List swipe actions are **Partial**. Leading and trailing configurations support action buttons, full swipe, scroll and outside-tap dismissal, and reuse. See the 25 December audit above for C++ migration, evidence and limits.
 
 - `UIAlertController`/`UIAlertAction` **Partial**. The iOS 27.1 header surface includes action factory and copy, styles, live title/message, ordered fields, preferred action, severity and spring loading. Empty strings and empty field lists represent absent values in C++. Critical severity preserves iOS appearance. Sheet outside taps cancel, ordinary alert outside taps do nothing. Return submits the preferred action and Escape routes to cancel. Spring loading uses iOS interaction callbacks or SDL drag positions. Physical drag activation remains unverified. Matched native and portable simulator captures cover short and long actions, fields, keyboard placement and dark appearance. See the canonical NXKit Demo/AlertComparison harness. No billing requests are made.
 

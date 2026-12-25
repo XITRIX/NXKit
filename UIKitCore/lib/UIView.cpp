@@ -160,6 +160,7 @@ void UIView::setBounds(NXRect bounds) {
 void UIView::setHidden(bool hidden) {
     if (isHidden()==hidden) return;
     _layer->setHidden(hidden);
+    if (auto parent = superview().lock()) parent->setNeedsLayout();
     _yoga->setIncludedInLayout(!hidden);
     if (hidden) interactionDidBecomeUnavailable();
 }
@@ -432,6 +433,8 @@ void UIView::removeFromSuperview() {
     auto superview = this->_superview.lock();
     if (!superview) return;
 
+    if (superview->_mask.get() != this) superview->willRemoveSubview(self);
+
     // Yoga retains its own parent/child tree between layout passes. Detach the
     // node immediately when the UIView hierarchy changes so that a view can be
     // reparented before the next layout without still belonging to its former
@@ -577,13 +580,16 @@ void UIView::setContentMode(UIViewContentMode mode) {
 }
 
 void UIView::setTintColor(std::optional<UIColor> tintColor) {
+    // UIColor::tint means inherit. Store it like a cleared override so
+    // reparenting and ancestor tint changes also refresh configured controls.
+    if (tintColor == UIColor::tint) tintColor.reset();
     if (_tintColor == tintColor) return;
     _tintColor = std::move(tintColor);
     tintColorDidChange();
 }
 
 UIColor UIView::tintColor() const {
-    if (_tintColor.has_value() && _tintColor != UIColor::tint) return _tintColor.value();
+    if (_tintColor) return *_tintColor;
     if (const auto parent = _superview.lock()) return parent->tintColor();
     return UIColor::systemBlue;
 }
@@ -816,19 +822,27 @@ bool UIView::anyCurrentlyRunningAnimationsAllowUserInteraction() const {
     return false;
 }
 
-void UIView::animate(double duration, double delay, UIViewAnimationOptions options, const std::function<void()>& animations, std::function<void(bool)> completion) {
-    auto group = new_shared<UIViewAnimationGroup>(options, completion);
-    currentAnimationPrototype = new_shared<CABasicAnimationPrototype>(duration, delay, group);
-
+namespace {
+// An animation block can trigger another one synchronously, including
+// when fading a control cancels its highlight. Resume the enclosing
+// transaction before checking completion or unwinding a throwing block.
+void runAnimationBlock(std::shared_ptr<CABasicAnimationPrototype> prototype,
+                       const std::function<void()>& animations) {
+    struct Restore {
+        std::shared_ptr<CABasicAnimationPrototype> previous;
+        ~Restore() { UIView::currentAnimationPrototype = std::move(previous); }
+    } restore{std::exchange(UIView::currentAnimationPrototype, std::move(prototype))};
     animations();
-
-    if (currentAnimationPrototype && currentAnimationPrototype->animationGroup->queuedAnimations == 0) {
-        DispatchQueue::main()->async([completion]() { completion(true); });
-    }
-
-    currentAnimationPrototype = nullptr;
+}
 }
 
+void UIView::animate(double duration, double delay, UIViewAnimationOptions options, const std::function<void()>& animations, std::function<void(bool)> completion) {
+    auto group = new_shared<UIViewAnimationGroup>(options, completion);
+    runAnimationBlock(new_shared<CABasicAnimationPrototype>(duration, delay, group), animations);
+    if (group->completion && group->queuedAnimations == 0) {
+        DispatchQueue::main()->async([completion]() { completion(true); });
+    }
+}
 
 void UIView::animate(double duration, const std::function<void()>& animations, std::function<void(bool)> completion) {
     UIView::animate( duration, 0, UIViewAnimationOptions::none, animations, std::move(completion));
@@ -836,14 +850,10 @@ void UIView::animate(double duration, const std::function<void()>& animations, s
 
 void UIView::animate(double duration, double delay, double damping, double initialSpringVelocity, UIViewAnimationOptions options, const std::function<void()>& animations, std::function<void(bool)> completion) {
     auto group = new_shared<UIViewAnimationGroup>(options, completion);
-    currentAnimationPrototype = new_shared<CASpringAnimationPrototype>( duration, delay, damping, initialSpringVelocity, group);
-
-    animations();
-
-    if (currentAnimationPrototype && currentAnimationPrototype->animationGroup->queuedAnimations == 0) {
+    runAnimationBlock(new_shared<CASpringAnimationPrototype>(duration, delay, damping, initialSpringVelocity, group), animations);
+    if (group->completion && group->queuedAnimations == 0) {
         completion(true);
     }
-    currentAnimationPrototype = nullptr;
 }
 
 int UIView::_performWithoutAnimationTick = 0;
@@ -851,8 +861,10 @@ bool UIView::_viewTreeNeedsUpdate = true;
 
 void UIView::performWithoutAnimation(const std::function<void()>& actionsWithoutAnimation) {
     _performWithoutAnimationTick++;
+    struct Scope {
+        ~Scope() { --UIView::_performWithoutAnimationTick; }
+    } scope;
     actionsWithoutAnimation();
-    _performWithoutAnimationTick--;
 }
 
 void UIView::animateIfNeeded(Timer currentTime) {

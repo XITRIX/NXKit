@@ -42,6 +42,7 @@ private:
     std::unique_ptr<Internal::NavigationBarState> _state;
     void install(std::vector<std::shared_ptr<UINavigationItem>> items,bool animated,int direction);
     void refresh(bool animated=false,int direction=0);
+    void updateBackMenu(bool showsBack);
     void arrange();
     void activate(const std::shared_ptr<UIBarButtonItem>& item,bool back);
     std::shared_ptr<UIView> focusItemForEntry(const UIView& source);

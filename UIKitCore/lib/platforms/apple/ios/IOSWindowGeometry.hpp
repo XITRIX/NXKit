@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Geometry.h>
+#include "../../../WindowResize.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -32,6 +33,7 @@ struct IOSWindowFrame {
     NXFloat scale = 1;
     std::array<NXFloat, 4> cornerRadii{};
     bool foreground = true;
+    std::optional<WindowResize> resize;
 
     bool operator==(const IOSWindowFrame&) const = default;
 };
@@ -85,6 +87,7 @@ struct IOSWindowTransition {
         }
 
         auto result = model;
+        result.resize = WindowResize{destination, model.left + model.right, NXFloat(progress), start};
         result.width = std::lerp(source.width, destination.width, progress);
         result.height = std::lerp(source.height, destination.height, progress);
         result.top = std::lerp(source.top, model.top, progress);

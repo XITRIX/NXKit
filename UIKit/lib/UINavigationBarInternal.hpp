@@ -35,7 +35,8 @@ struct NavigationBarState {
     std::vector<std::shared_ptr<UINavigationItem>> items;
     std::weak_ptr<UINavigationBarDelegate> delegate;
     std::weak_ptr<UIViewController> owner;
-    std::function<void()> backAction;
+    std::function<void(const std::shared_ptr<UINavigationItem>&)> backAction;
+    size_t historyRevision = 0;
     std::shared_ptr<GlassContainerView> glass;
     std::shared_ptr<UILabel> title;
     std::shared_ptr<UIView> titleInk;

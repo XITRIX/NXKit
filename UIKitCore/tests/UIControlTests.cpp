@@ -81,6 +81,27 @@ void registry() {
  expect(control->effectiveContentHorizontalAlignment()==UIControlContentHorizontalAlignment::right,"portable leading/trailing resolution");
  expect(control->applyXMLAttribute("enabled","false")&&!control->isEnabled()&&!control->applyXMLAttribute("contentHorizontalAlignment","invalid"),"XML control properties validate values");
 }
+void nestedHighlightAnimations() {
+    auto cancel = new_shared<UIControl>();
+    auto sibling = new_shared<UIView>();
+    cancel->setHighlighted(true);
+    int completed = 0;
+    UIView::animate(.3, [&] {
+        cancel->setAlpha(0); // Cancels highlight through a nested UIView::animate.
+        sibling->setAlpha(.5f);
+        UIView::animate(.2, 0, .9, 0, UIViewAnimationOptions::none, [&] {
+            cancel->setCenter({30, 40});
+        });
+        sibling->setCenter({80, 60});
+    }, [&](bool finished) { if (finished) ++completed; });
+    auto initial = sibling->layer()->presentation();
+    expect(!cancel->isHighlighted() && initial && initial->opacity() == 1 &&
+           initial->position() != sibling->layer()->position(),
+           "a sibling continues animating after highlight cancellation");
+    expect(!UIView::currentAnimationPrototype && !completed, "nested animations restore outer scope");
+    UIView::completePendingAnimations();
+    expect(completed == 1 && !sibling->layer()->presentation(), "enclosing completion fires once");
+}
 void tracking() {
  auto window=new_shared<UIWindow>();window->setFrame({0,0,400,600});auto parent=new_shared<UIView>();parent->setFrame(window->bounds());window->addSubview(parent);
  auto c=new_shared<Probe>();c->setFrame({10,10,100,80});parent->addSubview(c);
@@ -116,4 +137,4 @@ void tracking() {
  expect(repeats==1,"tap-count repeat event is delivered through real control tracking");
 }
 }
-int main(){registry();tracking();if(!failures)std::cout<<"UIControl tests passed\n";return failures?1:0;}
+int main(){registry();tracking();nestedHighlightAnimations();if(!failures)std::cout<<"UIControl tests passed\n";return failures?1:0;}

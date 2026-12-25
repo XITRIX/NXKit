@@ -3,6 +3,7 @@
 #include <UICollectionView.h>
 #include <algorithm>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace NXKit {
@@ -34,7 +35,9 @@ public:
       index = it - _sections.begin();
     }
     auto proposed = _items[index];
-    if constexpr (requires(const ItemIdentifier &item) { std::hash<ItemIdentifier>{}(item); }) {
+    if constexpr (requires(const ItemIdentifier &item) {
+                    std::hash<ItemIdentifier>{}(item);
+                  }) {
       // Validate large snapshots once across all sections. Keep the
       // equality-only path for portable identifiers without std::hash.
       std::unordered_set<ItemIdentifier> identifiers;
@@ -73,13 +76,148 @@ public:
     return _items[it - _sections.begin()];
   }
 
+  void insertItemsBeforeItem(const std::vector<ItemIdentifier> &ids,
+                             const ItemIdentifier &anchor) {
+    insertItems(ids, anchor, false);
+  }
+  void insertItemsAfterItem(const std::vector<ItemIdentifier> &ids,
+                            const ItemIdentifier &anchor) {
+    insertItems(ids, anchor, true);
+  }
+  void moveItemBeforeItem(const ItemIdentifier &id,
+                          const ItemIdentifier &anchor) {
+    moveItem(id, anchor, false);
+  }
+  void moveItemAfterItem(const ItemIdentifier &id,
+                         const ItemIdentifier &anchor) {
+    moveItem(id, anchor, true);
+  }
+  void deleteItems(const std::vector<ItemIdentifier> &ids) {
+    for (auto &id : ids)
+      locate(id);
+    for (auto &id : ids) {
+      for (auto &items : _items)
+        std::erase(items, id);
+      std::erase(_reload, id);
+      std::erase(_reconfigure, id);
+    }
+  }
+  void deleteAllItems() { *this = {}; }
+  void reloadItems(const std::vector<ItemIdentifier> &ids) {
+    for (auto &id : ids)
+      locate(id);
+    for (auto &id : ids)
+      mark(_reload, id);
+  }
+  void reconfigureItems(const std::vector<ItemIdentifier> &ids) {
+    for (auto &id : ids)
+      locate(id);
+    for (auto &id : ids)
+      mark(_reconfigure, id);
+  }
+  void insertSectionsBeforeSection(const std::vector<SectionIdentifier> &ids,
+                                   const SectionIdentifier &anchor) {
+    insertSections(ids, anchor, false);
+  }
+  void insertSectionsAfterSection(const std::vector<SectionIdentifier> &ids,
+                                  const SectionIdentifier &anchor) {
+    insertSections(ids, anchor, true);
+  }
+  void moveSectionBeforeSection(const SectionIdentifier &id,
+                                const SectionIdentifier &anchor) {
+    moveSection(id, anchor, false);
+  }
+  void moveSectionAfterSection(const SectionIdentifier &id,
+                               const SectionIdentifier &anchor) {
+    moveSection(id, anchor, true);
+  }
+  void deleteSections(const std::vector<SectionIdentifier> &ids) {
+    std::set<size_t, std::greater<>> indices;
+    for (auto &id : ids)
+      indices.insert(sectionIndex(id));
+    for (auto s : indices) {
+      std::erase(_reloadSections, _sections[s]);
+      for (auto &id : _items[s]) {
+        std::erase(_reload, id);
+        std::erase(_reconfigure, id);
+      }
+      _sections.erase(_sections.begin() + s);
+      _items.erase(_items.begin() + s);
+    }
+  }
+  void reloadSections(const std::vector<SectionIdentifier> &ids) {
+    for (auto &id : ids)
+      sectionIndex(id);
+    for (auto &id : ids)
+      mark(_reloadSections, id);
+  }
+
 private:
+  std::vector<ItemIdentifier> _reload, _reconfigure;
+  std::vector<SectionIdentifier> _reloadSections;
+  static void mark(auto &ids, const auto &id) {
+    if (std::find(ids.begin(), ids.end(), id) == ids.end())
+      ids.push_back(id);
+  }
+  std::pair<int, int> locate(const ItemIdentifier &id) const {
+    for (int s = 0; s < int(_items.size()); ++s) {
+      auto it = std::find(_items[s].begin(), _items[s].end(), id);
+      if (it != _items[s].end())
+        return {s, int(it - _items[s].begin())};
+    }
+    throw std::invalid_argument("Unknown item identifier");
+  }
+  size_t sectionIndex(const SectionIdentifier &id) const {
+    auto it = std::find(_sections.begin(), _sections.end(), id);
+    if (it == _sections.end())
+      throw std::invalid_argument("Unknown section identifier");
+    return it - _sections.begin();
+  }
+  void insertItems(const std::vector<ItemIdentifier> &ids,
+                   const ItemIdentifier &anchor, bool after) {
+    auto [s, i] = locate(anchor);
+    appendItems(ids, _sections[s]);
+    auto &section = _items[s];
+    std::rotate(section.begin() + i + after, section.end() - ids.size(),
+                section.end());
+  }
+  void moveItem(ItemIdentifier id, ItemIdentifier anchor, bool after) {
+    auto [s, i] = locate(id);
+    auto [to, j] = locate(anchor);
+    if (id == anchor)
+      return;
+    _items[s].erase(_items[s].begin() + i);
+    _items[to].insert(_items[to].begin() + (j + after - (s == to && i < j)),
+                      id);
+  }
+  void insertSections(const std::vector<SectionIdentifier> &ids,
+                      const SectionIdentifier &anchor, bool after) {
+    auto i = sectionIndex(anchor) + after;
+    appendSections(ids);
+    std::rotate(_sections.begin() + i, _sections.end() - ids.size(),
+                _sections.end());
+    std::rotate(_items.begin() + i, _items.end() - ids.size(), _items.end());
+  }
+  void moveSection(const SectionIdentifier &id, const SectionIdentifier &anchor,
+                   bool after) {
+    auto from = sectionIndex(id), to = sectionIndex(anchor);
+    if (from == to)
+      return;
+    auto rotate = [&](auto &rows) {
+      auto begin = rows.begin();
+      if (from < to)
+        std::rotate(begin + from, begin + from + 1, begin + to + after);
+      else
+        std::rotate(begin + to + after, begin + from, begin + from + 1);
+    };
+    rotate(_sections);
+    rotate(_items);
+  }
   template <class S, class I> friend class UICollectionViewDiffableDataSource;
   std::vector<SectionIdentifier> _sections;
   std::vector<std::vector<ItemIdentifier>> _items;
 };
-/** Initial snapshot data source. Identifiers and cell providers match UIKit's
-    contract; applies currently reload atomically without diff animations. */
+/** Identifiers preserve mounted cells, selection and focus across updates. */
 template <class SectionIdentifier, class ItemIdentifier>
 class UICollectionViewDiffableDataSource : public UICollectionViewDataSource {
 public:
@@ -108,14 +246,15 @@ public:
   };
   SectionSnapshotHandlers sectionSnapshotHandlers;
   void apply(SectionSnapshot snapshot, SectionIdentifier section,
-             bool animatingDifferences = true) {
-    auto it = std::find(_snapshot._sections.begin(), _snapshot._sections.end(),
-                        section);
-    size_t index = it - _snapshot._sections.begin();
-    if (it == _snapshot._sections.end()) {
-      _snapshot._sections.push_back(section);
-      _snapshot._items.emplace_back();
-    }
+             bool animatingDifferences = true,
+             std::function<void()> completion = {}) {
+    auto next = _snapshot;
+    if (std::find(next._sections.begin(), next._sections.end(), section) ==
+        next._sections.end())
+      next.appendSections({section});
+    auto index = next.sectionIndex(section);
+    next._items[index].clear();
+    next.appendItems(snapshot.visibleItems(), section);
     auto existing =
         std::find_if(_sectionSnapshots.begin(), _sectionSnapshots.end(),
                      [&](const auto &pair) { return pair.first == section; });
@@ -123,9 +262,7 @@ public:
       _sectionSnapshots.emplace_back(section, snapshot);
     else
       existing->second = snapshot;
-    _snapshot._items[index] = snapshot.visibleItems();
-    if (auto collection = _collection.lock())
-      collection->reloadData();
+    commit(std::move(next), animatingDifferences, std::move(completion));
   }
   SectionSnapshot snapshotForSection(SectionIdentifier section) const {
     for (const auto &pair : _sectionSnapshots)
@@ -162,6 +299,14 @@ public:
   }
   void apply(Snapshot snapshot, bool animatingDifferences = true,
              std::function<void()> completion = {}) {
+    _sectionSnapshots.clear();
+    commit(std::move(snapshot), animatingDifferences, std::move(completion));
+  }
+  void applySnapshotUsingReloadData(Snapshot snapshot,
+                                    std::function<void()> completion = {}) {
+    snapshot._reload.clear();
+    snapshot._reconfigure.clear();
+    snapshot._reloadSections.clear();
     // Selection follows identifiers through reordering, not old index paths.
     auto collection = _collection.lock();
     std::vector<ItemIdentifier> selected;
@@ -210,6 +355,68 @@ public:
   }
 
 private:
+  void commit(Snapshot snapshot, bool animate,
+              std::function<void()> completion) {
+    auto view = _collection.lock();
+    bool prepared = view && view->_counts && !view->_layingOut &&
+                    view->_preparedSource.lock().get() == this;
+    UICollectionView::UpdateMap plan;
+    if (prepared) {
+      for (int s = 0; s < int(_snapshot._sections.size()); ++s) {
+        auto it = std::find(snapshot._sections.begin(),
+                            snapshot._sections.end(), _snapshot._sections[s]);
+        if (it != snapshot._sections.end())
+          plan.sections.emplace(s, it - snapshot._sections.begin());
+      }
+      using Key = UICollectionView::Key;
+      auto visit = [](const Snapshot &model, auto callback) {
+        for (int s = 0; s < int(model._items.size()); ++s)
+          for (int i = 0; i < int(model._items[s].size()); ++i)
+            callback(model._items[s][i], Key{s, i});
+      };
+      if constexpr (requires(const ItemIdentifier &id) {
+                      std::hash<ItemIdentifier>{}(id);
+                    }) {
+        std::unordered_map<ItemIdentifier, Key> positions;
+        visit(snapshot, [&](const auto &id, Key k) {
+          if (!positions.emplace(id, k).second)
+            throw std::invalid_argument("Duplicate item identifier");
+        });
+        visit(_snapshot, [&](const auto &id, Key k) {
+          if (auto it = positions.find(id); it != positions.end())
+            plan.items.emplace(k, it->second);
+        });
+      } else {
+        visit(_snapshot, [&](const auto &id, Key k) {
+          visit(snapshot, [&](const auto &other, Key dest) {
+            if (id == other)
+              plan.items.emplace(k, dest);
+          });
+        });
+      }
+      for (auto &id : snapshot._reloadSections)
+        plan.reloadSections.insert(int(snapshot.sectionIndex(id)));
+      for (auto &id : snapshot._reload)
+        plan.reload.insert(snapshot.locate(id));
+      for (auto &id : snapshot._reconfigure)
+        plan.reconfigure.insert(snapshot.locate(id));
+    }
+    snapshot._reload.clear();
+    snapshot._reconfigure.clear();
+    snapshot._reloadSections.clear();
+    _snapshot = std::move(snapshot);
+    if (prepared) {
+      view->applyUpdates(plan, animate, [done = std::move(completion)](bool) {
+        if (done)
+          done();
+      });
+    } else {
+      if (view)
+        view->reloadData();
+      if (completion)
+        completion();
+    }
+  }
   std::weak_ptr<UICollectionView> _collection;
   CellProvider _provider;
   Snapshot _snapshot;
@@ -218,7 +425,8 @@ private:
 protected:
   void appendItemsToLastSection(const std::vector<ItemIdentifier> &items) {
     if (!_sectionSnapshots.empty())
-      throw std::logic_error("Append hierarchical items with a section snapshot");
+      throw std::logic_error(
+          "Append hierarchical items with a section snapshot");
     _snapshot.appendItems(items);
     // The existing index paths and cell models are still valid.
     if (auto collection = _collection.lock())
